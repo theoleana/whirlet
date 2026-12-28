@@ -39,13 +39,15 @@ extension Job {
     }
 
     private func create(in folder: URL, name: String, type: String, fill: (FileHandle) throws -> Void) throws -> URL {
-        try firstFree(in: folder, baseName: name, suffix: ".\(type)") { url in
+        if isCancelled { throw ConversionError.cancelled }
+        return try firstFree(in: folder, baseName: name, suffix: ".\(type)") { url in
             let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
             if descriptor < 0 { return false }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
             do {
                 try fill(handle)
                 try handle.close()
+                if isCancelled { throw ConversionError.cancelled }
                 return true
             } catch {
                 try? handle.close()

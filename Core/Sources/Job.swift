@@ -7,9 +7,63 @@ public final class Job {
     private var stopActions: [UUID: () -> Void] = [:]
 
     private let secret: Secret?
+    private let limit: Int?
 
-    /// `password` is the user's answer to the converter's `input` request.
-    public init(password: Secret? = nil) { secret = password }
+    private var handler: ((JobProgress) -> Void)?
+    private var file = 1, files = 1
+    private var lastReport: (time: TimeInterval, text: String?)?
+
+    /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
+    public init(password: Secret? = nil, sizeLimit: Int? = nil) {
+        secret = password
+        limit = sizeLimit
+    }
+
+    public convenience init(answer: InputAnswer) {
+        switch answer {
+        case .password(let secret): self.init(password: secret)
+        case .sizeLimit(let bytes): self.init(sizeLimit: bytes)
+        }
+    }
+
+    /// The limit the user picked, in bytes. Save nothing that is larger; throw an error in words instead.
+    /// Only for converters whose `input` asks for it.
+    public func sizeLimit() throws -> Int {
+        guard let limit else { throw ConversionError.noSizeLimit }
+        return limit
+    }
+
+    // MARK: Progress
+
+    /// Tells the user how far the current file is: `fraction` from 0 to 1, or nil if unknown, and a few words
+    /// such as "Making the video smaller". Optional, and cheap enough to call often, from any thread.
+    public func report(_ fraction: Double?, _ text: String? = nil) {
+        send(fraction.map { $0.isFinite ? min(max($0, 0), 1) : 0 }, text)
+    }
+
+    /// Called with every report worth showing, on the reporting thread.
+    public func onProgress(_ handler: @escaping (JobProgress) -> Void) { lock.withLock { self.handler = handler } }
+
+    func begin(file: Int, of files: Int) {
+        lock.withLock { (self.file, self.files, lastReport) = (file, files, nil) }
+        send(files > 1 ? 0 : nil, nil)
+        lock.withLock { lastReport = nil }  // The converter's first report always counts.
+    }
+
+    private func send(_ fraction: Double?, _ text: String?) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let call = lock.withLock { () -> (() -> Void)? in
+            guard let handler else { return nil }
+            // At most ten a second, but never drop new words or the end.
+            if let last = lastReport, now - last.time < 0.1, last.text == text, fraction != 1 { return nil }
+            lastReport = (now, text)
+            let progress = JobProgress(file: file, files: files, fraction: fraction.map { (Double(file - 1) + $0) / Double(files) }, text: text)
+            return { handler(progress) }
+        }
+        call?()
+    }
+
+    // MARK: Stopping
 
     /// The password the user typed. Only for converters that declare `input`.
     public func password() throws -> Secret {
@@ -39,4 +93,14 @@ public final class Job {
         if already { stop() }
         return try body()
     }
+}
+
+/// How far a drop is.
+public struct JobProgress: Equatable, Sendable {
+    /// The file being worked on, counted from 1.
+    public let file: Int
+    public let files: Int
+    /// Of the whole drop, from 0 to 1. Nil if the converter doesn't say.
+    public let fraction: Double?
+    public let text: String?
 }

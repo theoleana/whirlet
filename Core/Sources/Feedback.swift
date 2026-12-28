@@ -34,6 +34,13 @@ public struct Feedback: Equatable {
             }
         }
 
+        if results.contains(where: { if case .failure(.cancelled) = $0.outcome { return true } else { return false } }) {
+            let names = saved.map(\.url.lastPathComponent)
+            let kept = names.isEmpty ? "Nothing was saved." : names.count == 1 ? "\(names[0]) was already finished." : "\(names.count) files were already finished."
+            self.init(title: "Stopped", details: [kept])
+            return
+        }
+
         if saved.isEmpty {  // Then it is the reason why nothing happened.
             problems = results.compactMap { result in
                 if case .failure(let error) = result.outcome { return "\(result.source.lastPathComponent): \(error.message)" } else { return nil }

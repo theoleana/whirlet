@@ -1,19 +1,22 @@
 import AppKit
 import ConverterCore
 
-/// Asks for a password after a drop, in a small ordinary window. Escape, Cancel and the close button all cancel.
+/// Asks for a password or a size limit after a drop, in a small ordinary window. Escape, Cancel and the close button all cancel.
 final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     let panel: NSPanel
     let first = NSSecureTextField()
     let second = NSSecureTextField()
+    /// The size limit in MB, and buttons that fill it in.
+    let amount = NSTextField()
+    let presets = NSSegmentedControl()
     let action: NSButton
     let problem = NSTextField(labelWithString: "")
     private let request: InputRequest
     private var previousApp: NSRunningApplication?
-    private var finish: ((InputWindow, Secret?) -> Void)?
+    private var finish: ((InputWindow, InputAnswer?) -> Void)?
 
     /// `finish` is called once, with nil if the user cancelled.
-    init(_ request: InputRequest, finish: @escaping (InputWindow, Secret?) -> Void) {
+    init(_ request: InputRequest, finish: @escaping (InputWindow, InputAnswer?) -> Void) {
         self.request = request
         self.finish = finish
         action = NSButton(title: request.button, target: nil, action: nil)
@@ -29,13 +32,17 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             label.preferredMaxLayoutWidth = 300
             rows.append(label)
         }
-        first.placeholderString = "Password"
-        second.placeholderString = "Same password again"
-        for field in request.confirm ? [first, second] : [first] {
-            field.delegate = self
-            field.setAccessibilityLabel(field.placeholderString)
-            field.widthAnchor.constraint(equalToConstant: 300).isActive = true
-            rows.append(field)
+        if let size = request.size {
+            rows += sizeRows(size)
+        } else {
+            first.placeholderString = "Password"
+            second.placeholderString = "Same password again"
+            for field in request.confirm ? [first, second] : [first] {
+                field.delegate = self
+                field.setAccessibilityLabel(field.placeholderString)
+                field.widthAnchor.constraint(equalToConstant: 300).isActive = true
+                rows.append(field)
+            }
         }
         problem.textColor = .systemRed
         problem.font = .systemFont(ofSize: 11)
@@ -61,6 +68,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         stack.alignment = .leading
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 18, right: 20)
+        stack.widthAnchor.constraint(equalToConstant: 340).isActive = true
         panel.contentView = stack
         panel.setContentSize(stack.fittingSize)
         panel.title = Build.name
@@ -69,7 +77,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.delegate = self
-        panel.initialFirstResponder = first
+        panel.initialFirstResponder = request.size == nil ? first : amount
         check()
     }
 
@@ -79,44 +87,92 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         previousApp = NSWorkspace.shared.frontmostApplication
         NSApp.activate(ignoringOtherApps: true)  // Typing must go here, not to Finder.
         panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(first)
+        panel.makeFirstResponder(request.size == nil ? first : amount)
     }
 
     func controlTextDidChange(_ notification: Notification) { check() }
 
-    private func check() {
+    private static func words(_ megabytes: Double) -> String {
+        megabytes == megabytes.rounded() ? String(Int(megabytes)) : String(megabytes)
+    }
+
+    private func sizeRows(_ size: SizeQuestion) -> [NSView] {
+        presets.segmentCount = size.presets.count
+        presets.trackingMode = .selectOne
+        presets.target = self
+        presets.action = #selector(presetChosen)
+        for (index, preset) in size.presets.enumerated() { presets.setLabel("\(Self.words(preset)) MB", forSegment: index) }
+        amount.stringValue = Self.words(size.suggested)
+        amount.alignment = .right
+        amount.delegate = self
+        amount.setAccessibilityLabel("Limit in MB")
+        amount.widthAnchor.constraint(equalToConstant: 80).isActive = true
+        let custom = NSStackView(views: [NSTextField(labelWithString: "Limit:"), amount, NSTextField(labelWithString: "MB")])
+        let scope = NSTextField(labelWithString: size.perFile ? "The limit is for each file, not for all of them together." : "The limit is for the finished file.")
+        scope.font = .systemFont(ofSize: 11)
+        scope.textColor = .secondaryLabelColor
+        return (size.presets.isEmpty ? [] : [presets]) + [custom, scope]
+    }
+
+    @objc private func presetChosen() {
+        guard let size = request.size, size.presets.indices.contains(presets.selectedSegment) else { return }
+        amount.stringValue = Self.words(size.presets[presets.selectedSegment])
+        check()
+    }
+
+    /// What is typed, if it can be used, and otherwise what to say about it.
+    private var typed: (answer: InputAnswer?, message: String?) {
+        if request.size != nil {
+            switch SizeQuestion.bytes(from: amount.stringValue) {
+            case .success(let bytes): return (.sizeLimit(bytes), nil)
+            case .failure(let error): return (nil, error.message)
+            }
+        }
         let typed = request.typed(first.stringValue, repeated: second.stringValue)
-        action.isEnabled = typed.ready
+        return (typed.ready ? .password(Secret(first.stringValue)) : nil, typed.message)
+    }
+
+    private func check() {
+        let typed = typed
+        action.isEnabled = typed.answer != nil
         problem.stringValue = typed.message ?? ""
+        if let size = request.size {
+            var chosen = -1
+            if case .sizeLimit(let bytes) = typed.answer {
+                chosen = size.presets.firstIndex { Int($0 * Double(SizeQuestion.bytesPerMB)) == bytes } ?? -1
+            }
+            presets.selectedSegment = chosen
+        }
     }
 
     @objc private func accepted() {
-        guard request.typed(first.stringValue, repeated: second.stringValue).ready else { return }
-        let answer = Secret(first.stringValue)
+        guard let answer = typed.answer else { return }
         setBusy(true)
         DispatchQueue.global(qos: .userInitiated).async { [request] in
-            let trouble = request.check(answer)
+            let trouble: String?
+            switch answer {
+            case .password(let secret): trouble = request.check(secret)
+            case .sizeLimit(let bytes): trouble = request.size?.check(bytes)
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.finish != nil else { return }  // Cancelled meanwhile.
                 self.setBusy(false)
                 guard let trouble else { return self.end(answer) }
                 self.problem.stringValue = trouble
-                self.panel.makeFirstResponder(self.first)  // Selects the text, so typing replaces it.
+                self.panel.makeFirstResponder(self.request.size == nil ? self.first : self.amount)  // Selects the text, so typing replaces it.
             }
         }
     }
 
     private func setBusy(_ busy: Bool) {
-        action.isEnabled = !busy
-        first.isEnabled = !busy
-        second.isEnabled = !busy
+        ([action, first, second, amount, presets] as [NSControl]).forEach { $0.isEnabled = !busy }
     }
 
     @objc private func cancelled() { end(nil) }
 
     func windowWillClose(_ notification: Notification) { end(nil) }
 
-    private func end(_ answer: Secret?) {
+    private func end(_ answer: InputAnswer?) {
         guard let finish else { return }
         self.finish = nil
         first.stringValue = ""

@@ -200,4 +200,95 @@ final class CatalogTests: ConverterTestCase {
         XCTAssertTrue(mixed.isFailure)
         XCTAssertEqual(Feedback(.pdf, files: 1, results: [left]).details, ["a.pdf: it's already a PDF"])
     }
+
+    // MARK: Size limits, progress and stopping
+
+    /// Writes half the limit, reporting as it goes.
+    private struct Shrinker: FileConverter {
+        let type: String, least: Int
+        var info: ConverterInfo { ConverterInfo(id: "shrink-\(type)", option: .sizeLimit, accepts: [type], produces: [type]) }
+        func input(for files: [URL]) throws -> InputRequest? {
+            .sizeLimit { [least, type] in $0 < least ? "The .\(type) files can't get that small." : nil }
+        }
+        func convert(_ file: URL, job: Job) throws -> Output {
+            job.report(0.5, "Halfway")
+            return Output(url: try job.save(Data(count: job.sizeLimit() / 2), beside: file, type: type))
+        }
+    }
+
+    func testMixedDropAsksForOneLimitAndEachFileGoesToItsConverter() throws {
+        let catalog = Catalog([Shrinker(type: "mp4", least: 3_000_000), Shrinker(type: "pdf", least: 1_000_000), Fake("shrink-img", .compress, ["img"])])
+        XCTAssertEqual(catalog.problems(), [], "one option may serve different file types")
+        XCTAssertFalse(Catalog([Shrinker(type: "pdf", least: 0), Fake("other", .sizeLimit, ["pdf"])]).problems().isEmpty, "but not the same type twice")
+        let files = try [write("v", "a.mp4"), write("p", "b.pdf"), write("p", "c.pdf")]
+        XCTAssertEqual(catalog.options(for: files), [.sizeLimit])
+        let size = try XCTUnwrap(catalog.input(for: .sizeLimit, files: files)?.size)
+        XCTAssertEqual(size.check(2_000_000), "The .mp4 files can't get that small.")
+        XCTAssertNil(size.check(3_000_000))
+        XCTAssertNil(try catalog.input(for: .sizeLimit, files: Array(files.dropFirst()))?.size?.check(2_000_000), "only the dropped types count")
+
+        let job = Job(sizeLimit: 3_000_000)
+        var seen: [JobProgress] = []
+        job.onProgress { seen.append($0) }
+        let made = try catalog.run(.sizeLimit, on: files, job: job).map { try $0.outcome.get().url.lastPathComponent }
+        XCTAssertEqual(made, ["a 2.mp4", "b 2.pdf", "c 2.pdf"])
+        XCTAssertEqual(seen.filter { $0.text != nil }.map(\.fraction), [0.5 / 3, 1.5 / 3, 2.5 / 3])
+        XCTAssertEqual(seen.last, JobProgress(file: 3, files: 3, fraction: 2.5 / 3, text: "Halfway"))
+        XCTAssertThrowsError(try catalog.run(.sizeLimit, on: files)[0].outcome.get()) { XCTAssertEqual($0 as? ConversionError, .noSizeLimit) }
+    }
+
+    func testReadingTheTypedLimit() {
+        for (text, bytes) in [("10", 10_000_000), (" 2.5 mb", 2_500_000), ("2,5", 2_500_000), ("0.125", 125_000), ("1000", 1_000_000_000)] {
+            XCTAssertEqual(try? SizeQuestion.bytes(from: text).get(), bytes, text)
+        }
+        for text in ["", "ten", "-5", "0", "0.01", "1,000", "1.000", "1e3", "inf", "nan", "999999999", "5 GB", "."] {
+            XCTAssertNil(try? SizeQuestion.bytes(from: text).get(), text)
+        }
+    }
+
+    func testReportsAreLimitedAndTidy() {
+        let job = Job()
+        var seen: [JobProgress] = []
+        job.report(0.1)  // Nobody listens: harmless.
+        job.onProgress { seen.append($0) }
+        for step in 0...1000 { job.report(Double(step) / 1000, "Same words") }
+        XCTAssertLessThan(seen.count, 60)
+        XCTAssertEqual(seen.last?.fraction, 1)
+        job.report(7, "Too far"); job.report(.nan, "Broken"); job.report(nil, "Unknown")
+        XCTAssertEqual(seen.suffix(3).map(\.fraction), [1, 0, nil])
+    }
+
+    func testToolLinesArriveWhileItRuns() throws {
+        var lines: [String] = [], firstAt: Date?
+        let result = try Job().run(URL(fileURLWithPath: "/bin/sh"), ["-c", "printf 'one\\rtwo\\n'; sleep 0.6; printf 'last' >&2"], timeout: 5) {
+            lines.append($0)
+            if firstAt == nil { firstAt = Date() }
+        }
+        XCTAssertEqual(lines, ["one", "two", "last"])
+        XCTAssertGreaterThan(Date().timeIntervalSince(firstAt!), 0.4)
+        XCTAssertEqual(String(decoding: result.output, as: UTF8.self), "one\rtwo\n")
+    }
+
+    func testStoppingEndsTheToolAndLeavesNothing() throws {
+        struct Slow: FileConverter {
+            let info = ConverterInfo(id: "slow", option: .compress, accepts: ["mov"], produces: ["mp4"])
+            func convert(_ file: URL, job: Job) throws -> Output {
+                if file.baseName == "quick" { return Output(url: try job.save(Data("ok".utf8), beside: file, type: "mp4")) }
+                return try job.withTemporaryFolder { folder in
+                    let half = folder.appendingPathComponent("half")
+                    _ = try job.run(URL(fileURLWithPath: "/bin/sh"), ["-c", "echo x > \"$0\"; echo started; exec sleep 30", half.path], timeout: 60) { _ in job.report(0.2) }
+                    return Output(url: try job.save(fileAt: half, in: file.deletingLastPathComponent(), name: "never", type: "mp4"))
+                }
+            }
+        }
+        let catalog = Catalog([Slow()]), job = Job(), start = Date()
+        let files = try [write("a", "quick.mov"), write("b", "slow.mov"), write("c", "later.mov")]
+        job.onProgress { if $0.file == 2, ($0.fraction ?? 0) > 0.35 { job.cancel() } }
+        let results = catalog.run(.compress, on: files, job: job)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 6)
+        XCTAssertEqual(try names, ["later.mov", "quick.mov", "quick.mp4", "slow.mov"])
+        let feedback = Feedback(.compress, files: 3, results: results)
+        XCTAssertEqual(feedback, Feedback(title: "Stopped", details: ["quick.mp4 was already finished."]))
+        XCTAssertThrowsError(try job.save(Data(), in: folder, name: "late", type: "x"), "nothing is saved after stopping")
+    }
 }

@@ -43,6 +43,33 @@ directly, and one with more than 8 continues under "More". Keep titles short: ab
 option: WheelOption(id: "handout-2", title: "2 per page", symbol: "rectangle.split.1x2", order: 310, group: .pages)
 ```
 
+## Shared options
+
+Use these from Core, exactly as they are, whenever your converter does the same thing: `.pdf`, `.jpg`, `.png`, `.text`,
+`.compress` ("Compress": same type, smaller) and `.sizeLimit` ("Size limit"). Different converters may serve the same option for
+different file types, and a mixed drop then sends each file to its own converter. Two converters for the same option *and* type stop the build.
+
+A file that already is what the option makes is left alone if others in the drop can be converted.
+
+## Asking for a size limit
+
+```swift
+option: .sizeLimit
+func input(for files: [URL]) throws -> InputRequest? {
+    .sizeLimit { limit in limit < smallestPossible(files) ? "Even the smallest version is about 14 MB." : nil }
+}
+func convert(_ file: URL, job: Job) throws -> Output {
+    let limit = try job.sizeLimit()     // bytes; 1 MB is 1,000,000, as in Finder and for uploads
+```
+
+`.sizeLimit()` alone is the standard question: 5, 10 or 25 MB, or any number. It says that the limit is for each file. You can change
+`title`, `hint`, `presets`, `suggested` (in MB), `perFile` and `button`, but leave them out unless you must. The `check` is optional.
+When photos, videos and PDFs are dropped together, the question is asked once and every converter's `check` is used.
+
+Save nothing over the limit: measure the finished file first, and throw a `ConversionError` in words if it can't be reached.
+In tests: `try convert(file, sizeLimit: 2_000_000)`, also on `run`, `output` and `expectFailure`; they fail if a file is over the limit.
+`try question([file])?.size?.check(2_000_000)` tries your check.
+
 ## Asking for a password
 
 Implement `input(for:)`. The app calls it once per drop, in the background and before any work, with all the dropped files your
@@ -80,6 +107,28 @@ yourself: `try convert(file, password: "tiger-42")`, also on `run`, `output` and
 `check`, and fail if the password shows up in a result's name, note or message, so use something distinctive.
 By hand: `CheckConverters --run <option> file.pdf` reads it from standard input.
 
+## Long jobs: progress and Cancel
+
+Everything has a Cancel button already. To show how far you are, report it. Call it as often as you like, from any thread:
+
+```swift
+job.report(0.42, "Making the video smaller")    // 0 to 1 for this file, or nil if unknown; the words are optional
+```
+
+Several files are added up for you. For a tool, read its output line by line:
+
+```swift
+let result = try job.run(program, arguments, timeout: 4 * 3600) { line in
+    if let done = seconds(in: line) { job.report(done / total, "Making the video smaller") }
+}
+```
+
+Cancel stops the program that `job.run` started and makes it throw `.cancelled`; let that through. Give tools a file in
+`job.withTemporaryFolder` to write to, and save it at the end with `job.save(fileAt:…)`. Then nothing is left behind.
+Your own loops should check `job.isCancelled` and throw `ConversionError.cancelled`.
+
+In tests: `progress` holds what the last run reported, and `try checkStoppingLeavesNothing([bigFile])` cancels halfway and checks the folder.
+
 ## Using open source
 
 Check that the licence allows this use, and that it works without a network connection.
@@ -93,6 +142,7 @@ url=https://…
 sha256=<64 hex digits of the download>
 licence=LGPL-2.1-or-later
 licence_url=https://…
+source_url=https://…      (optional; where its source code is)
 archive=zip
 program=ffmpeg
 ```
@@ -106,6 +156,22 @@ static let ffmpeg = Tool.bundled(folder: "VideoToMP4", name: "ffmpeg", path: "ff
 ```
 
 The scripts download it once into `.tools/`, refuse a wrong checksum, and put it inside the app. Binaries never go into git.
+
+*Another converter uses it already?* Copy its `.tool` file unchanged into your own `Tools/` and use your own folder name in `Tool.bundled`.
+It is downloaded once and is in the app once. If the two files pin different copies, the build stops. No one edits anyone else's folder.
+
+**A helper program of your own**, for features of macOS 26 or later, which the app's own SDK doesn't know. Put its Swift files in
+`Converters/<Name>/Helpers/<helper>/`, with an `@main` type. The scripts compile it with the newest SDK they find, for macOS 26 and later:
+
+```swift
+static let listen = Tool.bundled(folder: "Transcript", name: "listen", path: "listen")   // the helper's name twice
+```
+
+It can't start on an older macOS, so offer the option only where it works:
+
+```swift
+public let converters: [any Converter] = { if #available(macOS 26, *) { return [Transcript()] } else { return [] } }()
+```
 
 **A library.** Put its source in `Converters/<Name>/Vendor/<Library>/` (Swift, or C with an `include/` folder) with its licence file, and
 `import <Name>_<Library>`. Record version, source URL, checksum and licence in `NOTES.md`.

@@ -45,6 +45,14 @@ public struct Catalog {
             }
             if !own.isEmpty, let request = try converter.input(for: own) { requests.append(request) }
         }
+        // Photos, videos and PDFs dropped together: ask for one limit, and let every converter check it for its own files.
+        let sizes = requests.compactMap(\.size)
+        if requests.count > 1, sizes.count == requests.count, sizes.allSatisfy({ $0.perFile == sizes[0].perFile }) {
+            return .sizeLimit(title: requests[0].title, presets: sizes[0].presets, suggested: sizes[0].suggested,
+                              perFile: sizes[0].perFile, button: requests[0].button) { limit in
+                sizes.lazy.compactMap { $0.check(limit) }.first
+            }
+        }
         // One answer can't serve two different questions.
         if requests.count > 1 { throw ConversionError.differentQuestions }
         return requests.first
@@ -80,8 +88,9 @@ public struct Catalog {
             return combining.combine(files, job: job)
         }
         let singles = candidates.compactMap { $0 as? any FileConverter }
-        return files.map { file in
-            ConversionResult(source: file, outcome: ConversionError.catching {
+        return files.enumerated().map { index, file in
+            job.begin(file: index + 1, of: files.count)
+            return ConversionResult(source: file, outcome: ConversionError.catching {
                 if job.isCancelled { throw ConversionError.cancelled }
                 try Inputs.check(file)
                 if let converter = singles.first(where: { $0.info.accepts(file) }) { return try converter.convert(file, job: job) }

@@ -1,24 +1,45 @@
 import AppKit
 import XCTest
+@testable import ConverterCore
 @testable import FileConverter
 
 final class WorkingMessageTests: XCTestCase {
-    private func views(_ root: NSView?) -> [NSView] { root.map { [$0] + $0.subviews.flatMap { views($0) } } ?? [] }
-    private func texts(_ panel: NSPanel) -> String { views(panel.contentView).compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "|") }
-
     /// The panel is fully transparent here, so nothing appears on the owner's screen.
-    func testSaysSoWhenWorkTakesLonger() {
+    private func panel(patience: TimeInterval = 60, onStop: @escaping () -> Void = {}) -> MessagePanel {
         _ = NSApplication.shared
         let panel = MessagePanel()
         panel.alphaValue = 0
-        panel.showWorking("Working on 1 file…", near: .zero, patience: 0.05)
-        XCTAssertEqual(texts(panel), "Working on 1 file…")
-        XCTAssertTrue(views(panel.contentView).contains { $0 is NSProgressIndicator })
+        panel.showWorking("Working on 1 file…", near: .zero, patience: patience, onStop: onStop)
+        return panel
+    }
+
+    func testSaysSoWhenWorkTakesLonger() throws {
+        let panel = panel(patience: 0.05), view = try XCTUnwrap(panel.working)
+        XCTAssertEqual(view.title.stringValue, "Working on 1 file…")
+        XCTAssertTrue(view.bar.isIndeterminate)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        XCTAssertTrue(texts(panel).contains("Still working"))
-        panel.showWorking("Working on 2 files…", near: .zero, patience: 0.05)
+        XCTAssertTrue(view.detail.stringValue.contains("Still working"))
+        view.hide.performClick(nil)
+        XCTAssertFalse(panel.isVisible)
+        view.show(JobProgress(file: 1, files: 1, fraction: 0.5, text: nil))
+        XCTAssertFalse(panel.isVisible, "a hidden message must stay away")
+    }
+
+    func testProgressAndCancel() throws {
+        var stopped = 0
+        let panel = panel { stopped += 1 }, view = try XCTUnwrap(panel.working)
+        view.show(JobProgress(file: 2, files: 3, fraction: 0.5, text: "Making the video smaller"))
+        XCTAssertEqual(view.title.stringValue, "Working on file 2 of 3… 50%")
+        XCTAssertEqual(view.detail.stringValue, "Making the video smaller")
+        XCTAssertFalse(view.bar.isIndeterminate)
+        XCTAssertEqual(view.bar.doubleValue, 0.5)
+        XCTAssertTrue(view.stop.acceptsFirstMouse(for: nil), "one click must do, as the app isn't active")
+        view.stop.performClick(nil)
+        view.show(JobProgress(file: 2, files: 3, fraction: 0.6, text: nil))
+        XCTAssertEqual(view.title.stringValue, "Stopping…")
+        XCTAssertEqual(stopped, 1)
+        panel.show(Feedback(title: "Stopped"), symbol: "xmark.circle.fill", near: .zero, for: 1)
+        XCTAssertNil(panel.working)
         panel.orderOut(nil)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        XCTAssertFalse(panel.isVisible, "a dismissed message must stay away")
     }
 }

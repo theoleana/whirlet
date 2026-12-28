@@ -20,7 +20,7 @@ rm -rf "$new"
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" build
 cp "$(swiftpm build -c release --show-bin-path)/FileConverter" "$new/Contents/MacOS/"
 cp App/Resources/Info.plist "$new/Contents/"
-if [[ -n "$(ls "$FC_TOOLS_DIR")" ]]; then cp -R "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools"; fi
+if [[ -n "$(ls "$FC_TOOLS_DIR")" ]]; then cp -Rc "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools" 2>/dev/null || cp -R "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools"; fi
 plutil -replace CFBundleName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$id" "$new/Contents/Info.plist"
@@ -28,6 +28,10 @@ plutil -insert FCDevelopmentBuild -bool "$development" "$new/Contents/Info.plist
 xattr -cr "$new"
 codesign --force --sign - "$new"
 codesign --verify --strict "$new"
+# The app must have every tool inside, whatever is in the build folder.
+if [[ -d "$new/Contents/Resources/Tools" ]]; then
+  FC_TOOLS_DIR="$new/Contents/Resources/Tools" "$(swiftpm build --show-bin-path)/CheckConverters" > /dev/null || fail "A tool is missing from the app."
+fi
 app="$ROOT/build/$name.app"
 rm -rf "$app"
 mv "$new" "$app"

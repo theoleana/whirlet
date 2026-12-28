@@ -10,7 +10,7 @@ final class InputWindowTests: XCTestCase {
         _ = NSApplication.shared
         answers = []
         return InputWindow(.password(title: "Add a password", hint: "You will need it to open the PDF.", confirm: confirm, button: "Add", check: check)) { _, answer in
-            self.answers.append(answer?.reveal())
+            if case .password(let secret) = answer { self.answers.append(secret.reveal()) } else { self.answers.append(nil) }
         }
     }
 
@@ -81,5 +81,35 @@ final class InputWindowTests: XCTestCase {
         type("tiger-42", into: one)
         one.panel.close()
         XCTAssertEqual(answers, [nil])
+    }
+
+    func testSizeLimit() {
+        _ = NSApplication.shared
+        var limits: [Int?] = []
+        let window = InputWindow(.sizeLimit { $0 < 3_000_000 ? "It can't get below 3 MB." : nil }) { _, answer in
+            if case .sizeLimit(let bytes) = answer { limits.append(bytes) } else { limits.append(nil) }
+        }
+        func type(_ text: String) {
+            window.amount.stringValue = text
+            window.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        }
+        XCTAssertEqual([window.amount.stringValue, window.presets.label(forSegment: 1)], ["10", "10 MB"])
+        XCTAssertEqual(window.presets.selectedSegment, 1)
+        XCTAssertTrue(window.action.isEnabled)
+        window.presets.selectedSegment = 2
+        _ = window.presets.target?.perform(window.presets.action)
+        XCTAssertEqual(window.amount.stringValue, "25")
+        type("abc")
+        XCTAssertFalse(window.action.isEnabled)
+        XCTAssertFalse(window.problem.stringValue.isEmpty)
+        type("2")
+        XCTAssertEqual(window.presets.selectedSegment, -1)
+        window.action.performClick(nil)
+        wait { !window.problem.stringValue.isEmpty }
+        XCTAssertEqual(window.problem.stringValue, "It can't get below 3 MB.")
+        type("7,5 MB")
+        window.action.performClick(nil)
+        wait { !limits.isEmpty }
+        XCTAssertEqual(limits, [7_500_000])
     }
 }

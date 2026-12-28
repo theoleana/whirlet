@@ -21,6 +21,7 @@ prepare() {
   if [[ -n "$FC_ONLY" ]]; then [[ -d "Converters/$FC_ONLY/Sources" ]] || fail "There is no Converters/$FC_ONLY/Sources."; fi
   scripts/generate-registry.sh
   scripts/fetch-tools.sh $FC_ONLY
+  scripts/build-helpers.sh $FC_ONLY
   export FC_TOOLS_DIR="$ROOT/.build/tools"
 }
 

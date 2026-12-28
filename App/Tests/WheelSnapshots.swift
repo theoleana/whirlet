@@ -48,10 +48,14 @@ final class WheelSnapshots: XCTestCase {
                 }
             }
         }
-        for (name, details) in [("working", []), ("still-working", ["Still working. Large files, or the first use of a tool, can take a minute."])] {
-            let view = MessagePanel.makeView(Feedback(title: "Working on 1 file…", details: details), symbol: nil)
-            view.setFrameSize(view.fittingSize)
-            try capture(view, over: .light, to: "\(folder)/message-\(name).png")
+        for (name, progress) in [("working", nil), ("progress", JobProgress(file: 2, files: 3, fraction: 0.42, text: "Making the video smaller, about 3 minutes left"))] {
+            for mode in [NSAppearance.Name.aqua, .darkAqua] {
+                let view = WorkingView(title: "Working on 1 file…")
+                if let progress { view.show(progress) } else { view.becomePatient() }
+                let glass = GlassBackground.wrap(view, cornerRadius: 16)
+                glass.appearance = NSAppearance(named: mode)
+                try capture(glass, over: mode == .aqua ? .light : .dark, to: "\(folder)/message-\(name)-\(mode == .aqua ? "light" : "dark").png")
+            }
         }
         // Two levels, with made-up options like those of a PDF.
         for name in [NSAppearance.Name.aqua, .darkAqua] {
@@ -73,7 +77,8 @@ final class WheelSnapshots: XCTestCase {
         point(solid, 0, 70)
         try capture(solid, over: .stripes, to: "\(folder)/two-reduce-transparency.png")
         for name in [NSAppearance.Name.aqua, .darkAqua] {
-            let question = InputWindow(.password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
+          for kind in ["password", "size"] {
+            let question = InputWindow(kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
             question.first.stringValue = "tiger-42"
             question.second.stringValue = "tiger-4"
             question.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
@@ -85,7 +90,8 @@ final class WheelSnapshots: XCTestCase {
             front.appearance = NSAppearance(named: name)
             front.backgroundColor = .windowBackgroundColor
             front.contentView = content
-            try capture(front, over: .light, to: "\(folder)/password-\(name == .aqua ? "light" : "dark").png")
+            try capture(front, over: .light, to: "\(folder)/\(kind)-\(name == .aqua ? "light" : "dark").png")
+          }
         }
         let message = MessagePanel.makeView(
             Feedback(title: "Saved 1 of 2 files", details: ["notes.zip: this type of file isn't supported"], isFailure: true),

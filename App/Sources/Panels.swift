@@ -62,8 +62,10 @@ final class MessagePanel: FloatingPanel {
 
     init() { super.init(size: NSSize(width: 100, height: 40)) }
 
-    func show(_ feedback: Feedback, symbol: String?, near point: NSPoint, for seconds: TimeInterval?) {
+    func show(_ feedback: Feedback, symbol: String, near point: NSPoint, for seconds: TimeInterval?) {
         hideTimer?.invalidate()
+        working = nil
+        isMovableByWindowBackground = false
         let content = Self.makeView(feedback, symbol: symbol)
         contentView = content
         setContentSize(content.fittingSize)
@@ -74,33 +76,33 @@ final class MessagePanel: FloatingPanel {
         }
     }
 
-    /// Stays until the result replaces it. After `patience` seconds it adds that this can take a while.
-    func showWorking(_ title: String, near point: NSPoint, patience: TimeInterval = 6) {
-        show(Feedback(title: title), symbol: nil, near: point, for: nil)
-        hideTimer = Timer.scheduledTimer(withTimeInterval: patience, repeats: false) { [weak self] _ in
-            guard let self, self.isVisible else { return }  // Dismissed: don't bring it back.
-            self.show(Feedback(title: title, details: ["Still working. Large files, or the first use of a tool, can take a minute."]),
-                      symbol: nil, near: point, for: nil)
-        }
+    /// Click a finished message to dismiss it. A working one has buttons for that.
+    override func mouseDown(with event: NSEvent) { if working == nil { orderOut(nil) } else { super.mouseDown(with: event) } }
+
+    /// Set while this shows work in progress.
+    private(set) var working: WorkingView?
+
+    /// Stays until the result replaces it, and can be dragged out of the way.
+    /// If nothing was reported after `patience` seconds, it adds that this can take a while.
+    func showWorking(_ title: String, near point: NSPoint, patience: TimeInterval = 6, onStop: @escaping () -> Void = {}) {
+        hideTimer?.invalidate()
+        let view = WorkingView(title: title)
+        view.onStop = onStop
+        view.onHide = { [weak self] in self?.orderOut(nil) }
+        working = view
+        isMovableByWindowBackground = true
+        let glass = GlassBackground.wrap(view, cornerRadius: 16)
+        contentView = glass
+        setContentSize(view.frame.size)
+        show(near: point)
+        invalidateShadow()
+        hideTimer = Timer.scheduledTimer(withTimeInterval: patience, repeats: false) { [weak view] _ in view?.becomePatient() }
     }
 
-    override func mouseDown(with event: NSEvent) { orderOut(nil) }
-
-    /// Without a symbol it shows a turning wheel, for work in progress.
-    static func makeView(_ feedback: Feedback, symbol: String?) -> NSView {
-        let icon: NSView
-        if let symbol {
-            let image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-            image.symbolConfiguration = .init(pointSize: 20, weight: .semibold)
-            image.contentTintColor = feedback.isFailure ? .systemOrange : .controlAccentColor
-            icon = image
-        } else {
-            let spinner = NSProgressIndicator()
-            spinner.style = .spinning
-            spinner.controlSize = .small
-            spinner.startAnimation(nil)
-            icon = spinner
-        }
+    static func makeView(_ feedback: Feedback, symbol: String) -> NSView {
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+        icon.symbolConfiguration = .init(pointSize: 20, weight: .semibold)
+        icon.contentTintColor = feedback.isFailure ? .systemOrange : .controlAccentColor
         icon.setContentHuggingPriority(.required, for: .horizontal)
 
         let title = NSTextField(labelWithString: feedback.title)
@@ -142,7 +144,7 @@ final class MessagePanel: FloatingPanel {
 }
 
 /// A faint wash that keeps text readable on glass; solid with Reduce Transparency.
-private final class WashView: NSView {
+class WashView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         NSColor.windowBackgroundColor.withAlphaComponent(opaque ? 1 : 0.45).setFill()

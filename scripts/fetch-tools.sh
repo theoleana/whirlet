@@ -1,22 +1,24 @@
 #!/bin/bash
 # Gets the open source programs that converters declare in Converters/<Name>/Tools/*.tool.
 # Each download is pinned by its SHA-256 checksum and kept in the main checkout's .tools/, shared by
-# all worktrees. Nothing is installed on the Mac. Usage: scripts/fetch-tools.sh [Name]
+# all worktrees. Nothing is installed on the Mac.
+# Converters that need the same program each keep a copy of its .tool file; the app holds the program once. Usage: scripts/fetch-tools.sh [Name]
 source "$(dirname "$0")/lib.sh"
 only="${1:-}"
 cache="$MAIN/.tools"
 staged="$ROOT/.build/tools"
 work=""
+pinned=""  # One "name checksum converter" per line.
 trap '[[ -z "$work" ]] || rm -rf "$work"' EXIT
 
 fetch() {  # $1: .tool file
   local file="$1" converter key value
   converter="$(basename "$(dirname "$(dirname "$file")")")"
-  local name="" version="" url="" sha256="" licence="" licence_url="" archive="" program=""
+  local name="" version="" url="" sha256="" licence="" licence_url="" source_url="" archive="" program=""
   while IFS='=' read -r key value || [[ -n "$key" ]]; do
     case "$key" in
       ''|'#'*) ;;
-      name|version|url|sha256|licence|licence_url|archive|program) printf -v "$key" '%s' "$value" ;;
+      name|version|url|sha256|licence|licence_url|source_url|archive|program) printf -v "$key" '%s' "$value" ;;
       *) fail "$file: unknown line \"$key\"." ;;
     esac
   done < "$file"
@@ -28,6 +30,10 @@ fetch() {  # $1: .tool file
   [[ "$program" != /* && "$program" != *..* ]] || fail "$file: program must be a path inside the download."
   [[ "$url" == https://* || ( "$url" == file://* && -n "${FC_ALLOW_FILE_URLS:-}" ) ]] || fail "$file: the url must start with https://."
   case "$archive" in zip|tar|none) ;; *) fail "$file: archive must be zip, tar or none." ;; esac
+
+  local other; other="$(awk -v n="$name" -v s="$version/$sha256/$archive/$program" '$1 == n && $2 != s { print $3; exit }' <<< "$pinned")"
+  [[ -z "$other" ]] || fail "$converter and $other pin different copies of $name. Make their $name.tool files the same."
+  pinned+="$name $version/$sha256/$archive/$program $converter"$'\n'
 
   # The folder name holds the checksum and layout, so a changed .tool file never reuses an old download.
   local ready="$cache/$name-$version-${sha256:0:16}-$archive"
@@ -47,13 +53,31 @@ fetch() {  # $1: .tool file
       none) mkdir -p "$work/files/$(dirname "$program")"; cp "$work/download" "$work/files/$program"; chmod 755 "$work/files/$program" ;;
     esac
     [[ -x "$work/files/$program" ]] || fail "$file: $program is not a program in the download."
-    # If another worktree finished first, use its copy.
-    mv -n "$work/files" "$ready" 2>/dev/null || true
+    sign_if_needed "$work/files"
+    # If another worktree finished first, use its copy. (Unlike mv, rename never moves one folder into the other.)
+    perl -e 'rename($ARGV[0], $ARGV[1]) or -d $ARGV[1] or exit 1' "$work/files" "$ready" || fail "Could not store $name in $cache."
     rm -rf "$work"
   fi
+  # The program is stored once, whoever uses it; converters get a link to it.
+  local store="_shared/$(basename "$ready")"
+  if [[ ! -d "$staged/$store" ]]; then
+    mkdir -p "$staged/_shared"
+    cp -Rc "$ready" "$staged/$store" 2>/dev/null || cp -R "$ready" "$staged/$store"
+    printf '%s %s\n  Licence: %s, %s\n  From: %s\n  Source code: %s\n\n' \
+      "$name" "$version" "$licence" "$licence_url" "$url" "${source_url:-see the licence link}" >> "$staged/LICENCES.txt"
+  fi
   mkdir -p "$staged/$converter"
-  rm -rf "${staged:?}/$converter/$name"
-  cp -Rc "$ready" "$staged/$converter/$name" 2>/dev/null || cp -R "$ready" "$staged/$converter/$name"
+  ln -s "../$store" "$staged/$converter/$name"
+}
+
+# macOS on Apple silicon refuses programs without a signature. A publisher's own valid signature is kept.
+sign_if_needed() {
+  local file
+  while IFS= read -r -d '' file; do
+    [[ "$(file -b "$file")" == Mach-O* ]] || continue
+    if [[ "$(uname -m)" == arm64 ]]; then lipo "$file" -verify_arch arm64 || fail "$(basename "$file") isn't made for Apple silicon."; fi
+    codesign --verify --strict "$file" 2>/dev/null || codesign --force --sign - "$file"
+  done < <(find "$1" -type f \( -perm +111 -o -name '*.dylib' \) -print0)
 }
 
 rm -rf "$staged"

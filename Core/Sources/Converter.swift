@@ -62,6 +62,12 @@ public struct WheelOption: Equatable, Sendable {
     }
 
     // Options that many converters may share. Others belong in the converter's own folder.
+    /// Same file, smaller, at a sensible quality. For any type.
+    public static let compress = WheelOption(id: "compress", title: "Compress", symbol: "arrow.down.right.and.arrow.up.left", order: 200,
+                                             failureTitle: "Couldn't make {files} smaller", group: .tools)
+    /// Same file, small enough for a limit that the user picks. For any type; see `InputRequest.sizeLimit`.
+    public static let sizeLimit = WheelOption(id: "size-limit", title: "Size limit", symbol: "gauge.with.dots.needle.33percent", order: 210,
+                                              failureTitle: "Couldn't get {files} under the limit", group: .tools)
     public static let pdf = WheelOption(id: "pdf", title: "PDF", symbol: "doc.richtext", order: 100, makes: "pdf")
     public static let jpg = WheelOption(id: "jpg", title: "JPG", symbol: "photo", order: 400, makes: "jpg")
     public static let png = WheelOption(id: "png", title: "PNG", symbol: "photo", order: 500, makes: "png")

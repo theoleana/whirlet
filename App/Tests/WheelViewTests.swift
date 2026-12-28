@@ -51,6 +51,20 @@ final class WheelViewTests: XCTestCase {
         XCTAssertEqual(panel.wheel.draggingUpdated(drag), [])
     }
 
+    /// Finder puts the same kind of file link on the drag clipboard whatever the type, also for types macOS doesn't know.
+    func testMediaFilesReachTheWheelByTheirExtension() throws {
+        struct Media: FileConverter {
+            let info = ConverterInfo(id: "media", option: .compress, accepts: ["mkv", "webm", "flac", "ogg", "opus", "mov", "mp3"], produces: ["mp4"])
+            func convert(_ file: URL, job: Job) throws -> Output { throw ConversionError.unsupported }
+        }
+        let files = ["a.MKV", "b.webm", "c.flac", "d.ogg", "e.opus", "f.mov", "g.mp3"].map { URL(fileURLWithPath: "/tmp/\($0)") }
+        try fill(files)
+        XCTAssertTrue(pasteboard.types?.contains(.fileURL) ?? false, "what DragWatcher looks for")
+        XCTAssertEqual(Catalog([Media()]).options(for: WheelView.files(on: pasteboard)), [.compress])
+        panel.offer([.compress])
+        XCTAssertEqual(panel.wheel.draggingEntered(FakeDrag(pasteboard, panel, onSegment)), .copy)
+    }
+
     // MARK: Two levels
 
     private func many(_ count: Int) -> [WheelOption] {

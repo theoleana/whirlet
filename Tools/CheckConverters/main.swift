@@ -31,16 +31,30 @@ case "--run":
         if let request = try catalog.input(for: option, files: files) {
             // Read from standard input, never from the arguments, which other programs can see.
             func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
-            say("\(request.title): type the password, then Return")
+            say("\(request.title): type \(request.size == nil ? "the password" : "a number of MB"), then Return")
             while let line = readLine() {
-                let trouble = line.isEmpty ? "Nothing typed" : request.check(Secret(line))
-                guard let trouble else { job = Job(password: Secret(line)); break }
-                say(trouble)
+                var trouble: String?
+                if let size = request.size {
+                    switch SizeQuestion.bytes(from: line) {
+                    case .success(let bytes): trouble = size.check(bytes); job = Job(sizeLimit: bytes)
+                    case .failure(let error): trouble = error.message
+                    }
+                } else {
+                    trouble = line.isEmpty ? "Nothing typed" : request.check(Secret(line))
+                    job = Job(password: Secret(line))
+                }
+                guard let problem = trouble else { break }
+                job = Job()
+                say(problem)
             }
         }
     } catch let error as ConversionError {
         print(Feedback(option, files: files.count, refused: error))
         exit(1)
+    }
+    job.onProgress { progress in
+        let percent = progress.fraction.map { "\(Int($0 * 100))% " } ?? ""
+        FileHandle.standardError.write(Data("  \(percent)\(progress.text ?? "")\n".utf8))
     }
     DispatchQueue.global().async { [job] in
         let results = catalog.run(option, on: files, job: job)
@@ -56,7 +70,7 @@ default:
         for tool in info.tools {
             do { _ = try tool.locate() } catch let error as ConversionError {
                 // A missing app is the user's choice; a missing bundled tool is a broken build.
-                if case .bundled = tool { print("ERROR: \(info.id): \(error.message). Run scripts/fetch-tools.sh."); exit(1) }
+                if case .app = tool {} else { print("ERROR: \(info.id): \(error.message). Run scripts/fetch-tools.sh."); exit(1) }
                 print("  note: \(error.message)")
             }
         }
