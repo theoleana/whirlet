@@ -1,32 +1,74 @@
 # File Converter
 
-A small personal Mac menu bar app. Drag files in Finder, hold **Shift**, and drop them on the wheel.
-The wheel shows only what works for the files you are dragging.
+**Convert files on your Mac by dropping them on a wheel.** Drag files in Finder, hold **Shift**, and drop them on what you want.
+The converted copy appears next to the original.
 
-| You drag | You can make |
-|---|---|
-| Photos: JPG, PNG, HEIC, TIFF, WebP, GIF (first frame), BMP, AVIF | PDF |
-| Documents: Word, PowerPoint, Excel, OpenDocument, RTF, TXT, Markdown, HTML, CSV | PDF |
-| PDFs | Word, Markdown, plain text, JPG or PNG of each page; single pages, handouts with 2 or 4 pages per sheet; smaller PDF, searchable scan, password added or removed |
-| Several photos and/or PDFs | One merged PDF, in name order |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/wheels-dark.png">
+  <img src="docs/images/wheels-light.png" alt="Three wheels: converting a PDF, tools for a PDF, and converting a video">
+</picture>
 
-Results are saved next to the originals, unless you pick a folder in Settings. Several output files go into a new folder. Originals are never changed and
-nothing is ever overwritten: if `photo.pdf` exists, you get `photo 2.pdf`.
+- **Private.** Files are converted on your Mac and never uploaded.
+- **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`.
+- **Only what fits.** The wheel shows what works for the files you are dragging.
+- **Free and open source.**
 
-- **Open it:** it opens by itself when you log in. Otherwise double-click File Converter in the Applications folder of your home folder.
-- **Undo:** the menu bar icon has Undo for the last drop. It moves what was made to the Trash, except files changed since. It is forgotten when the app quits.
-- **Settings**, also in that menu: save everything in one folder, choose what the wheel shows, open at login or not.
-- **Many choices:** the wheel shows groups first; point at one, still dragging, to open it.
-- **Cancel a drag:** press Escape, or drop on the middle of the wheel.
-- **Quit:** click its icon in the menu bar, then Quit File Converter.
+## What it can do
 
-Word, Excel, PowerPoint, OpenDocument and RTF files need LibreOffice in the Applications folder.
+| You drag | You can make | Tools |
+|---|---|---|
+| **PDFs** | Word, Markdown, Excel (tables), text, JPG, PNG, the pictures inside | Compress, fit a size limit, crop margins, make scans searchable, watermark, add or remove a password, page numbers, split, 2 or 4 pages per sheet |
+| **Photos**: JPG, PNG, HEIC, TIFF, WebP, AVIF, BMP, GIF | PDF, JPG, PNG, text in the picture | Smaller JPG, HEIC or WebP, fit a size limit, cut out the subject, remove the location |
+| **Videos**: MP4, MOV, MKV, WebM, AVI and more | MP4, GIF, MP3, M4A, WAV, transcript\*, subtitles\* | Compress, fit a size limit, trim, mute, 1.5x and 2x speed |
+| **Sound**: MP3, M4A, WAV, FLAC, OGG and more | MP3, M4A, WAV, transcript\* | Join |
+| **Word, PowerPoint, Excel, OpenDocument, RTF** | PDF†, CSV from spreadsheets† | Compress `.docx` and `.pptx` |
+| **CSV** | Excel, PDF | |
+| **Text, Markdown, HTML, code, Jupyter notebooks, LaTeX‡** | PDF | |
+| **Ebooks** (EPUB, unlocked Kindle) and **saved emails** | PDF | |
+| **Archives**: ZIP, 7Z, RAR, TAR and more | A folder | |
+| **Any files and folders** | ZIP, with a password if you like | |
 
-## For whoever works on the code
+Several photos and PDFs can also be merged into one PDF.
 
-Start with [CLAUDE.md](CLAUDE.md). To add a converter, see [docs/ADDING_A_CONVERTER.md](docs/ADDING_A_CONVERTER.md).
+\* Needs macOS 26 or later. † Needs [LibreOffice](https://www.libreoffice.org) in the Applications folder. ‡ Needs TeX Live from Homebrew.
 
-- Needs Xcode; the Office tests need LibreOffice.
-- `scripts/test.sh` runs all tests. `scripts/release.sh` builds the app from `main`, puts it in `~/Applications` and restarts it.
-- To see the wheel without dragging: `SNAPSHOT_DIR=/some/folder scripts/test.sh`, then look for the pictures there.
-- The app is signed ad hoc, so macOS may ask for folder access again after each rebuild.
+## Install
+
+There is no ready-made download yet, so you build the app yourself. You need:
+
+- a Mac with Apple silicon (M1 or later) and macOS 14 or later
+- Xcode from the App Store, opened once so it can finish setting up. The build needs the macOS 26 SDK or later, which current versions
+  of Xcode and its Command Line Tools include.
+
+Then paste this into Terminal:
+
+```bash
+git clone https://github.com/theoleana/file-converter.git
+cd file-converter
+scripts/release.sh
+```
+
+This downloads the [open source programs](docs/THIRD_PARTY.md) the app uses, builds it, puts it in the Applications folder of your
+home folder and opens it. To update, run `git pull` and `scripts/release.sh` again. macOS may then ask again for access to your folders.
+
+## Use
+
+1. Start dragging one or more files in Finder.
+2. Hold **Shift**. The wheel opens.
+3. Drop the files on a slice. With many choices, point at a group first and its choices open around it.
+
+To cancel, press Escape or drop on the middle. The menu bar icon has **Undo** for the last drop, and **Settings** for where results go, what
+the wheel shows and whether the app opens when you log in.
+
+Conversions have limits. A PDF turned into Word, for example, keeps the text, headings and tables but not the exact layout. Each converter's
+`NOTES.md` in [Converters](Converters) lists what it can't do.
+
+## Contributing
+
+[docs/ADDING_A_CONVERTER.md](docs/ADDING_A_CONVERTER.md) explains how to add a converter: each one is a folder of its own, and the build finds
+it. `scripts/test.sh` runs all tests. Most of the code was written with Claude, and [CLAUDE.md](CLAUDE.md) holds the rules it works by.
+
+## Licence
+
+[MIT](LICENSE): use, change and share it freely, without warranty. The open source it builds on has
+[its own licences](docs/THIRD_PARTY.md).
