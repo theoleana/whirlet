@@ -36,8 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openWheel() {
         openCount += 1
         message.orderOut(nil)
-        wheelPanel.wheel.reset()
+        wheelPanel.wheel.show(Segment.all)
         wheelPanel.show(near: NSEvent.mouseLocation)
+        wheelPanel.fadeIn()
     }
 
     private func closeWheel() { wheelPanel.orderOut(nil) }

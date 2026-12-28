@@ -16,7 +16,7 @@ final class WheelViewTests: XCTestCase {
 
     override func tearDown() { pasteboard.releaseGlobally() }
 
-    private let onSegment = NSPoint(x: 120, y: 200), onHub = NSPoint(x: 120, y: 120), inCorner = NSPoint(x: 3, y: 3)
+    private let onSegment = NSPoint(x: 150, y: 230), onHub = NSPoint(x: 150, y: 150), inCorner = NSPoint(x: 3, y: 3)
 
     func testDropOnSegmentHandsOverEveryFile() {
         let files = ["/tmp/one photo.jpg", "/tmp/two.png"].map { URL(fileURLWithPath: $0) }
@@ -54,25 +54,13 @@ final class WheelViewTests: XCTestCase {
         XCTAssertTrue(panel.collectionBehavior.contains([.canJoinAllSpaces, .fullScreenAuxiliary]))
     }
 
-    /// Set SNAPSHOT_DIR to save pictures of the wheel and messages.
-    func testSnapshots() throws {
-        guard let folder = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { throw XCTSkip("no SNAPSHOT_DIR") }
-        func save(_ view: NSView, _ name: String) throws {
-            view.layoutSubtreeIfNeeded()
-            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            view.cacheDisplay(in: view.bounds, to: rep)
-            try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+    func testUsesLiquidGlassWhereTheSystemHasIt() {
+        if #available(macOS 26, *) {
+            XCTAssertTrue(GlassBackground.isLiquidGlassAvailable)
+            XCTAssertEqual(String(describing: type(of: panel.wheel.subviews[0])), "NSGlassEffectView")
+        } else {
+            XCTAssertTrue(panel.wheel.subviews[0] is NSVisualEffectView)
         }
-        try save(panel.wheel, "wheel")
-        _ = panel.wheel.draggingUpdated(FakeDrag(pasteboard, panel, onSegment))
-        try save(panel.wheel, "wheel-highlighted")
-        let four = WheelView(segments: ["PDF", "JPG", "PNG", "HEIC"].map { Segment(title: $0, symbol: "doc") { $0 } })
-        try save(four, "wheel-four")
-        let message = MessagePanel.makeView(
-            Feedback(title: "Saved 1 of 2 files", details: ["notes.txt: not a JPG, PNG or HEIC image"], isFailure: true),
-            symbol: "exclamationmark.triangle.fill")
-        message.setFrameSize(message.fittingSize)
-        try save(message, "message")
     }
 }
 

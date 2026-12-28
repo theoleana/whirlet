@@ -24,6 +24,16 @@ class FloatingPanel: NSPanel {
         setFrameOrigin(WheelGeometry.frame(size: frame.size, near: point, inside: area).origin)
         orderFrontRegardless()
     }
+
+    /// A short fade, or none with Reduce Motion.
+    func fadeIn() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        alphaValue = 0
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            animator().alphaValue = 1
+        }
+    }
 }
 
 final class WheelPanel: FloatingPanel {
@@ -74,7 +84,9 @@ final class MessagePanel: FloatingPanel {
             field.font = .systemFont(ofSize: 12)
             field.textColor = .labelColor
             field.isSelectable = false
-            field.preferredMaxLayoutWidth = 320
+            let width = min(320, ceil(field.attributedStringValue.size().width) + 6)
+            field.preferredMaxLayoutWidth = width
+            field.widthAnchor.constraint(equalToConstant: width).isActive = true
             return field
         }
         let text = NSStackView(views: [title] + lines)
@@ -84,12 +96,7 @@ final class MessagePanel: FloatingPanel {
         icon.translatesAutoresizingMaskIntoConstraints = false
         text.translatesAutoresizingMaskIntoConstraints = false
 
-        let background = NSVisualEffectView()
-        background.material = .popover
-        background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = 12
-        background.layer?.masksToBounds = true
+        let background = WashView()
         background.addSubview(icon)
         background.addSubview(text)
         NSLayoutConstraint.activate([
@@ -102,6 +109,21 @@ final class MessagePanel: FloatingPanel {
             text.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -14),
             title.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
         ])
-        return background
+        background.setFrameSize(background.fittingSize)
+        return GlassBackground.wrap(background, cornerRadius: 16)
+    }
+}
+
+/// A faint wash that keeps text readable on glass; solid with Reduce Transparency.
+private final class WashView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        NSColor.windowBackgroundColor.withAlphaComponent(opaque ? 1 : 0.45).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 16, yRadius: 16).fill()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
