@@ -94,6 +94,38 @@ final class UnzipTests: ConverterTestCase {
         try checkFiles(output(folder.appendingPathComponent("plain.zip"), password: "tiger-42"))
     }
 
+    /// The smallest locked file is the one the password is tried on.
+    func testPasswordWithAccentsInNames() throws {
+        for (name, only) in [("one", "caf\u{E9}.txt"), ("two", "cafe\u{301}.txt"), ("three", "a*\u{E9}.txt")] {
+            // Packed as a folder, so that the name comes from the disk and not from an argument.
+            try FileManager.default.createDirectory(at: source.appendingPathComponent(name), withIntermediateDirectories: true)
+            let made = try XCTUnwrap(fopen(source.path + "/\(name)/" + only, "w"))
+            fputs("hi", made)
+            fclose(made)
+            for ending in ["zip", "7z"] {
+                let file = try archive("\(name).\(ending)", password: "tiger-42", items: [name]), question = try XCTUnwrap(question([file]))
+                XCTAssertEqual(question.check(Secret("wrong")), "That password isn't right.", "\(name).\(ending)")
+                XCTAssertNil(question.check(Secret("tiger-42")), "\(name).\(ending)")
+            }
+        }
+    }
+
+    func testLinksAreLeftOut() throws {
+        for path in ["N/pkg", "N/bin"] { try FileManager.default.createDirectory(at: source.appendingPathComponent(path), withIntermediateDirectories: true) }
+        try Data("real".utf8).write(to: source.appendingPathComponent("N/pkg/x"))
+        for (link, goal) in [("N/bin/x", "../pkg/x"), ("N/pkg/same", "x"), ("N/whole", "pkg"), ("N/absolute", "/etc/hosts"), ("N/bin/away", "../../../away")] {
+            try FileManager.default.createSymbolicLink(atPath: source.appendingPathComponent(link).path, withDestinationPath: goal)
+        }
+        try tool("/usr/bin/tar", ["-czf", folder.appendingPathComponent("a.tar.gz").path, "N"], in: source)
+        try tool("/usr/bin/ditto", ["-ck", "--keepParent", source.appendingPathComponent("N").path, folder.appendingPathComponent("b.zip").path])
+        for file in try [folder.appendingPathComponent("a.tar.gz"), folder.appendingPathComponent("b.zip"), archive("c.7z", ["-snl"], items: ["N"])] {
+            let output = try output(file)
+            let made = try FileManager.default.subpathsOfDirectory(atPath: output.url.path).filter { !$0.contains("._") }.sorted()
+            XCTAssertEqual(made, ["bin", "pkg", "pkg/x"], file.lastPathComponent)
+            XCTAssertEqual(try String(contentsOf: output.url.appendingPathComponent("pkg/x"), encoding: .utf8), "real")
+        }
+    }
+
     // MARK: Tricks
 
     /// A ZIP file written by hand, because no tool makes one like this.
