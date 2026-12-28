@@ -38,9 +38,9 @@ PDF to Word, video to MP3 and much more. The converted copy appears next to the 
 | **Photos**: JPG, PNG, HEIC, TIFF, WebP, AVIF, BMP, GIF | PDF, JPG, PNG, text in the picture | Smaller JPG, HEIC or WebP, fit a size limit, cut out the subject, remove the location |
 | **Videos**: MP4, MOV, MKV, WebM, AVI and more | MP4, GIF, MP3, M4A, WAV, transcript\*, subtitles\* | Compress, fit a size limit, trim, mute, 1.5x and 2x speed |
 | **Sound**: MP3, M4A, WAV, FLAC, OGG and more | MP3, M4A, WAV, transcript\* | Join |
-| **Word, PowerPoint, Excel, OpenDocument, RTF** | PDF†, CSV from spreadsheets† | Compress `.docx` and `.pptx` |
+| **Word, PowerPoint, Excel, OpenDocument, RTF** | PDF†, Markdown from `.docx` and `.pptx`§, CSV from spreadsheets† | Compress `.docx` and `.pptx` |
 | **CSV** | Excel, PDF | |
-| **Text, Markdown, HTML, code, Jupyter notebooks, LaTeX‡** | PDF | |
+| **Text, Markdown, HTML, code, Jupyter notebooks, LaTeX‡** | PDF, Word and PowerPoint from Markdown§ | |
 | **Ebooks** (EPUB, unlocked Kindle) and **saved emails** | PDF | |
 | **Archives**: ZIP, 7Z, RAR, TAR and more | A folder | |
 | **Any files and folders** | ZIP, with a password if you like | |
@@ -48,6 +48,7 @@ PDF to Word, video to MP3 and much more. The converted copy appears next to the 
 Several photos and PDFs can also be merged into one PDF.
 
 \* Needs macOS 26 or later. † Needs [LibreOffice](https://www.libreoffice.org) in the Applications folder. ‡ Needs TeX Live from Homebrew.
+§ Needs [pandoc](https://pandoc.org/installing.html), which is free.
 
 ## Install
 
