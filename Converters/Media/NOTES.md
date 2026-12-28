@@ -4,8 +4,7 @@
 - **GIF**: 12 pictures a second, 360 points on the shorter side, at most a minute of video.
 - **Compress**: H.264 at up to 1080p. Saved as "name compressed".
 - **MP3, M4A, WAV**: from sound files, or just the sound of a video. AAC sound goes into M4A unchanged. Titles and covers are kept.
-- `VideoSizeLimit`: two-pass encoding for a number of bytes; lowers the picture size when there is little room.
-  Not on the wheel until the app can ask for a limit.
+- **Size limit**: two-pass encoding for a number of bytes; lowers the picture size when there is little room.
 
 Choices and limits:
 - HDR videos become normal colours. Subtitles and extra sound tracks are left out. The place where an iPhone video was taken isn't kept.

@@ -39,7 +39,7 @@ struct VideoToMP4: FileConverter {
         return try job.withTemporaryFolder { folder in
             let result = folder.appendingPathComponent("video.mp4")
             let pixels = picture[1] == "copy" ? ["-movflags", "+faststart"] : VideoSettings.playable
-            try FFmpeg.make(result, from: media, VideoSettings.tracks + picture + sound + pixels, job: job)
+            try FFmpeg.make(result, from: media, VideoSettings.tracks + picture + sound + pixels, job: job, saying: "Making the MP4")
             try media.checkLength(of: result, job: job)
             return Output(url: try job.save(fileAt: result, in: file.deletingLastPathComponent(), name: file.baseName, type: "mp4"))
         }
@@ -61,7 +61,7 @@ struct VideoToGIF: FileConverter {
         return try job.withTemporaryFolder { folder in
             let result = folder.appendingPathComponent("video.gif")
             // The limit also covers recordings that don't state their length.
-            try FFmpeg.make(result, from: media, ["-filter_complex", filter, "-map", "[out]", "-t", "\(Self.longest)", "-loop", "0"], job: job)
+            try FFmpeg.make(result, from: media, ["-filter_complex", filter, "-map", "[out]", "-t", "\(Self.longest)", "-loop", "0"], job: job, saying: "Making the GIF")
             return Output(url: try job.save(fileAt: result, in: file.deletingLastPathComponent(), name: file.baseName, type: "gif"))
         }
     }
@@ -70,8 +70,7 @@ struct VideoToGIF: FileConverter {
 struct CompressVideo: FileConverter {
     let info = ConverterInfo(
         id: "compress-video",
-        option: WheelOption(id: "compress", title: "Compress", symbol: "arrow.down.right.and.arrow.up.left", order: 200,
-                            failureTitle: "Couldn't make {files} smaller", group: .tools),
+        option: .compress,
         accepts: VideoTypes.all, produces: ["mp4"], tools: [FFmpeg.tool])
 
     func convert(_ file: URL, job: Job) throws -> Output {
@@ -80,17 +79,38 @@ struct CompressVideo: FileConverter {
             let result = folder.appendingPathComponent("video.mp4")
             try FFmpeg.make(result, from: media, VideoSettings.tracks + [
                 "-c:v", "libx264", "-preset", "medium", "-crf", "26", "-vf", VideoSettings.filter(video, shortSide: 1080),
-            ] + VideoSettings.sound(128) + VideoSettings.playable, job: job)
+            ] + VideoSettings.sound(128) + VideoSettings.playable, job: job, saying: "Making the video smaller")
             try media.checkLength(of: result, job: job)
             return try SmallerVideo.save(result, original: media, job: job)
         }
     }
 }
 
+/// The user picks how big the copy may be.
+struct LimitVideo: FileConverter {
+    let info = ConverterInfo(id: "video-size-limit", option: .sizeLimit, accepts: VideoTypes.all, produces: ["mp4"], tools: [FFmpeg.tool])
+
+    /// Says at once if a limit can't be reached, instead of after a long wait.
+    func input(for files: [URL]) throws -> InputRequest? {
+        let smallest = files.compactMap { file in (try? Media(file, job: Job()))?.duration.map { (file.lastPathComponent, VideoSizeLimit.smallest(seconds: $0)) } }
+        return .sizeLimit { limit in
+            guard let (name, bytes) = smallest.max(by: { $0.1 < $1.1 }), bytes > limit else { return nil }
+            return "Even the smallest version of \(name) is about \(String(format: "%.1f", (Double(bytes) / 100_000).rounded(.up) / 10)) MB."
+        }
+    }
+
+    func convert(_ file: URL, job: Job) throws -> Output { try VideoSizeLimit(limit: job.sizeLimit()).convert(file, job: job) }
+}
+
 /// Makes a video fit under a number of bytes by working out what each second may cost.
 struct VideoSizeLimit {
     /// 1 MB is 1,000,000 bytes, as in Finder.
     let limit: Int
+
+    private static let leastPicture = 40.0, leastSound = 32.0, wrapping = 5.0  // Kilobits a second.
+    private static let aim = 0.96  // Part of the limit to aim for.
+
+    static func smallest(seconds: Double) -> Int { Int((leastPicture + leastSound + wrapping) * 1000 / 8 * seconds / aim) }
 
     func convert(_ file: URL, job: Job) throws -> Output {
         var media = try Media(file, job: job)
@@ -101,7 +121,7 @@ struct VideoSizeLimit {
             guard let duration = media.duration, duration > 0 else { throw ConversionError.damaged }
             let result = folder.appendingPathComponent("video.mp4")
             // Usually right the first time. If not, aim lower by as much as it was over.
-            var target = Double(limit) * 0.96
+            var target = Double(limit) * Self.aim
             for _ in 0..<4 {
                 try encode(media, video, bytes: target, duration: duration, to: result, in: folder, job: job)
                 let size = try Media(result, job: job).size
@@ -117,9 +137,9 @@ struct VideoSizeLimit {
 
     private func encode(_ media: Media, _ video: Media.Video, bytes: Double, duration: Double, to result: URL, in folder: URL, job: Job) throws {
         let total = bytes * 8 / duration / 1000  // Kilobits a second.
-        let sound = media.audioCodec == nil ? 0 : total > 1200 ? 128 : total > 400 ? 96 : total > 200 ? 64 : 32
-        let picture = total - Double(sound) - 5  // The wrapping takes a little.
-        guard picture >= 40 else { throw ConversionError.videoLimitTooSmall }
+        let sound = media.audioCodec == nil ? 0 : total > 1200 ? 128 : total > 400 ? 96 : total > 200 ? 64 : Int(Self.leastSound)
+        let picture = total - Double(sound) - Self.wrapping  // The wrapping takes a little.
+        guard picture >= Self.leastPicture else { throw ConversionError.videoLimitTooSmall }
 
         // Fewer, better pixels beat many blocky ones.
         let shape = Double(max(video.width, video.height)) / Double(min(video.width, video.height))
@@ -129,14 +149,15 @@ struct VideoSizeLimit {
 
         let common = ["-c:v", "libx264", "-preset", "medium", "-b:v", "\(Int(picture))k", "-passlogfile", folder.appendingPathComponent("pass").path,
                       "-vf", VideoSettings.filter(video, shortSide: side), "-fpsmax", "30"]
-        try FFmpeg.run(FFmpeg.input(media.file) + ["-map", "0:V:0"] + common + ["-pix_fmt", "yuv420p", "-pass", "1", "-f", "null", "-"], for: media, job: job)
-        try FFmpeg.make(result, from: media, VideoSettings.tracks + common + ["-pass", "2"] + VideoSettings.sound(sound) + VideoSettings.playable, job: job)
+        try FFmpeg.run(FFmpeg.input(media.file) + ["-map", "0:V:0"] + common + ["-pix_fmt", "yuv420p", "-pass", "1", "-f", "null", "-"], for: media, job: job, saying: "Looking at the video", part: 0...0.35)
+        try FFmpeg.make(result, from: media, VideoSettings.tracks + common + ["-pass", "2"] + VideoSettings.sound(sound) + VideoSettings.playable, job: job,
+                        saying: "Making the video smaller", part: 0.35...1)
     }
 
     /// Repacks the video without re-encoding, which writes down its length.
     private func measure(_ media: Media, in folder: URL, job: Job) throws -> Double? {
         let copy = folder.appendingPathComponent("measure.mkv")
-        try FFmpeg.make(copy, from: media, ["-map", "0:V:0", "-c", "copy"], job: job)
+        try FFmpeg.make(copy, from: media, ["-map", "0:V:0", "-c", "copy"], job: job, saying: "Looking at the video")
         defer { try? FileManager.default.removeItem(at: copy) }
         return try Media(copy, job: job).duration
     }

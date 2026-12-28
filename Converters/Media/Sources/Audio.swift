@@ -28,7 +28,7 @@ struct ToAudio: FileConverter {
         if media.video == nil && media.hasCover && type != "wav" { arguments += ["-map", "0:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic"] }
         return try job.withTemporaryFolder { folder in
             let result = folder.appendingPathComponent("audio.\(type)")
-            try FFmpeg.make(result, from: media, arguments, job: job)
+            try FFmpeg.make(result, from: media, arguments, job: job, saying: "Making the \(type.uppercased())")
             if media.video == nil { try media.checkLength(of: result, job: job) }  // A video's sound may really be shorter.
             return Output(url: try job.save(fileAt: result, in: file.deletingLastPathComponent(), name: file.baseName, type: type))
         }

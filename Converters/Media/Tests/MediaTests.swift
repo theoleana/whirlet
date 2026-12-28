@@ -107,15 +107,18 @@ final class MediaTests: ConverterTestCase {
     func testSizeLimit() throws {
         let file = try sample("long.mp4", seconds: 8, size: "1280x720", ["-c:v", "libx264", "-crf", "8", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"])
         for limit in [2_000_000, 300_000] {
-            let output = try VideoSizeLimit(limit: limit).convert(file, job: Job())
+            let output = try output(file, option: "size-limit", sizeLimit: limit)
             XCTAssertLessThanOrEqual(try bytes(output.url), limit)
             XCTAssertGreaterThan(try bytes(output.url), limit * 6 / 10, "needlessly small")
             let facts = try facts(output.url)
             XCTAssertEqual(facts.seconds, 8, accuracy: 0.2)
             XCTAssertTrue(facts.sound)
         }
-        XCTAssertThrowsError(try VideoSizeLimit(limit: 20_000).convert(file, job: Job())) { XCTAssertEqual($0 as? ConversionError, .videoLimitTooSmall) }
-        XCTAssertThrowsError(try VideoSizeLimit(limit: 900_000_000).convert(file, job: Job())) { XCTAssertEqual($0 as? ConversionError, .videoFits) }
+        expectFailure(.videoLimitTooSmall, file, option: "size-limit", sizeLimit: 20_000)
+        expectFailure(.videoFits, file, option: "size-limit", sizeLimit: 900_000_000)
+        let size = try XCTUnwrap(question([file], option: "size-limit")?.size)
+        XCTAssertNil(size.check(100_000))
+        XCTAssertEqual(size.check(50_000), "Even the smallest version of long.mp4 is about 0.1 MB.")
     }
 
     func testGIF() throws {
@@ -177,13 +180,13 @@ final class MediaTests: ConverterTestCase {
         XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "mine")
     }
 
-    func testStopsQuickly() throws {
+    func testProgressAndStopping() throws {
         let file = try sample("long.mov", seconds: 20, size: "1920x1080", ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv444p", "-c:a", "aac"])
-        let job = Job(), started = Date()
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { job.cancel() }
-        let result = run([file], option: "compress", job: job)
-        XCTAssertThrowsError(try result[0].outcome.get()) { XCTAssertEqual($0 as? ConversionError, .cancelled) }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 6)
-        XCTAssertEqual(try names, ["long.mov"])
+        try checkStoppingLeavesNothing([file], option: "compress")
+        try checkStoppingLeavesNothing([file], option: "size-limit", sizeLimit: 1_000_000)
+        _ = try convert(file, option: "size-limit", sizeLimit: 1_000_000)
+        let fractions = progress.compactMap(\.fraction)
+        XCTAssertGreaterThanOrEqual(fractions.count, 2)
+        XCTAssertEqual(fractions, fractions.sorted())
     }
 }
