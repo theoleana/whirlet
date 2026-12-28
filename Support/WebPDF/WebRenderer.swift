@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import WebKit
 
 /// Prints a web page to an A4 PDF with the system's own web engine, in a window that is never shown.
+/// Everything here happens on the main thread, except waiting for the result.
 /// Scripts are off and nothing is loaded from the internet: a page may only use files from its own folder.
 public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandler {
     static let timeout: TimeInterval = 90
@@ -25,9 +26,16 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
     private var window: NSWindow?
     private var webView: WKWebView?
     private var didStart = false
+    /// macOS doesn't keep the object it reports to when printing is done, so it keeps itself until then, even after stop().
+    private var untilPrinted: WebRenderer?
 
     /// Waits for the result, so it must not be called on the main thread.
     public static func pdf(_ html: String, folder: URL?, landscape: Bool = false, job: Job) throws -> Data {
+        try pdf(html, folder: folder, landscape: landscape, job: job, timeout: timeout)
+    }
+
+    /// Tests use shorter limits.
+    static func pdf(_ html: String, folder: URL?, landscape: Bool = false, job: Job, timeout: TimeInterval) throws -> Data {
         precondition(!Thread.isMainThread)
         return try job.withTemporaryFolder { temporary in
             let output = temporary.appendingPathComponent("page.pdf")
@@ -86,16 +94,23 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
     }
 
     private func stop() {
+        dispatchPrecondition(condition: .onQueue(.main))
         finish = nil
         webView?.stopLoading()
         webView?.navigationDelegate = nil
+        if untilPrinted == nil { close() }  // Otherwise the page is still being drawn.
+    }
+
+    private func close() {
         webView = nil
         window = nil
     }
 
     private func end(_ success: Bool) {
-        finish?(success)
+        dispatchPrecondition(condition: .onQueue(.main))
+        let report = finish
         finish = nil
+        report?(success)
     }
 
     // MARK: Loading
@@ -157,8 +172,17 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
         print.showsPrintPanel = false
         print.showsProgressPanel = false
         print.view?.frame = webView.bounds
+        untilPrinted = self
         print.runModal(for: window, delegate: self, didRun: #selector(printed(_:success:context:)), contextInfo: nil)
     }
 
-    @objc private func printed(_ operation: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) { end(success) }
+    @objc private func printed(_ operation: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) {
+        // Prints on a thread of its own, and reports from there.
+        DispatchQueue.main.async { [self] in
+            let isStopped = finish == nil
+            end(success)
+            if isStopped { close() }
+            untilPrinted = nil
+        }
+    }
 }

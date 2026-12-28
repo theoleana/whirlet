@@ -54,7 +54,7 @@ if only.isEmpty {
     targets.append(.executableTarget(
         name: "FileConverter", dependencies: ["ConverterCore", "ConverterRegistry"], path: "App/Sources"))
     targets.append(.testTarget(
-        name: "FileConverterTests", dependencies: ["FileConverter", "ConverterCore", "ConverterRegistry", "TestKit"], path: "App/Tests"))
+        name: "FileConverterTests", dependencies: ["FileConverter", "ConverterRegistry", "TestKit"] + shared, path: "App/Tests"))
 }
 
 let package = Package(name: "FileConverter", platforms: [.macOS(.v14)], targets: targets)
