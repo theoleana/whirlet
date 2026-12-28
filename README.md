@@ -1,6 +1,6 @@
-# File Converter
+# Whirlet
 
-**Convert files on your Mac by dropping them on a wheel.** Drag files in Finder, hold **Shift**, and drop them on what you want.
+**A free file converter for the Mac: convert files by dropping them on a wheel.** Drag files in Finder, hold **Shift**, and drop them on what you want.
 The converted copy appears next to the original.
 
 <picture>
@@ -43,8 +43,8 @@ There is no ready-made download yet, so you build the app yourself. You need:
 Then paste this into Terminal:
 
 ```bash
-git clone https://github.com/theoleana/file-converter.git
-cd file-converter
+git clone https://github.com/theoleana/whirlet.git
+cd whirlet
 scripts/release.sh
 ```
 

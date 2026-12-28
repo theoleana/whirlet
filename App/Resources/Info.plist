@@ -6,8 +6,8 @@
 	<key>CFBundleExecutable</key><string>FileConverter</string>
 	<key>CFBundleIdentifier</key><string>local.personal.file-converter</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>File Converter</string>
-	<key>CFBundleDisplayName</key><string>File Converter</string>
+	<key>CFBundleName</key><string>Whirlet</string>
+	<key>CFBundleDisplayName</key><string>Whirlet</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>0.1</string>
 	<key>CFBundleVersion</key><string>1</string>

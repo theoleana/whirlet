@@ -1,14 +1,14 @@
 #!/bin/bash
-# Builds a development app in this checkout: build/File Converter Dev (<branch>).app
+# Builds a development app in this checkout: build/Whirlet Dev (<branch>).app
 # It opens the wheel with Control instead of Shift and has its own identity, so it can run
 # beside the real app. The real app is built only by scripts/release.sh.
 source "$(dirname "$0")/lib.sh"
 if [[ "${1:-}" == "--release" ]]; then
   [[ -n "${FC_RELEASE:-}" ]] || fail "Use scripts/release.sh to build the real app."
-  name="File Converter" id="local.personal.file-converter" development=false
+  name="Whirlet" id="local.personal.file-converter" development=false
 else
   branch="$(git branch --show-current | tr -c 'A-Za-z0-9\n' '-')"
-  name="File Converter Dev (${branch:-detached})" id="local.personal.file-converter.dev.${branch:-detached}" development=true
+  name="Whirlet Dev (${branch:-detached})" id="local.personal.file-converter.dev.${branch:-detached}" development=true
 fi
 prepare
 check_converters

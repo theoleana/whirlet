@@ -1,6 +1,6 @@
 # Open source used
 
-File Converter's own code is under the [MIT licence](../LICENSE). It relies on the work below, which keeps its own licences.
+Whirlet's own code is under the [MIT licence](../LICENSE). It relies on the work below, which keeps its own licences.
 
 ## Included in this repository
 

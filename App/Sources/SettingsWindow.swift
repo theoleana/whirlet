@@ -71,7 +71,7 @@ final class SettingsModel: ObservableObject {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
-        panel.message = "Choose where File Converter saves its results."
+        panel.message = "Choose where Whirlet saves its results."
         return panel.runModal() == .OK ? panel.url : nil
     }
 }
@@ -134,7 +134,7 @@ struct SettingsView: View {
     private var loginWords: String? {
         if let problem = model.loginProblem { return "That didn't work: \(problem)" }
         switch model.loginState {
-        case .needsApproval: return "macOS needs your OK: turn on File Converter under Login Items in System Settings."
+        case .needsApproval: return "macOS needs your OK: turn on Whirlet under Login Items in System Settings."
         case .unavailable: return "Only the installed app can open at login."
         case .on, .off: return nil
         }

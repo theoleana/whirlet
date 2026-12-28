@@ -104,7 +104,7 @@ final class CatalogTests: ConverterTestCase {
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 8)
         XCTAssertThrowsError(try Tool.bundled(folder: "X", name: "nothing", path: "bin/nothing").locate()) {
-            XCTAssertEqual(($0 as? ConversionError)?.message, "nothing, which this needs, is missing from File Converter")
+            XCTAssertEqual(($0 as? ConversionError)?.message, "nothing, which this needs, is missing from Whirlet")
         }
     }
 

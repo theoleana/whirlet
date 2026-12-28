@@ -6,7 +6,7 @@ public enum Tool: Sendable, Equatable {
     case system(String)
     /// An app the user installed. `path` is the program inside it.
     case app(name: String, path: String)
-    /// Shipped inside File Converter. Described by `Converters/<folder>/Tools/<name>.tool`, where `path` is the program
+    /// Shipped inside Whirlet. Described by `Converters/<folder>/Tools/<name>.tool`, where `path` is the program
     /// within the unpacked download, or compiled from `Converters/<folder>/Helpers/<name>/`, where `path` is `name` again.
     case bundled(folder: String, name: String, path: String)
 
@@ -26,7 +26,7 @@ public enum Tool: Sendable, Equatable {
         switch self {
         case .system(let path): return ConversionError("this needs \(path), which is missing from this Mac")
         case .app(let name, _): return ConversionError("this needs \(name), which isn't in your Applications folder")
-        case .bundled(_, let name, _): return ConversionError("\(name), which this needs, is missing from File Converter")
+        case .bundled(_, let name, _): return ConversionError("\(name), which this needs, is missing from Whirlet")
         }
     }
 
