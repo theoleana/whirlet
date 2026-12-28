@@ -182,6 +182,19 @@ same as the original, and has no page twice. `turn` comes on top of the page's o
 In tests: `try convert(file, pages: [PageChoice(index: 2), PageChoice(index: 0, turn: 90)])`, also on `run`, `output`, `expectFailure` and
 `checkStoppingLeavesNothing`; pages that don't exist and other turns fail the test.
 
+## Asking for areas on the pages
+
+```swift
+return .areas(of: files[0], title: "Black out", hint: "Your original stays as it is.")   // one PDF, checked as for pages
+for area in try job.areas() {                       // area.index: the page, from 0
+    let page = document.page(at: area.index)!       // area.rect: 0 to 1, from the top left of the page as people see it
+    let rect = area.pageRect(box: page.bounds(for: .cropBox), rotation: page.rotation)   // in the page's own coordinates
+```
+
+The window lets people draw boxes and cover every match of a word. The list is never empty, and boxes may overlap.
+In tests: `areas: [PageArea(index: 0, rect: CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.05))]`; areas outside a page fail the test.
+`PageArea(index:pageRect:box:rotation:)` goes the other way, for example from a PDFKit selection.
+
 ## Asking to pick one
 
 ```swift

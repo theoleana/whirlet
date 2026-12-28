@@ -138,6 +138,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = PagesWindow(request, pages, finish: finish)
             questions.append(window)
             window.ask(near: place)
+        } else if let areas = request.areas {
+            let window = AreasWindow(request, areas, finish: finish)
+            questions.append(window)
+            window.ask(near: place)
         } else {
             let window = InputWindow(request, finish: finish)
             questions.append(window)

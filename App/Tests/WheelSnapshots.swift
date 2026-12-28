@@ -2,6 +2,7 @@ import AppKit
 import ConverterRegistry
 import ServiceManagement
 import SwiftUI
+import TestKit
 import XCTest
 @testable import ConverterCore
 @testable import FileConverter
@@ -119,6 +120,7 @@ final class WheelSnapshots: XCTestCase {
           }
         }
         for name in [NSAppearance.Name.aqua, .darkAqua] { try capturePages(name, to: "\(folder)/pages-\(name == .aqua ? "light" : "dark").png") }
+        for name in [NSAppearance.Name.aqua, .darkAqua] { try captureAreas(name, to: "\(folder)/areas-\(name == .aqua ? "light" : "dark").png") }
         // The settings, as they are at first and with everything that can need attention.
         final class Asks: LoginService {
             var status = SMAppService.Status.enabled
@@ -179,7 +181,41 @@ final class WheelSnapshots: XCTestCase {
         try capture(front, over: name == .aqua ? .light : .dark, to: path)
     }
 
-    private var pageWindows: [PagesWindow] = []
+    private var pageWindows: [AnyObject] = []
+
+    private func captureAreas(_ name: NSAppearance.Name, to path: String) throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let helper = ConverterTestCase()
+        try helper.makePDF(pages: ["Dear Zoë Miller,", "Regards, Zoe Miller"], picture: helper.grainyPicture(200), size: CGSize(width: 420, height: 300)).write(to: file)
+        let request = InputRequest.areas(of: file, title: "Black out", hint: "Your original stays as it is.")
+        let areas = AreasWindow(request, request.areas!) { _, _ in }
+        pageWindows.append(areas)
+        try show(areas, name, path) {
+            areas.search.stringValue = "zoe miller"
+            areas.searchChosen()
+            self.wait { !areas.isSearching }
+            areas.canvas.add([PageArea(index: 0, rect: CGRect(x: 0.1, y: 0.45, width: 0.3, height: 0.2))])
+        }
+    }
+
+    private func wait(until done: () -> Bool) {
+        let limit = Date().addingTimeInterval(10)
+        while !done(), Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    }
+
+    /// Moves the contents to a window that can be off the screen. The file must still be there while `prepare` runs.
+    private func show(_ window: MarkWindow, _ name: NSAppearance.Name, _ path: String, prepare: () -> Void) throws {
+        wait { window.isUsable }
+        prepare()
+        let content = window.window.contentView!
+        window.window.contentView = nil
+        let front = FloatingPanel(size: NSSize(width: 760, height: 680))
+        front.appearance = NSAppearance(named: name)
+        front.backgroundColor = .windowBackgroundColor
+        front.contentView = content
+        try capture(front, over: name == .aqua ? .light : .dark, to: path)
+    }
 
     /// Degrees clockwise from the top, and distance from the centre.
     private func point(_ wheel: WheelView, _ degrees: Double, _ distance: Double) {

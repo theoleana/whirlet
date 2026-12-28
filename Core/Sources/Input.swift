@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A question for the user after a drop. The app shows it; converters only describe it.
@@ -24,6 +25,8 @@ public struct InputRequest: Sendable {
     public var pages: PageQuestion?
     /// Set if this asks to pick one of several choices.
     public var choice: ChoiceQuestion?
+    /// Set if this asks for areas on the pages of a PDF.
+    public var areas: AreaQuestion?
     /// Set if this asks for a width and height. If none of these is set, it asks for a password.
     public var picture: PictureSizeQuestion?
 
@@ -87,6 +90,13 @@ public struct InputRequest: Sendable {
     public static func pictureSize(title: String = "Resize", hint: String? = nil, presets: [SizePreset] = [], original: (width: Int, height: Int)? = nil, button: String = "Resize",
                                    check: @escaping @Sendable (PictureSize) -> String? = { _ in nil }) -> InputRequest {
         InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil }, picture: PictureSizeQuestion(presets: presets, original: original, check: check))
+    }
+
+    /// Shows the pages of one PDF, to draw black boxes over parts of them or find the words to cover. `job.areas()` has the boxes.
+    ///
+    /// Refuse several, locked and damaged PDFs in `input(for:)`, before the window opens.
+    public static func areas(of file: URL, title: String, hint: String? = nil, button: String = "Black Out") -> InputRequest {
+        InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil }, areas: AreaQuestion(file: file))
     }
 
     /// Whether what is typed so far can be submitted, and a message if it needs one.
@@ -327,6 +337,7 @@ public enum InputAnswer: Sendable {
     case pages([PageChoice])
     case choice(String)
     case pictureSize(PictureSize)
+    case areas([PageArea])
 }
 
 /// A password. Printing, logging or dumping it shows only dots.
@@ -353,5 +364,60 @@ extension ConversionError {
     public static let noPages = ConversionError("it needs to know which pages to keep")
     public static let noChoice = ConversionError("it needs you to pick one of the choices")
     public static let noPictureSize = ConversionError("it needs a width or a height")
+    public static let noAreas = ConversionError("it needs to know which parts to cover")
     static let differentQuestions = ConversionError("these files need different answers, so drop them separately")
+}
+
+/// A rectangle on a page, as people see the page: the crop box, after the page's own rotation.
+public struct PageArea: Equatable, Sendable {
+    /// The page in the original, counted from 0.
+    public let index: Int
+    /// In fractions of the page, 0 to 1, measured from its top left corner.
+    public let rect: CGRect
+
+    public init(index: Int, rect: CGRect) {
+        self.index = index
+        self.rect = rect
+    }
+
+    /// From a rectangle in the page's own coordinates, as PDFKit gives them. `box` is the crop box, `rotation` the page's own.
+    public init(index: Int, pageRect r: CGRect, box: CGRect, rotation: Int) {
+        let x = (r.minX - box.minX) / box.width, y = (box.maxY - r.maxY) / box.height, w = r.width / box.width, h = r.height / box.height
+        switch (rotation % 360 + 360) % 360 {
+        case 90: self.init(index: index, rect: CGRect(x: 1 - y - h, y: x, width: h, height: w))
+        case 180: self.init(index: index, rect: CGRect(x: 1 - x - w, y: 1 - y - h, width: w, height: h))
+        case 270: self.init(index: index, rect: CGRect(x: y, y: 1 - x - w, width: h, height: w))
+        default: self.init(index: index, rect: CGRect(x: x, y: y, width: w, height: h))
+        }
+    }
+
+    /// The same rectangle in the page's own coordinates, for drawing on it or making an annotation.
+    public func pageRect(box: CGRect, rotation: Int) -> CGRect {
+        let r = rect, x, y, w, h: CGFloat
+        switch (rotation % 360 + 360) % 360 {
+        case 90: (x, y, w, h) = (r.minY, 1 - r.maxX, r.height, r.width)
+        case 180: (x, y, w, h) = (1 - r.maxX, 1 - r.maxY, r.width, r.height)
+        case 270: (x, y, w, h) = (1 - r.maxY, r.minX, r.height, r.width)
+        default: (x, y, w, h) = (r.minX, r.minY, r.width, r.height)
+        }
+        return CGRect(x: box.minX + x * box.width, y: box.maxY - (y + h) * box.height, width: w * box.width, height: h * box.height)
+    }
+
+    /// What is wrong with a list of areas, or nil. Leave out `pageCount` if it isn't known.
+    public static func problem(_ areas: [PageArea], pageCount: Int? = nil) -> String? {
+        if areas.isEmpty { return "no areas" }
+        if let area = areas.first(where: { $0.index < 0 || $0.index >= pageCount ?? .max }) { return "there is no page with index \(area.index)" }
+        let page = CGRect(x: -0.000_001, y: -0.000_001, width: 1.000_002, height: 1.000_002)
+        return areas.allSatisfy { $0.rect.width > 0 && $0.rect.height > 0 && page.contains($0.rect) } ? nil : "an area isn't inside its page"
+    }
+
+    /// Cut off at the edges of the page, or nil if nothing is left.
+    public var onPage: PageArea? {
+        let cut = rect.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        return cut.isNull || cut.width <= 0 || cut.height <= 0 ? nil : PageArea(index: index, rect: cut)
+    }
+}
+
+public struct AreaQuestion: Sendable {
+    public let file: URL
 }

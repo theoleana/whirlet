@@ -13,6 +13,7 @@ public final class Job {
     private let list: [PageChoice]?
     private let picked: String?
     private let picture: PictureSize?
+    private let boxes: [PageArea]?
 
     private var handler: ((JobProgress) -> Void)?
     private var file = 1, files = 1
@@ -25,13 +26,14 @@ public final class Job {
 
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
     public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil,
-                choice: String? = nil, pictureSize: PictureSize? = nil) {
+                choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil) {
         secret = password
         limit = sizeLimit
         times = timeRange
         list = pages
         picked = choice
         picture = pictureSize
+        boxes = areas
         words = text.flatMap { try? TextQuestion.text(from: $0).get() }
     }
 
@@ -44,6 +46,7 @@ public final class Job {
         case .pages(let pages): self.init(pages: pages)
         case .choice(let id): self.init(choice: id)
         case .pictureSize(let size): self.init(pictureSize: size)
+        case .areas(let areas): self.init(areas: areas)
         }
     }
 
@@ -85,6 +88,13 @@ public final class Job {
     public func pictureSize() throws -> PictureSize {
         guard let picture, picture.isValid else { throw ConversionError.noPictureSize }
         return picture
+    }
+
+    /// The parts of the pages that the user marked, in any order; they may overlap. Never empty, and each lies on its page.
+    /// Only for converters whose `input` asks for it. If the file may have changed since, check the indexes against its pages.
+    public func areas() throws -> [PageArea] {
+        guard let boxes, PageArea.problem(boxes) == nil else { throw ConversionError.noAreas }
+        return boxes
     }
 
     // MARK: What was saved

@@ -264,7 +264,7 @@ final class PagesWindow: NSObject, NSWindowDelegate {
 }
 
 /// What tells one version of a file from the next.
-private struct FileStamp: Equatable {
+struct FileStamp: Equatable {
     let size: Int, changed: Date, number: Int
 
     init?(_ file: URL) {
