@@ -6,6 +6,8 @@ source "$(dirname "$0")/lib.sh"
 only="${1:-}"
 cache="$MAIN/.tools"
 staged="$ROOT/.build/tools"
+work=""
+trap '[[ -z "$work" ]] || rm -rf "$work"' EXIT
 
 fetch() {  # $1: .tool file
   local file="$1" converter key value
@@ -31,12 +33,11 @@ fetch() {  # $1: .tool file
   local ready="$cache/$name-$version-${sha256:0:16}-$archive"
   if [[ ! -d "$ready" ]]; then
     mkdir -p "$cache"
-    local work; work="$(mktemp -d "$cache/.fetching.XXXXXX")"
-    echo "Getting $name $version for $converter…"
-    if ! curl -fL --silent --show-error --max-time 900 -o "$work/download" "$url"; then rm -rf "$work"; fail "Could not download $url"; fi
+    work="$(mktemp -d "$cache/.fetching.XXXXXX")"  # Not local: the exit trap tidies it up.
+    echo "Getting $name $version for ${converter}…"
+    if ! curl -fL --silent --show-error --max-time 900 -o "$work/download" "$url"; then fail "Could not download $url"; fi
     local actual; actual="$(shasum -a 256 "$work/download" | cut -d' ' -f1)"
     if [[ "$actual" != "$sha256" ]]; then
-      rm -rf "$work"
       fail "$name: wrong checksum, so it was thrown away. Expected $sha256, got $actual."
     fi
     mkdir "$work/files"
@@ -45,7 +46,7 @@ fetch() {  # $1: .tool file
       tar) tar -xf "$work/download" -C "$work/files" ;;
       none) mkdir -p "$work/files/$(dirname "$program")"; cp "$work/download" "$work/files/$program"; chmod 755 "$work/files/$program" ;;
     esac
-    [[ -x "$work/files/$program" ]] || { rm -rf "$work"; fail "$file: $program is not a program in the download."; }
+    [[ -x "$work/files/$program" ]] || fail "$file: $program is not a program in the download."
     # If another worktree finished first, use its copy.
     mv -n "$work/files" "$ready" 2>/dev/null || true
     rm -rf "$work"
