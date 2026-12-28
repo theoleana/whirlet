@@ -203,9 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeMenu() {
         menu.contents = { [weak self] in
-            guard let self else { return StatusMenu.Contents(summary: []) }
-            return StatusMenu.Contents(saveFolder: self.settings.saveFolder?.lastPathComponent, summary: self.catalog.summary(hiding: self.settings.hidden),
-                                       undo: self.isUndoing ? nil : self.lastDrop?.name, isWorking: !self.running.isEmpty)
+            guard let self else { return StatusMenu.Contents() }
+            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, isWorking: !self.running.isEmpty)
         }
         menu.onUndo = { [weak self] in self?.undo() }
         menu.onShowRunning = { [weak self] in self?.showRunning() }

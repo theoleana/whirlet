@@ -4,14 +4,12 @@ import ConverterCore
 /// The menu behind the icon. Built afresh each time it opens, so it always tells the truth.
 final class StatusMenu: NSMenu, NSMenuDelegate {
     struct Contents {
-        var saveFolder: String?
-        var summary: [String]
         /// What Undo would take back, such as "photo.pdf".
         var undo: String?
         var isWorking = false
     }
 
-    var contents: () -> Contents = { Contents(summary: []) }
+    var contents: () -> Contents = { Contents() }
     var onUndo = {}, onSettings = {}, onShowRunning = {}
 
     init() {
@@ -31,12 +29,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
         undo.toolTip = now.isWorking ? "Available when nothing is being converted." : now.undo == nil ? "Nothing to undo." : "Moves what the last drop made to the Trash. Your originals stay."
         add("Show Running Conversions", #selector(showChosen), "", enabled: now.isWorking)
         addItem(.separator())
-        let help = ["How to convert files", "1. Start dragging one or more files", "2. Hold \(Build.key) to open the wheel", "3. Drop on what you want",
-                    now.saveFolder.map { "Results go in the folder “\(Self.short($0))”." } ?? "Results appear next to the originals.", "",
-                    "The wheel shows what fits your files.", "With many choices, point at a group to open it.", ""]
-        for line in help + now.summary + ["Merging follows the order of the file names."] {
-            if line.isEmpty { addItem(.separator()) } else { addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false }
-        }
+        addItem(withTitle: "Drag a file and hold \(Build.key)", action: nil, keyEquivalent: "").isEnabled = false
         addItem(.separator())
         add("Settings…", #selector(settingsChosen), ",")
         addItem(withTitle: "Quit \(Build.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -50,7 +43,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
     }
 
     /// Long names would make the menu very wide.
-    private static func short(_ name: String) -> String { name.count <= 44 ? name : "\(name.prefix(22))…\(name.suffix(20))" }
+    private static func short(_ name: String) -> String { name.count <= 28 ? name : "\(name.prefix(14))…\(name.suffix(13))" }
 
     @objc private func undoChosen() { onUndo() }
     @objc private func showChosen() { onShowRunning() }

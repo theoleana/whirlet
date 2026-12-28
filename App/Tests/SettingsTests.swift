@@ -112,25 +112,24 @@ final class SettingsTests: XCTestCase {
         func item(_ start: String) -> NSMenuItem? { menu.items.first { $0.title.hasPrefix(start) } }
         var undone = 0
         menu.onUndo = { undone += 1 }
-        menu.contents = { .init(summary: ["Convert: PDF"]) }
+        menu.contents = { .init() }
         menu.menuNeedsUpdate(menu)
         XCTAssertEqual(item("Undo")?.title, "Undo")
         XCTAssertEqual(item("Undo")?.isEnabled, false)
-        XCTAssertNotNil(item("Results appear next to the originals."))
-        XCTAssertNotNil(item("Convert: PDF"))
+        XCTAssertNotNil(item("Drag a file and hold"))
         XCTAssertEqual(item("Settings")?.isEnabled, true)
-        menu.contents = { .init(saveFolder: "Converted", summary: [], undo: "photo.pdf") }
+        menu.contents = { .init(undo: "photo.pdf") }
         menu.menuNeedsUpdate(menu)
         XCTAssertEqual(item("Undo")?.title, "Undo: photo.pdf")
-        XCTAssertNotNil(item("Results go in the folder “Converted”."))
         _ = item("Undo").flatMap { $0.target?.perform($0.action!, with: $0) }
         XCTAssertEqual(undone, 1)
-        menu.contents = { .init(summary: [], undo: "photo.pdf", isWorking: true) }
+        menu.contents = { .init(undo: "photo.pdf", isWorking: true) }
         menu.menuNeedsUpdate(menu)
         XCTAssertEqual(item("Undo")?.isEnabled, false)
         XCTAssertEqual(item("Show Running")?.isEnabled, true)
-        menu.contents = { .init(summary: [], undo: String(repeating: "long name ", count: 20) + ".pdf") }
+        menu.contents = { .init(undo: String(repeating: "long name ", count: 20) + ".pdf") }
         menu.menuNeedsUpdate(menu)
+        XCTAssertLessThanOrEqual(menu.items.map(\.title.count).max() ?? 0, 36, "the menu got wide again")
         XCTAssertLessThan(item("Undo")!.title.count, 60)
     }
 }
