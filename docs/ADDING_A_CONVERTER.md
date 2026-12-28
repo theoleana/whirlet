@@ -5,7 +5,7 @@
 1. From any checkout: `scripts/new-converter.sh VideoToMP4`, then work in `.worktrees/VideoToMP4`.
 2. Fill in `Converters/VideoToMP4/Sources/VideoToMP4.swift`:
    - `id`: unique, lower-case with dashes. The build stops on duplicates.
-   - `option`: the wheel slice. Use a shared one (`.pdf`, `.jpg`, `.png`, `.text`) when the result is the same kind of
+   - `option`: the wheel slice. Use a shared one (`.pdf`, `.jpg`, `.png`, `.text`, `.excel`, `.csv`) when the result is the same kind of
      thing, or make a new `WheelOption` (title, SF Symbols icon, order). Converters that share an option must declare it
      identically and accept different file types.
    - `accepts` / `produces`: file extensions, lower-case. `tools`: programs it runs.
@@ -49,7 +49,7 @@ option: WheelOption(id: "handout-2", title: "2 per page", symbol: "rectangle.spl
 
 ## Shared options
 
-Use these from Core, exactly as they are, whenever your converter does the same thing: `.pdf`, `.jpg`, `.png`, `.text`,
+Use these from Core, exactly as they are, whenever your converter does the same thing: `.pdf`, `.jpg`, `.png`, `.text`, `.excel`, `.csv`,
 `.compress` ("Compress": same type, smaller) and `.sizeLimit` ("Size limit"). Different converters may serve the same option for
 different file types, and a mixed drop then sends each file to its own converter. Two converters for the same option *and* type stop the build.
 

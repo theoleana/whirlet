@@ -69,6 +69,8 @@ public struct WheelOption: Equatable, Sendable {
     public static let sizeLimit = WheelOption(id: "size-limit", title: "Size limit", symbol: "gauge.with.dots.needle.33percent", order: 210,
                                               failureTitle: "Couldn't get {files} under the limit", group: .tools)
     public static let pdf = WheelOption(id: "pdf", title: "PDF", symbol: "doc.richtext", order: 100, makes: "pdf")
+    public static let excel = WheelOption(id: "excel", title: "Excel", symbol: "tablecells", order: 370, makes: "xlsx")
+    public static let csv = WheelOption(id: "csv", title: "CSV", symbol: "tablecells.badge.ellipsis", order: 375, makes: "csv")
     public static let jpg = WheelOption(id: "jpg", title: "JPG", symbol: "photo", order: 400, makes: "jpg")
     public static let png = WheelOption(id: "png", title: "PNG", symbol: "photo", order: 500, makes: "png")
     public static let text = WheelOption(id: "text", title: "Text", symbol: "text.alignleft", order: 600, makes: "txt")
