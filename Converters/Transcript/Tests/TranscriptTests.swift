@@ -62,14 +62,25 @@ final class TranscriptTests: ConverterTestCase {
 
     func testBadFilesFailCleanly() throws {
         let junk = try write("not a recording", "junk.m4a"), empty = try save(Data(), "empty.m4a")
+        // A playlist in disguise could make FFmpeg go online.
+        let playlist = try write("#EXTM3U\n#EXTINF:1,\nhttps://example.com/a.ts\n", "playlist.mp4")
         let whole = folder.appendingPathComponent("whole.m4a")
         try ffmpeg(["-f", "lavfi", "-i", "sine=duration=3", whole.path])
         let data = try Data(contentsOf: whole), cut = try save(data.prefix(data.count / 2), "cut.m4a")
         let before = try names
         expectFailure(.damaged, junk)
+        expectFailure(.damaged, playlist)
         expectFailure(.damaged, cut)
         expectFailure(.empty, empty)
         XCTAssertEqual(try names, before)
+    }
+
+    func testProgressAndStopping() throws {
+        let once = try spoken(words, "once.aiff"), long = folder.appendingPathComponent("long.m4a")
+        try ffmpeg(["-stream_loop", "80", "-i", once.path, long.path])
+        try checkStoppingLeavesNothing([long])
+        _ = try convert(long)
+        XCTAssertGreaterThan(progress.compactMap(\.fraction).count, 3)
     }
 
     func testNeverOverwrites() throws {

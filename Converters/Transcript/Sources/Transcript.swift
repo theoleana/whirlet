@@ -1,7 +1,8 @@
 import ConverterCore
 import Foundation
 
-public let converters: [any Converter] = [Transcript()]
+/// The helper needs macOS 26, so older systems don't offer it.
+public let converters: [any Converter] = { if #available(macOS 26, *) { return [Transcript()] } else { return [] } }()
 
 /// Writes down what is said in a recording, with the speech recognition built into macOS 26 and later.
 /// The recording never leaves the Mac.
@@ -33,6 +34,7 @@ struct Transcript: FileConverter {
     /// The sound alone, in the simple form speech recognition works with.
     private func sound(of file: URL, in folder: URL, job: Job) throws -> URL {
         let result = folder.appendingPathComponent("sound.wav")
+        job.report(nil, "Getting the sound")
         let run = try job.run(Self.ffmpeg.locate(), [
             "-hide_banner", "-nostdin", "-y", "-protocol_whitelist", "file",
             // Leaves out playlists and scripts, which could point at other files or the internet.
@@ -47,10 +49,11 @@ struct Transcript: FileConverter {
     }
 
     private func listen(to sound: URL, job: Job) throws -> [Passage] {
-        guard ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 26, minorVersion: 0, patchVersion: 0)) else { throw ConversionError.oldSystem }
         // 32,000 bytes a second. It normally runs about 50 times faster than the recording plays.
         let seconds = Double(try sound.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) / 32000
-        let run = try job.run(Self.transcribe.locate(), [sound.path, language], timeout: 300 + seconds * 2)
+        let run = try job.run(Self.transcribe.locate(), [sound.path, language], timeout: 300 + seconds * 2) { line in
+            if let passage = try? JSONDecoder().decode(Passage.self, from: Data(line.utf8)) { job.report(passage.end / max(seconds, 1), "Writing down the speech") }
+        }
         switch run.status {
         case 0: break
         case 3, 4: throw ConversionError.noSpeechModel(Locale(identifier: "en").localizedString(forIdentifier: language) ?? language)
@@ -88,6 +91,5 @@ extension ConversionError {
     static let nothingToHear = ConversionError("it has no sound")
     static let noSpeech = ConversionError("no speech was found in it")
     static let speechFailed = ConversionError("the speech couldn't be written down")
-    static let oldSystem = ConversionError("this needs macOS 26 or later")
     static func noSpeechModel(_ language: String) -> ConversionError { .init("this Mac has no speech recognition for \(language)") }
 }
