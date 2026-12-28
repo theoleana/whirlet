@@ -26,9 +26,10 @@ prepare() {
 }
 
 # --manifest-cache none: SwiftPM otherwise remembers the old list of converter folders.
+# --disable-keychain: nothing here needs a password, and SwiftPM would otherwise ask to look for one.
 swiftpm() {
   local command="$1"; shift
-  swift "$command" --scratch-path "$SCRATCH" --manifest-cache none "$@"
+  swift "$command" --scratch-path "$SCRATCH" --manifest-cache none --disable-keychain "$@"
 }
 
 # Compiles and runs the checks: duplicate IDs, clashing options, missing tools.
