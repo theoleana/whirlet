@@ -1,17 +1,34 @@
-# Whirlet
+<p align="center">
+  <img src="docs/images/banner.png" alt="Whirlet: convert files by dropping them on a wheel. Free and private, for the Mac.">
+</p>
 
-**A free file converter for the Mac: convert files by dropping them on a wheel.** Drag files in Finder, hold **Shift**, and drop them on what you want.
-The converted copy appears next to the original.
+<p align="center">
+  <a href="https://github.com/theoleana/whirlet/releases/latest"><img src="https://img.shields.io/badge/Download_for_Mac-3D5BFF?style=for-the-badge" alt="Download for Mac"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/theoleana/whirlet/releases/latest"><img src="https://img.shields.io/github/v/release/theoleana/whirlet?label=version&color=3D5BFF" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/macOS-14_or_later-1B1F4B" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/Apple_silicon-M1_or_later-1B1F4B" alt="Apple silicon, M1 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-19C2B0" alt="MIT licence"></a>
+</p>
+
+**Whirlet is a free, open source file converter for the Mac.** Drag files in Finder, hold **Shift**, and drop them on what you want: HEIC to JPG,
+PDF to Word, video to MP3 and much more. The converted copy appears next to the original.
+
+<p align="center">
+  <img src="docs/images/demo.gif" width="760" alt="Three HEIC photos are dragged onto the wheel and dropped on JPG. Three JPG copies appear next to them.">
+</p>
+
+- **Private.** Files are converted on your Mac and never uploaded. There is no account.
+- **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`.
+- **Only what fits.** The wheel shows what works for the files you are dragging.
+- **Many files at once.** Drop a whole selection, and undo the last drop from the menu bar.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/wheels-dark.png">
   <img src="docs/images/wheels-light.png" alt="Three wheels: converting a PDF, tools for a PDF, and converting a video">
 </picture>
-
-- **Private.** Files are converted on your Mac and never uploaded.
-- **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`.
-- **Only what fits.** The wheel shows what works for the files you are dragging.
-- **Free and open source.**
 
 ## What it can do
 
@@ -69,6 +86,11 @@ the wheel shows and whether the app opens when you log in.
 
 Conversions have limits. A PDF turned into Word, for example, keeps the text, headings and tables but not the exact layout. Each converter's
 `NOTES.md` in [Converters](Converters) lists what it can't do.
+
+## Help and ideas
+
+Something doesn't work, or a conversion is missing? [Open an issue](https://github.com/theoleana/whirlet/issues/new/choose). If Whirlet is useful
+to you, a star helps other people find it.
 
 ## Contributing
 

@@ -1,0 +1,9 @@
+name: Suggest a conversion
+description: Something you'd like to see on the wheel
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What would you drop, and what would you like to get?
+    validations:
+      required: true
