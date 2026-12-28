@@ -14,8 +14,10 @@ public struct InputRequest: Sendable {
     public let check: @Sendable (Secret) -> String?
     /// Set if this asks for a size limit.
     public var size: SizeQuestion?
-    /// Set if this asks for a line of text. If neither is set, it asks for a password.
+    /// Set if this asks for a line of text.
     public var text: TextQuestion?
+    /// Set if this asks for a start and an end. If none of these is set, it asks for a password.
+    public var time: TimeQuestion?
 
     /// Asks for a password in a field that hides it. Empty passwords are never accepted.
     ///
@@ -46,6 +48,16 @@ public struct InputRequest: Sendable {
                             check: @escaping @Sendable (String) -> String? = { _ in nil }) -> InputRequest {
         InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil },
                      text: TextQuestion(placeholder: placeholder, suggested: suggested, check: check))
+    }
+
+    /// Asks which part to keep, with a From and a To field. `job.timeRange()` has it in seconds.
+    ///
+    /// `length` in seconds, or nil if unknown, is shown, and nothing beyond it is accepted. For several files pass the
+    /// shortest, and say in the `hint` that the same part is kept of each. `check` runs in the background, as for the others.
+    public static func timeRange(title: String, hint: String? = nil, length: Double?, button: String = "Trim",
+                                 check: @escaping @Sendable (TimeRange) -> String? = { _ in nil }) -> InputRequest {
+        InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil },
+                     time: TimeQuestion(length: length.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }, check: check))
     }
 
     /// Whether what is typed so far can be submitted, and a message if it needs one.
@@ -106,12 +118,71 @@ public struct TextQuestion: Sendable {
     }
 }
 
+/// A part of a video or recording, in seconds.
+public struct TimeRange: Equatable, Sendable {
+    /// 0 is the beginning.
+    public let start: Double
+    /// Nil is the end of the file.
+    public let end: Double?
+
+    public init(start: Double, end: Double? = nil) {
+        self.start = start
+        self.end = end
+    }
+}
+
+public struct TimeQuestion: Sendable {
+    public let length: Double?
+    /// Says why this part can't be used, or nil.
+    public let check: @Sendable (TimeRange) -> String?
+
+    /// Reads "90", "1:30", "1:02:05", "1:30.5" or "1:30,5" as seconds, and nothing as nil.
+    /// The error is in words for the user, and empty while the time is unfinished.
+    static func seconds(from typed: String) -> Result<Double?, ConversionError> {
+        let text = typed.trimmingCharacters(in: .whitespaces)
+        if text.isEmpty { return .success(nil) }
+        guard text.range(of: #"^\d{1,6}(:\d{1,2}){0,2}([.,]\d*)?$"#, options: .regularExpression) != nil else {
+            if text.hasSuffix(":"), text.range(of: #"^\d{1,6}(:\d{1,2})?:$"#, options: .regularExpression) != nil { return .failure(ConversionError("")) }
+            return .failure(ConversionError("Type a time such as 1:30, or seconds such as 90."))
+        }
+        let parts = text.replacingOccurrences(of: ",", with: ".").split(separator: ":").compactMap { Double($0) }
+        guard parts.dropFirst().allSatisfy({ $0 < 60 }) else { return .failure(ConversionError("After a colon, use 0 to 59, such as 1:30.")) }
+        return .success(parts.reduce(0) { $0 * 60 + $1 })
+    }
+
+    /// What is typed in both fields. The error is empty while there is nothing to complain about yet.
+    public func range(from: String, to: String) -> Result<TimeRange, ConversionError> {
+        let start: Double?, end: Double?
+        switch (Self.seconds(from: from), Self.seconds(from: to)) {
+        case (.success(let first), .success(let second)): (start, end) = (first, second)
+        case (.failure(let error), .success), (.success, .failure(let error)): return .failure(error)
+        case (.failure(let first), .failure(let second)): return .failure(first.message.isEmpty ? second : first)
+        }
+        if start == nil, end == nil { return .failure(ConversionError("")) }
+        if start ?? 0 == 0, end == nil { return .failure(ConversionError("That keeps everything. Type where it should start or end.")) }
+        if let end, end <= start ?? 0 { return .failure(ConversionError(end == 0 ? "The end can't be 0." : "The end must be after the start.")) }
+        if let length {
+            if let start, start >= length { return .failure(ConversionError("The start must be before \(Self.words(length)), where it ends.")) }
+            if let end, end > length { return .failure(ConversionError("The end can't be after \(Self.words(length)).")) }
+        }
+        return .success(TimeRange(start: start ?? 0, end: end))
+    }
+
+    /// Such as "1:02:05" or "0:07.4". Rounded down, so that a length shown can also be typed.
+    public static func words(_ seconds: Double) -> String {
+        let tenths = Int((seconds * 10 + 0.001).rounded(.down)), whole = tenths / 10
+        let end = String(format: "%02d", whole % 60) + (tenths % 10 == 0 ? "" : ".\(tenths % 10)")
+        return whole >= 3600 ? "\(whole / 3600):" + String(format: "%02d", whole / 60 % 60) + ":\(end)" : "\(whole / 60):\(end)"
+    }
+}
+
 /// What the user answered.
 public enum InputAnswer: Sendable {
     case password(Secret)
     /// In bytes.
     case sizeLimit(Int)
     case text(String)
+    case timeRange(TimeRange)
 }
 
 /// A password. Printing, logging or dumping it shows only dots.
@@ -134,5 +205,6 @@ extension ConversionError {
     public static let noPassword = ConversionError("it needs a password")
     public static let noSizeLimit = ConversionError("it needs a size limit")
     public static let noTextTyped = ConversionError("it needs some text")
+    public static let noTimeRange = ConversionError("it needs a start or an end")
     static let differentQuestions = ConversionError("these files need different answers, so drop them separately")
 }

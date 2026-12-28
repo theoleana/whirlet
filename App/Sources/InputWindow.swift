@@ -1,7 +1,7 @@
 import AppKit
 import ConverterCore
 
-/// Asks for a password, a size limit or a line of text after a drop, in a small ordinary window. Escape, Cancel and the close button all cancel.
+/// Asks for a password, a size limit, a line of text or a start and end after a drop, in a small ordinary window. Escape, Cancel and the close button all cancel.
 final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     let panel: NSPanel
     let first = NSSecureTextField()
@@ -10,6 +10,10 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     let amount = NSTextField()
     let presets = NSSegmentedControl()
     let line = NSTextField()
+    let from = NSTextField()
+    let to = NSTextField()
+    /// Under From and To: how long it is, and how long the kept part.
+    let lengths = NSTextField(labelWithString: "")
     let action: NSButton
     let problem = NSTextField(labelWithString: "")
     private let request: InputRequest
@@ -35,6 +39,8 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
         if let size = request.size {
             rows += sizeRows(size)
+        } else if request.time != nil {
+            rows += timeRows()
         } else if let text = request.text {
             line.stringValue = text.suggested
             line.placeholderString = text.placeholder
@@ -92,7 +98,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     /// Where typing goes.
-    private var field: NSTextField { request.size != nil ? amount : request.text != nil ? line : first }
+    private var field: NSTextField { request.size != nil ? amount : request.time != nil ? from : request.text != nil ? line : first }
 
     func ask(near point: NSPoint) {
         let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main
@@ -127,6 +133,24 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         return (size.presets.isEmpty ? [] : [presets]) + [custom, scope]
     }
 
+    private func timeRows() -> [NSView] {
+        for (field, empty, label) in [(from, "Beginning", "From"), (to, "End", "To")] {
+            field.placeholderString = empty
+            field.delegate = self
+            field.setAccessibilityLabel(label)
+            field.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        }
+        lengths.font = .systemFont(ofSize: 11)
+        lengths.textColor = .secondaryLabelColor
+        return [NSStackView(views: [NSTextField(labelWithString: "From:"), from, NSTextField(labelWithString: "To:"), to]), lengths]
+    }
+
+    private func showLengths(_ time: TimeQuestion, _ answer: InputAnswer?) {
+        var words = [time.length.map { "Length: \(TimeQuestion.words($0))." } ?? "Type times such as 1:30."]
+        if case .timeRange(let range) = answer, let end = range.end ?? time.length { words.append("Keeps \(TimeQuestion.words(end - range.start)).") }
+        lengths.stringValue = words.joined(separator: " ")
+    }
+
     @objc private func presetChosen() {
         guard let size = request.size, size.presets.indices.contains(presets.selectedSegment) else { return }
         amount.stringValue = Self.words(size.presets[presets.selectedSegment])
@@ -138,6 +162,12 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         if request.size != nil {
             switch SizeQuestion.bytes(from: amount.stringValue) {
             case .success(let bytes): return (.sizeLimit(bytes), nil)
+            case .failure(let error): return (nil, error.message)
+            }
+        }
+        if let time = request.time {
+            switch time.range(from: from.stringValue, to: to.stringValue) {
+            case .success(let range): return (.timeRange(range), nil)
             case .failure(let error): return (nil, error.message)
             }
         }
@@ -155,6 +185,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         let typed = typed
         action.isEnabled = typed.answer != nil
         problem.stringValue = typed.message ?? ""
+        if let time = request.time { showLengths(time, typed.answer) }
         if let size = request.size {
             var chosen = -1
             if case .sizeLimit(let bytes) = typed.answer {
@@ -173,6 +204,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             case .password(let secret): trouble = request.check(secret)
             case .sizeLimit(let bytes): trouble = request.size?.check(bytes)
             case .text(let text): trouble = request.text?.check(text)
+            case .timeRange(let range): trouble = request.time?.check(range)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.finish != nil else { return }  // Cancelled meanwhile.
@@ -185,7 +217,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     private func setBusy(_ busy: Bool) {
-        ([action, first, second, amount, presets, line] as [NSControl]).forEach { $0.isEnabled = !busy }
+        ([action, first, second, amount, presets, line, from, to] as [NSControl]).forEach { $0.isEnabled = !busy }
     }
 
     @objc private func cancelled() { end(nil) }

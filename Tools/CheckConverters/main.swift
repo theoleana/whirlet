@@ -32,13 +32,19 @@ case "--run", "--run-and-undo":
         if let request = try catalog.input(for: option, files: files) {
             // Read from standard input, never from the arguments, which other programs can see.
             func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
-            say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : "the password"), then Return")
+            say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : request.time != nil ? "a start and an end with a dash between, such as 0:10-0:30" : "the password"), then Return")
             while let line = readLine() {
                 var trouble: String?
                 if let size = request.size {
                     switch SizeQuestion.bytes(from: line) {
                     case .success(let bytes): trouble = size.check(bytes); job = Job(sizeLimit: bytes)
                     case .failure(let error): trouble = error.message
+                    }
+                } else if let time = request.time {
+                    let parts = line.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+                    switch time.range(from: parts.first ?? "", to: parts.count > 1 ? parts[1] : "") {
+                    case .success(let range): trouble = time.check(range); job = Job(timeRange: range)
+                    case .failure(let error): trouble = error.message.isEmpty ? "Nothing typed" : error.message
                     }
                 } else if let text = request.text {
                     switch TextQuestion.text(from: line) {

@@ -141,4 +141,31 @@ final class InputWindowTests: XCTestCase {
         wait { !texts.isEmpty }
         XCTAssertEqual(texts, ["Draft 2"])
     }
+
+    func testTimeRange() {
+        _ = NSApplication.shared
+        var ranges: [TimeRange?] = []
+        let window = InputWindow(.timeRange(title: "Trim", length: 75.46) { $0.start == 5 ? "Not from 5." : nil }) { _, answer in
+            if case .timeRange(let range) = answer { ranges.append(range) } else { ranges.append(nil) }
+        }
+        func type(_ from: String, _ to: String) {
+            window.from.stringValue = from
+            window.to.stringValue = to
+            window.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        }
+        XCTAssertFalse(window.action.isEnabled)
+        XCTAssertEqual([window.lengths.stringValue, window.problem.stringValue], ["Length: 1:15.4.", ""])
+        type("1:75", "")
+        XCTAssertFalse(window.action.isEnabled)
+        XCTAssertEqual(window.problem.stringValue, "After a colon, use 0 to 59, such as 1:30.")
+        type("0:12", "")
+        XCTAssertEqual(window.lengths.stringValue, "Length: 1:15.4. Keeps 1:03.4.")
+        type("5", "")
+        window.action.performClick(nil)
+        wait { !window.problem.stringValue.isEmpty }
+        type("", "0:42,5")
+        window.action.performClick(nil)
+        wait { !ranges.isEmpty }
+        XCTAssertEqual(ranges, [TimeRange(start: 0, end: 42.5)])
+    }
 }

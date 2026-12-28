@@ -9,6 +9,7 @@ public final class Job {
     private let secret: Secret?
     private let limit: Int?
     private let words: String?
+    private let times: TimeRange?
 
     private var handler: ((JobProgress) -> Void)?
     private var file = 1, files = 1
@@ -20,9 +21,10 @@ public final class Job {
     private var usedDestination = false, missedDestination = false
 
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
-    public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil) {
+    public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil) {
         secret = password
         limit = sizeLimit
+        times = timeRange
         words = text.flatMap { try? TextQuestion.text(from: $0).get() }
     }
 
@@ -31,6 +33,7 @@ public final class Job {
         case .password(let secret): self.init(password: secret)
         case .sizeLimit(let bytes): self.init(sizeLimit: bytes)
         case .text(let text): self.init(text: text)
+        case .timeRange(let range): self.init(timeRange: range)
         }
     }
 
@@ -46,6 +49,13 @@ public final class Job {
     public func text() throws -> String {
         guard let words else { throw ConversionError.noTextTyped }
         return words
+    }
+
+    /// The part to keep, in seconds. The end is after the start, and nil means the end of the file.
+    /// Only for converters whose `input` asks for it.
+    public func timeRange() throws -> TimeRange {
+        guard let times else { throw ConversionError.noTimeRange }
+        return times
     }
 
     // MARK: What was saved

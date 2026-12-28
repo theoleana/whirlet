@@ -82,10 +82,12 @@ final class WheelSnapshots: XCTestCase {
         point(solid, 0, 70)
         try capture(solid, over: .stripes, to: "\(folder)/two-reduce-transparency.png")
         for name in [NSAppearance.Name.aqua, .darkAqua] {
-          for kind in ["password", "size", "text"] {
-            let question = InputWindow(kind == "text" ? .text(title: "Add a watermark", hint: "It goes across every page.", suggested: "Confidential", button: "Add Watermark") : kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
+          for kind in ["password", "size", "text", "time"] {
+            let question = InputWindow(kind == "time" ? .timeRange(title: "Trim", hint: "The same part is kept of each video.", length: 75.46) : kind == "text" ? .text(title: "Add a watermark", hint: "It goes across every page.", suggested: "Confidential", button: "Add Watermark") : kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
             question.first.stringValue = "tiger-42"
             question.second.stringValue = "tiger-4"
+            question.from.stringValue = "0:12"
+            question.to.stringValue = name == .aqua ? "0:42,5" : "1:75"
             question.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
             questions.append(question)
             // Titled windows can't be parked off screen, so show the contents on a plain window background.

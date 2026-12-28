@@ -130,6 +130,20 @@ Put it after the file's own name, because a name that starts with a dot is hidde
 In tests: `try convert(file, text: "Draft")`, also on `run`, `output`, `expectFailure` and `checkStoppingLeavesNothing`.
 `try question([file])?.text?.check("Draft")` tries your check.
 
+## Asking for a start and an end
+
+```swift
+func input(for files: [URL]) throws -> InputRequest? {
+    .timeRange(title: "Trim", hint: files.count > 1 ? "The same part is kept of each video." : nil, length: shortestLength(files))
+}
+func convert(_ file: URL, job: Job) throws -> Output {
+    let part = try job.timeRange()      // part.start and part.end in seconds; end is nil for "to the end"
+```
+
+`length` is in seconds, or nil if you can't tell. For several files pass the shortest. The window refuses times past it, an end before the
+start, and keeping everything. Without a length, check in `convert` that the start is inside the file. `check:` works as for the others.
+In tests: `try convert(file, timeRange: TimeRange(start: 1, end: 3))`, also on `run`, `output`, `expectFailure` and `checkStoppingLeavesNothing`.
+
 ## Long jobs: progress and Cancel
 
 Everything has a Cancel button already. To show how far you are, report it. Call it as often as you like, from any thread:

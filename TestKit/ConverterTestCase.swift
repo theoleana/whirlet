@@ -22,7 +22,7 @@ open class ConverterTestCase: XCTestCase {
     public var names: [String] { get throws { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() } }
 
     /// What the app would ask after dropping these files, or nil. Check its `title`, `confirm` and
-    /// `check(Secret("…"))`, `size?.check(bytes)`, or `text?.check("…")`.
+    /// `check(Secret("…"))`, `size?.check(bytes)`, `text?.check("…")` or `time?.check(TimeRange(start: 1))`.
     /// Throws what the user would see if the converter refuses the drop.
     public func question(_ files: [URL], option: String? = nil) throws -> InputRequest? {
         let catalog = Catalog(converters)
@@ -37,9 +37,9 @@ open class ConverterTestCase: XCTestCase {
 
     /// Stops a conversion at its first progress report with a fraction, or after `seconds`, and checks that nothing is
     /// left in the test's folder and that it ended soon. Use a sample that takes a few seconds.
-    public func checkStoppingLeavesNothing(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil,
+    public func checkStoppingLeavesNothing(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil,
                                            after seconds: TimeInterval = 1, file: StaticString = #filePath, line: UInt = #line) throws {
-        let before = try names, job = Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text), catalog = Catalog(converters)
+        let before = try names, job = Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange), catalog = Catalog(converters)
         let chosen = try XCTUnwrap(option.map { id in catalog.options.first { $0.id == id } } ?? converters.first?.info.option)
         let done = expectation(description: "stopped")
         var results: [ConversionResult] = [], stopped: Date?
@@ -62,11 +62,11 @@ open class ConverterTestCase: XCTestCase {
         XCTAssertEqual(try names, before, "stopping left something behind", file: file, line: line)
     }
 
-    /// `password`, `sizeLimit` (in bytes) and `text` stand in for what the user would type. A password must not show up in any name
+    /// `password`, `sizeLimit` (in bytes), `text` and `timeRange` stand in for what the user would type. A password must not show up in any name
     /// or message, and no file may be larger than the limit.
     /// Runs a wheel option (the first converter's if none is named), in the background as the app does.
-    public func run(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, job: Job? = nil) -> [ConversionResult] {
-        let job = job ?? Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text)
+    public func run(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, job: Job? = nil) -> [ConversionResult] {
+        let job = job ?? Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange)
         progressLock.withLock { reports = [] }
         job.onProgress { [weak self] progress in self?.progressLock.withLock { self?.reports.append(progress) } }
         let catalog = Catalog(converters)
@@ -102,12 +102,12 @@ open class ConverterTestCase: XCTestCase {
         return results
     }
 
-    public func output(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil) throws -> Output { try run([file], option: option, password: password, sizeLimit: sizeLimit, text: text)[0].outcome.get() }
+    public func output(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil) throws -> Output { try run([file], option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange)[0].outcome.get() }
 
-    public func convert(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil) throws -> URL { try output(file, option: option, password: password, sizeLimit: sizeLimit, text: text).url }
+    public func convert(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil) throws -> URL { try output(file, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange).url }
 
-    public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertThrowsError(try output(url, option: option, password: password, sizeLimit: sizeLimit, text: text), url.lastPathComponent, file: file, line: line) {
+    public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try output(url, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange), url.lastPathComponent, file: file, line: line) {
             XCTAssertEqual($0 as? ConversionError, expected, url.lastPathComponent, file: file, line: line)
         }
     }
