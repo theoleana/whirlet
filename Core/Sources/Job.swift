@@ -88,7 +88,11 @@ public final class Job {
     /// Called with every report worth showing, on the reporting thread.
     public func onProgress(_ handler: @escaping (JobProgress) -> Void) { lock.withLock { self.handler = handler } }
 
-    func begin(file: Int, of files: Int) {
+    /// The file being converted.
+    private(set) var source: URL?
+
+    func begin(file: Int, of files: Int, source: URL? = nil) {
+        self.source = source
         lock.withLock { (self.file, self.files, lastReport) = (file, files, nil) }
         send(files > 1 ? 0 : nil, nil)
         lock.withLock { lastReport = nil }  // The converter's first report always counts.

@@ -69,6 +69,110 @@ extension Job {
         return Output(url: item.url, fileCount: item.contents.count)
     }
 
+    /// Saves a finished folder from the temporary folder with everything in it, as a new folder that never reuses an existing one.
+    /// Keeps subfolders, empty folders, dates and whether a file can be run. `fileCount` counts the files at any depth.
+    ///
+    /// Links and anything else that isn't a file or folder are left out, and the result's note says so, because a link
+    /// could point anywhere. If the converted file was downloaded, everything that comes out is marked as downloaded
+    /// too, so macOS still checks programs before they run.
+    public func saveFolder(copying finished: URL, in parent: URL, name: String) throws -> Output {
+        let mark = source.flatMap(Quarantine.init)
+        var skipped = 0
+        let item = try place(instead: parent) { parent in
+            skipped = 0
+            let folder = try firstFree(in: parent, baseName: name, suffix: "") { mkdir($0.path, 0o755) == 0 }
+            var made = [folder]
+            do {
+                let contents = try copyContents(of: finished, to: folder, mark: mark, made: &made, skipped: &skipped)
+                try mark?.apply(to: folder)
+                guard let item = SavedItem(folder, contents: contents) else { throw SaveProblem(why: "the new folder disappeared") }
+                return item
+            } catch {
+                // Only what was made just above, innermost first. A folder that holds anything else stays.
+                for url in made.reversed() where unlink(url.path) != 0 { rmdir(url.path) }
+                throw error
+            }
+        }
+        remember(item)
+        let note = skipped == 0 ? nil : skipped == 1 ? "1 link was left out" : "\(skipped) links were left out"
+        return Output(url: item.url, fileCount: item.fileCount, note: note)
+    }
+
+    private func copyContents(of folder: URL, to target: URL, mark: Quarantine?, made: inout [URL], skipped: inout Int) throws -> [SavedItem] {
+        let names: [String]
+        do { names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() } catch { throw ConversionError.unreadable(error.localizedDescription) }
+        return try names.compactMap { name in
+            if isCancelled { throw ConversionError.cancelled }
+            let from = folder.appendingPathComponent(name, isDirectory: false), to = target.appendingPathComponent(name, isDirectory: false)
+            var info = stat()
+            guard lstat(from.path, &info) == 0 else { throw ConversionError.unreadable(String(cString: strerror(errno))) }
+            var contents: [SavedItem] = []
+            switch info.st_mode & S_IFMT {
+            case S_IFDIR:
+                guard mkdir(to.path, 0o755) == 0 else { throw SaveProblem(why: String(cString: strerror(errno))) }
+                made.append(to)
+                contents = try copyContents(of: from, to: to, mark: mark, made: &made, skipped: &skipped)
+                try mark?.apply(to: to)
+            case S_IFREG:
+                try copyFile(from, to: to, info, mark: mark, made: &made)
+            default:
+                skipped += 1
+                return nil
+            }
+            guard let item = SavedItem(to, contents: contents) else { throw SaveProblem(why: "\(name) disappeared") }
+            return item
+        }
+    }
+
+    /// In pieces, so that big files need no memory and Cancel works at once.
+    private func copyFile(_ from: URL, to: URL, _ info: stat, mark: Quarantine?, made: inout [URL]) throws {
+        let source = open(from.path, O_RDONLY | O_NOFOLLOW)
+        guard source >= 0 else { throw ConversionError.unreadable(String(cString: strerror(errno))) }
+        defer { close(source) }
+        let target = open(to.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, info.st_mode & 0o111 == 0 ? 0o644 : 0o755)
+        guard target >= 0 else { throw SaveProblem(why: String(cString: strerror(errno))) }
+        defer { close(target) }
+        made.append(to)
+        try mark?.apply(to: to)  // Before there is anything in it to run.
+        let size = 1 << 20, buffer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
+        defer { buffer.deallocate() }
+        while true {
+            if isCancelled { throw ConversionError.cancelled }
+            let count = read(source, buffer, size)
+            if count == 0 { break }
+            guard count > 0 else { throw ConversionError.unreadable(String(cString: strerror(errno))) }
+            var written = 0
+            while written < count {
+                let more = write(target, buffer + written, count - written)
+                guard more > 0 else { throw SaveProblem(why: String(cString: strerror(errno))) }
+                written += more
+            }
+        }
+        let times = [info.st_atimespec, info.st_mtimespec]
+        futimens(target, times)  // Nice to have, so a disk that can't is fine.
+    }
+
+    /// The mark that macOS puts on downloads, which makes it check programs before the first start.
+    private struct Quarantine {
+        static let name = "com.apple.quarantine"
+        let value: Data
+
+        /// Nil if the file isn't marked.
+        init?(_ file: URL) {
+            let size = getxattr(file.path, Self.name, nil, 0, 0, 0)
+            guard size > 0 else { return nil }
+            var value = Data(count: size)
+            let read = value.withUnsafeMutableBytes { getxattr(file.path, Self.name, $0.baseAddress, size, 0, 0) }
+            guard read == size else { return nil }
+            self.value = value
+        }
+
+        func apply(to item: URL) throws {
+            let result = value.withUnsafeBytes { setxattr(item.path, Self.name, $0.baseAddress, value.count, 0, XATTR_NOFOLLOW) }
+            guard result == 0 else { throw SaveProblem(why: String(cString: strerror(errno))) }
+        }
+    }
+
     /// Writing failed, as opposed to converting. Another folder may still work.
     private struct SaveProblem: Error { let why: String }
 

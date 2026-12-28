@@ -94,7 +94,7 @@ public struct Catalog {
         }
         let singles = candidates.compactMap { $0 as? any FileConverter }
         return files.enumerated().map { index, file in
-            job.begin(file: index + 1, of: files.count)
+            job.begin(file: index + 1, of: files.count, source: file)
             return ConversionResult(source: file, outcome: ConversionError.catching {
                 if job.isCancelled { throw ConversionError.cancelled }
                 try Inputs.check(file)

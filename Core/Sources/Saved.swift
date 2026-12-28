@@ -33,6 +33,18 @@ public struct SavedItem: Equatable {
         self.contents = contents
     }
 
+    var fileCount: Int { stamp.isFolder ? contents.reduce(0) { $0 + $1.fileCount } : 1 }
+
+    /// True if this is as the app left it. For a folder, also everything in it, with nothing added; missing files are fine.
+    var isUntouched: Bool {
+        guard state == .same else { return false }
+        guard stamp.isFolder else { return true }
+        guard let inside = try? FileManager.default.contentsOfDirectory(atPath: url.path) else { return false }
+        let own = Dictionary(contents.map { ($0.url.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
+        // Finder writes .DS_Store by itself when a folder is opened.
+        return inside.allSatisfy { $0 == ".DS_Store" && own[$0] == nil || own[$0]?.isUntouched == true }
+    }
+
     enum State { case same, changed, gone }
     var state: State {
         guard let now = Stamp(url) else { return .gone }
@@ -78,15 +90,18 @@ public struct UndoRecord {
             guard item.state == .same else { explain(item.state, name); continue }
             guard item.stamp.isFolder else { take(item, name); continue }
 
-            let own = Dictionary(item.contents.map { ($0.url.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
-            guard let inside = try? FileManager.default.contentsOfDirectory(atPath: item.url.path) else {
+            guard (try? FileManager.default.contentsOfDirectory(atPath: item.url.path)) != nil else {
                 problems.append("The folder “\(name)” couldn't be read, so it stays.")
                 continue
             }
-            // Finder writes .DS_Store by itself when a folder is opened.
-            let foreign = inside.filter { $0 != ".DS_Store" && own[$0]?.state != .same }
-            if foreign.isEmpty { take(item, name); continue }
-            for file in item.contents where file.state == .same { take(file, "\(name)/\(file.url.lastPathComponent)") }
+            if item.isUntouched { take(item, name); continue }
+            func takeContents(_ folder: SavedItem, _ path: String) {
+                for inner in folder.contents where inner.state == .same {
+                    let path = "\(path)/\(inner.url.lastPathComponent)"
+                    if inner.isUntouched { take(inner, path) } else if inner.stamp.isFolder { takeContents(inner, path) }
+                }
+            }
+            takeContents(item, name)
             problems.append("The folder “\(name)” stays, because something in it was added or changed.")
         }
 

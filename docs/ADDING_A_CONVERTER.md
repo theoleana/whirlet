@@ -27,6 +27,9 @@ One folder can hold a family (see `PDFToImages`): put several converters in the 
   already on disk, `job.saveFolder(in:name:)` for several files. These hold the naming and never-overwrite rules.
   The owner can choose one folder for all results in Settings; `job` then saves there, whatever folder you name. So always use the
   address it returns, and don't change a file after saving it: Undo leaves changed files alone.
+- `job.saveFolder(copying: finished, in: folder, name: "Photos")`: a whole folder that you prepared in the temporary folder, with its
+  subfolders, for example an unpacked archive. Links are left out, and the note says so. If the dropped file was downloaded, what comes out
+  counts as downloaded too, so use this for anything unpacked, even a single file.
 - `job.withTemporaryFolder { folder in … }`: private, removed afterwards.
 - `job.run(program, arguments, timeout:)`: runs a tool; throws `.timedOut` or `.cancelled` after stopping it. Pass arguments as a list, never through a shell.
 - `job.isCancelled`: check it in long loops.
