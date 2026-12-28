@@ -9,8 +9,8 @@ public let converters: [any Converter] = [CropPDF()]
 struct CropPDF: FileConverter {
     let info = ConverterInfo(
         id: "crop-pdf",
-        option: WheelOption(id: "crop-margins", title: "Crop", symbol: "crop", order: 230,
-                            failureTitle: "Couldn't crop {files}", group: .tools),
+        option: WheelOption(id: "crop-margins", title: "Crop", symbol: "crop", order: 295,
+                            failureTitle: "Couldn't crop {files}", group: .pages),
         accepts: ["pdf"], produces: ["pdf"])
 
     /// What is left around the contents, in points: about 3 mm.
