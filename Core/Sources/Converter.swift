@@ -55,6 +55,12 @@ public struct WheelOption: Equatable, Sendable {
         self.group = group
     }
 
+    /// True if the file already is what this option makes.
+    func isAlready(_ file: URL) -> Bool {
+        let type = file.pathExtension.lowercased()
+        return makes != nil && makes == (type == "jpeg" ? "jpg" : type)
+    }
+
     // Options that many converters may share. Others belong in the converter's own folder.
     public static let pdf = WheelOption(id: "pdf", title: "PDF", symbol: "doc.richtext", order: 100, makes: "pdf")
     public static let jpg = WheelOption(id: "jpg", title: "JPG", symbol: "photo", order: 400, makes: "jpg")

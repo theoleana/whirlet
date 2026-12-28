@@ -50,7 +50,8 @@ public struct Catalog {
         return requests.first
     }
 
-    /// The options that work for all the dragged files that any converter understands.
+    /// The options that work for all the dragged files that any converter understands. A file that already is what
+    /// the option makes doesn't stand in the way: with a PDF and a Word file, "PDF" converts the Word file.
     public func options(for files: [URL]) -> [WheelOption] {
         let known = files.filter { file in converters.contains { $0.info.accepts(file) } }
         guard !known.isEmpty else { return [] }
@@ -59,7 +60,8 @@ public struct Catalog {
             if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
                 return known.count >= combining.minimumFiles && known.allSatisfy(combining.info.accepts)
             }
-            return known.allSatisfy { file in candidates.contains { $0.info.accepts(file) } }
+            func converts(_ file: URL) -> Bool { candidates.contains { $0.info.accepts(file) } }
+            return known.contains(where: converts) && known.allSatisfy { converts($0) || option.isAlready($0) }
         }
         if !fitting.isEmpty { return fitting }
         // A mixture that nothing handles completely: offer the first option that helps some of it.
@@ -83,7 +85,7 @@ public struct Catalog {
                 if job.isCancelled { throw ConversionError.cancelled }
                 try Inputs.check(file)
                 if let converter = singles.first(where: { $0.info.accepts(file) }) { return try converter.convert(file, job: job) }
-                if let made = option.makes, made == file.pathExtension.lowercased() { throw ConversionError.already(option.title) }
+                if option.isAlready(file) { throw ConversionError.already(option.title) }
                 let isUnknown = !converters.contains { $0.info.accepts(file) }
                 if isUnknown, let converter = singles.first(where: { $0.recognizes(file) }) { return try converter.convert(file, job: job) }
                 throw ConversionError.unsupported

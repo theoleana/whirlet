@@ -38,7 +38,7 @@ final class CatalogTests: ConverterTestCase {
         XCTAssertEqual(offered("a.img", "b.doc"), ["pdf"])  // Two converters share the option.
         XCTAssertEqual(offered("a.pdf"), ["small"])
         XCTAssertEqual(offered("a.pdf", "b.pdf"), ["small", "join"])
-        XCTAssertEqual(offered("a.pdf", "b.img"), ["join"])
+        XCTAssertEqual(offered("a.pdf", "b.img"), ["pdf", "join"])
         XCTAssertEqual(offered("a.pdf", "b.doc"), ["pdf"])  // Nothing fits both: the first that helps.
         XCTAssertEqual(offered("a.zip", "b.img"), ["pdf"])
         XCTAssertEqual(offered("a.zip"), [])
@@ -173,5 +173,31 @@ final class CatalogTests: ConverterTestCase {
         let other = WheelGroup(id: "tools", title: "Different", symbol: "d", order: 1)
         let clash = Catalog([Asking(), Fake("y", WheelOption(id: "y", title: "Y", symbol: "y", order: 2, group: other), ["a"])])
         XCTAssertTrue(clash.problems().contains { $0.contains("Wheel group \"tools\"") })
+    }
+
+    // MARK: Files that already are what an option makes
+
+    func testMixedDropsIgnoreFilesThatAreAlreadyRight() throws {
+        let compress = WheelOption(id: "compress", title: "Compress", symbol: "c", order: 200)
+        let catalog = Catalog([Fake("office", .pdf, ["docx"]), Fake("heic-jpg", .jpg, ["heic", "png"]), Fake("small-office", compress, ["docx", "pdf"])])
+        func offered(_ names: String...) -> [String] { catalog.options(for: names.map { URL(fileURLWithPath: "/\($0)") }).map(\.id) }
+        XCTAssertEqual(offered("a.pdf", "b.docx"), ["pdf", "compress"])
+        XCTAssertEqual(offered("a.pdf"), ["compress"], "nothing left to convert")
+        XCTAssertEqual(offered("a.heic", "b.jpg"), ["jpg"])
+        XCTAssertEqual(offered("a.heic", "b.JPEG", "c.png"), ["jpg"])
+        XCTAssertEqual(offered("a.jpg", "b.jpeg"), [])
+        XCTAssertEqual(offered("a.heic", "b.docx"), ["pdf"], "today's fallback stays")
+    }
+
+    func testMessageMentionsFilesLeftAlone() throws {
+        let files = [URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.docx"), URL(fileURLWithPath: "/c.docx")]
+        let left = ConversionResult(source: files[0], outcome: .failure(.already("PDF")))
+        func ok(_ i: Int) -> ConversionResult { ConversionResult(source: files[i], outcome: .success(Output(url: files[i].deletingPathExtension().appendingPathExtension("pdf")))) }
+        XCTAssertEqual(Feedback(.pdf, files: 2, results: [left, ok(1)]), Feedback(title: "Saved b.pdf", details: ["a.pdf was left alone: already PDF."]))
+        let bad = ConversionResult(source: files[2], outcome: .failure(.damaged))
+        let mixed = Feedback(.pdf, files: 3, results: [left, ok(1), bad])
+        XCTAssertEqual([mixed.title] + mixed.details, ["Converted 1 of 2 files", "c.docx: the file is damaged or incomplete", "a.pdf was left alone: already PDF."])
+        XCTAssertTrue(mixed.isFailure)
+        XCTAssertEqual(Feedback(.pdf, files: 1, results: [left]).details, ["a.pdf: it's already a PDF"])
     }
 }

@@ -25,12 +25,22 @@ public struct Feedback: Equatable {
     public init(_ option: WheelOption, combines: Bool = false, files: Int, results: [ConversionResult], maxDetails: Int = 5) {
         var saved: [Output] = []
         var problems: [String] = []
+        var alreadyRight: [String] = []
         for result in results {
             switch result.outcome {
             case .success(let output): saved.append(output)
+            case .failure(.already(option.title)): alreadyRight.append(result.source.lastPathComponent)
             case .failure(let error): problems.append("\(result.source.lastPathComponent): \(error.message)")
             }
         }
+
+        if saved.isEmpty {  // Then it is the reason why nothing happened.
+            problems = results.compactMap { result in
+                if case .failure(let error) = result.outcome { return "\(result.source.lastPathComponent): \(error.message)" } else { return nil }
+            }
+            alreadyRight = []
+        }
+        let files = files - alreadyRight.count
 
         let title: String
         if combines, let merged = saved.first {
@@ -50,6 +60,10 @@ public struct Feedback: Equatable {
 
         var details = problems
         if problems.isEmpty { details = saved.compactMap { output in output.note.map { saved.count == 1 ? $0 : "\(output.url.lastPathComponent): \($0)" } } }
+        if !alreadyRight.isEmpty {
+            let names = alreadyRight.count == 1 ? alreadyRight[0] : "\(alreadyRight.count) files"
+            details.append("\(names) \(alreadyRight.count == 1 ? "was" : "were") left alone: already \(option.title).")
+        }
         if details.count > maxDetails {
             details = Array(details.prefix(maxDetails - 1)) + ["…and \(details.count - (maxDetails - 1)) more"]
         }
