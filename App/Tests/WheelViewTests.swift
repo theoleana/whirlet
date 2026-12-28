@@ -16,11 +16,21 @@ final class WheelViewTests: XCTestCase {
 
     override func tearDown() { pasteboard.releaseGlobally() }
 
+    /// macOS now and then refuses to fill a new clipboard when many tests run at once; then use another.
+    private func fill(_ files: [URL]) throws {
+        for _ in 0..<10 {
+            if pasteboard.writeObjects(files as [NSURL]) { return }
+            pasteboard.releaseGlobally()
+            pasteboard = NSPasteboard.withUniqueName()
+        }
+        XCTFail("could not fill the test clipboard")
+    }
+
     private let onSegment = NSPoint(x: 150, y: 230), onHub = NSPoint(x: 150, y: 150), inCorner = NSPoint(x: 3, y: 3)
 
-    func testDropOnSegmentHandsOverEveryFile() {
+    func testDropOnSegmentHandsOverEveryFile() throws {
         let files = ["/tmp/one photo.jpg", "/tmp/two.png"].map { URL(fileURLWithPath: $0) }
-        pasteboard.writeObjects(files as [NSURL])
+        try fill(files)
         var received: [URL] = [], title = ""
         panel.wheel.onDrop = { title = $0.title; received = $1 }
         let drag = FakeDrag(pasteboard, panel, onSegment)
@@ -32,8 +42,8 @@ final class WheelViewTests: XCTestCase {
         XCTAssertEqual(received.map(\.path), files.map(\.path))
     }
 
-    func testHubAndCornersRefuseTheDrop() {
-        pasteboard.writeObjects([NSURL(fileURLWithPath: "/tmp/a.jpg")])
+    func testHubAndCornersRefuseTheDrop() throws {
+        try fill([URL(fileURLWithPath: "/tmp/a.jpg")])
         panel.wheel.onDrop = { _, _ in XCTFail("must not convert") }
         for point in [onHub, inCorner] {
             let drag = FakeDrag(pasteboard, panel, point)
