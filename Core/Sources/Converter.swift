@@ -1,0 +1,81 @@
+import Foundation
+
+/// One slice of the wheel, such as "PDF". Several converters can share an option: everything that
+/// makes a PDF declares `.pdf`, and the right converter is picked for each file.
+/// Converters that share an option must declare exactly the same one.
+public struct WheelOption: Equatable, Sendable {
+    /// Lower-case and stable, such as "pdf".
+    public let id: String
+    public let title: String
+    /// An SF Symbols name.
+    public let symbol: String
+    /// Position on the wheel, lowest first, clockwise from the top. Ties go by id.
+    public let order: Int
+    /// The file type this option makes, for "it's already a PDF".
+    public let makes: String?
+    /// Shown when nothing could be converted. "{files}" becomes "this file" or "these 3 files".
+    public let failureTitle: String
+
+    public init(id: String, title: String, symbol: String, order: Int, makes: String? = nil,
+                failureTitle: String = "Couldn't convert {files}") {
+        self.id = id
+        self.title = title
+        self.symbol = symbol
+        self.order = order
+        self.makes = makes
+        self.failureTitle = failureTitle
+    }
+
+    // Options that many converters may share. Others belong in the converter's own folder.
+    public static let pdf = WheelOption(id: "pdf", title: "PDF", symbol: "doc.richtext", order: 100, makes: "pdf")
+    public static let jpg = WheelOption(id: "jpg", title: "JPG", symbol: "photo", order: 400, makes: "jpg")
+    public static let png = WheelOption(id: "png", title: "PNG", symbol: "photo", order: 500, makes: "png")
+    public static let text = WheelOption(id: "text", title: "Text", symbol: "text.alignleft", order: 600, makes: "txt")
+}
+
+/// What a converter does. Plain facts only: the wheel, the checks and the documentation use them.
+public struct ConverterInfo: Sendable {
+    /// Unique among all converters, such as "image-to-pdf".
+    public let id: String
+    public let option: WheelOption
+    /// File name extensions it reads, lower-case, without the dot.
+    public let accepts: [String]
+    /// File name extensions it writes.
+    public let produces: [String]
+    /// Programs it needs on this Mac.
+    public let tools: [Tool]
+
+    public init(id: String, option: WheelOption, accepts: [String], produces: [String], tools: [Tool] = []) {
+        self.id = id
+        self.option = option
+        self.accepts = accepts
+        self.produces = produces
+        self.tools = tools
+    }
+
+    func accepts(_ file: URL) -> Bool { !file.hasDirectoryPath && accepts.contains(file.pathExtension.lowercased()) }
+}
+
+/// Implement `FileConverter` or `CombiningConverter`, not this directly.
+public protocol Converter {
+    var info: ConverterInfo { get }
+    /// For files whose name says nothing: true if the contents are something this converter reads.
+    func recognizes(_ file: URL) -> Bool
+}
+
+extension Converter {
+    public func recognizes(_ file: URL) -> Bool { false }
+}
+
+/// Handles one file at a time. Several dropped files are converted one after the other.
+public protocol FileConverter: Converter {
+    /// Never called on the main thread. Save results only through `job`; never touch the original.
+    func convert(_ file: URL, job: Job) throws -> Output
+}
+
+/// Turns several files into one result.
+public protocol CombiningConverter: Converter {
+    var minimumFiles: Int { get }
+    /// The result first, then a failure for each file that had to be left out.
+    func combine(_ files: [URL], job: Job) -> [ConversionResult]
+}

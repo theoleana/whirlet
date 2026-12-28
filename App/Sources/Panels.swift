@@ -1,0 +1,129 @@
+import AppKit
+import ConverterCore
+
+/// A see-through window that floats above everything and never takes focus from the app in use.
+class FloatingPanel: NSPanel {
+    init(size: NSSize) {
+        super.init(contentRect: NSRect(origin: .zero, size: size),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        level = .popUpMenu
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        isOpaque = false
+        backgroundColor = .clear
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    func show(near point: NSPoint) {
+        let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main
+        let area = screen?.visibleFrame ?? NSRect(origin: point, size: frame.size)
+        setFrameOrigin(WheelGeometry.frame(size: frame.size, near: point, inside: area).origin)
+        orderFrontRegardless()
+    }
+
+    /// A short fade, or none with Reduce Motion.
+    func fadeIn() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        alphaValue = 0
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            animator().alphaValue = 1
+        }
+    }
+}
+
+final class WheelPanel: FloatingPanel {
+    let wheel: WheelView
+
+    init(segments: [WheelOption]) {
+        wheel = WheelView(segments: segments)
+        super.init(size: wheel.frame.size)
+        contentView = wheel
+        hasShadow = false
+        // Also catch near misses in the transparent corners; otherwise a file released there
+        // would land in whatever Finder folder is underneath.
+        ignoresMouseEvents = false
+    }
+}
+
+/// The small message shown after a drop. Click it to dismiss it.
+final class MessagePanel: FloatingPanel {
+    private var hideTimer: Timer?
+
+    init() { super.init(size: NSSize(width: 100, height: 40)) }
+
+    func show(_ feedback: Feedback, symbol: String, near point: NSPoint, for seconds: TimeInterval?) {
+        hideTimer?.invalidate()
+        let content = Self.makeView(feedback, symbol: symbol)
+        contentView = content
+        setContentSize(content.fittingSize)
+        show(near: point)
+        invalidateShadow()
+        hideTimer = seconds.map { seconds in
+            Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self?.orderOut(nil) }
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) { orderOut(nil) }
+
+    static func makeView(_ feedback: Feedback, symbol: String) -> NSView {
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+        icon.symbolConfiguration = .init(pointSize: 20, weight: .semibold)
+        icon.contentTintColor = feedback.isFailure ? .systemOrange : .controlAccentColor
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+
+        let title = NSTextField(labelWithString: feedback.title)
+        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        title.lineBreakMode = .byTruncatingMiddle
+        let lines = feedback.details.map { text -> NSTextField in
+            let field = NSTextField(wrappingLabelWithString: text)
+            field.font = .systemFont(ofSize: 12)
+            field.textColor = .labelColor
+            field.isSelectable = false
+            let width = min(320, ceil(field.attributedStringValue.size().width) + 6)
+            field.preferredMaxLayoutWidth = width
+            field.widthAnchor.constraint(equalToConstant: width).isActive = true
+            return field
+        }
+        let text = NSStackView(views: [title] + lines)
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 4
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        text.translatesAutoresizingMaskIntoConstraints = false
+
+        let background = WashView()
+        background.addSubview(icon)
+        background.addSubview(text)
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 16),
+            icon.topAnchor.constraint(equalTo: background.topAnchor, constant: 12),
+            icon.bottomAnchor.constraint(lessThanOrEqualTo: background.bottomAnchor, constant: -12),
+            text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
+            text.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -18),
+            text.topAnchor.constraint(equalTo: background.topAnchor, constant: 14),
+            text.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -14),
+            title.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
+        ])
+        background.setFrameSize(background.fittingSize)
+        return GlassBackground.wrap(background, cornerRadius: 16)
+    }
+}
+
+/// A faint wash that keeps text readable on glass; solid with Reduce Transparency.
+private final class WashView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        NSColor.windowBackgroundColor.withAlphaComponent(opaque ? 1 : 0.45).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 16, yRadius: 16).fill()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}

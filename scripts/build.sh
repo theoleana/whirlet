@@ -1,17 +1,34 @@
 #!/bin/bash
-# Builds "build/File Converter.app". Pass --test to run the tests first.
-set -euo pipefail
-cd "$(dirname "$0")/.."
+# Builds a development app in this checkout: build/File Converter Dev (<branch>).app
+# It opens the wheel with Control instead of Shift and has its own identity, so it can run
+# beside the real app. The real app is built only by scripts/release.sh.
+source "$(dirname "$0")/lib.sh"
+if [[ "${1:-}" == "--release" ]]; then
+  [[ -n "${FC_RELEASE:-}" ]] || fail "Use scripts/release.sh to build the real app."
+  name="File Converter" id="local.personal.file-converter" development=false
+else
+  branch="$(git branch --show-current | tr -c 'A-Za-z0-9\n' '-')"
+  name="File Converter Dev (${branch:-detached})" id="local.personal.file-converter.dev.${branch:-detached}" development=true
+fi
+prepare
+check_converters
+swiftpm build -c release --product FileConverter
 
-if [[ "${1:-}" == "--test" ]]; then swift test --parallel --num-workers 6; fi
-swift build -c release --arch arm64
-
-app="build/File Converter.app"
+# Put it together out of sight, then swap it in, so a failed build never leaves half an app.
+new="$ROOT/.build/new.app"
+rm -rf "$new"
+mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" build
+cp "$(swiftpm build -c release --show-bin-path)/FileConverter" "$new/Contents/MacOS/"
+cp App/Resources/Info.plist "$new/Contents/"
+if [[ -n "$(ls "$FC_TOOLS_DIR")" ]]; then cp -R "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools"; fi
+plutil -replace CFBundleName -string "$name" "$new/Contents/Info.plist"
+plutil -replace CFBundleDisplayName -string "$name" "$new/Contents/Info.plist"
+plutil -replace CFBundleIdentifier -string "$id" "$new/Contents/Info.plist"
+plutil -insert FCDevelopmentBuild -bool "$development" "$new/Contents/Info.plist"
+xattr -cr "$new"
+codesign --force --sign - "$new"
+codesign --verify --strict "$new"
+app="$ROOT/build/$name.app"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
-cp "$(swift build -c release --arch arm64 --show-bin-path)/FileConverter" "$app/Contents/MacOS/"
-cp Resources/Info.plist "$app/Contents/"
-xattr -cr "$app"
-codesign --force --sign - "$app"
-codesign --verify --strict "$app"
-echo "Built: $PWD/$app"
+mv "$new" "$app"
+echo "Built: $app"

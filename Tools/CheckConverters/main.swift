@@ -1,0 +1,56 @@
+import ConverterCore
+import ConverterRegistry
+import Foundation
+
+// CheckConverters                  check all converters and list them; fails if something is wrong
+// CheckConverters --options a.pdf b.pdf    what the wheel would offer for these file names
+// CheckConverters --options-from file      the same for many lines of names separated by "+"
+// CheckConverters --run <option> files…    convert, as a drop on the wheel would
+
+let catalog = Catalog(ConverterRegistry.allConverters)
+let arguments = Array(CommandLine.arguments.dropFirst())
+
+func titles(_ files: [URL]) -> String { catalog.options(for: files).map(\.title).joined(separator: ",") }
+
+switch arguments.first {
+case "--options":
+    print(titles(arguments.dropFirst().map { URL(fileURLWithPath: $0) }))
+case "--options-from":
+    for line in try String(contentsOfFile: arguments[1], encoding: .utf8).split(separator: "\n") {
+        let names = line.split(separator: "+").map(String.init)
+        print(names.joined(separator: "+"), titles(names.enumerated().map { URL(fileURLWithPath: "/x/f\($0.offset).\($0.element)") }))
+    }
+case "--run":
+    guard arguments.count > 2, let option = catalog.options.first(where: { $0.id == arguments[1] }) else {
+        print("Options: \(catalog.options.map(\.id).joined(separator: ", "))")
+        exit(1)
+    }
+    let files = arguments.dropFirst(2).map { URL(fileURLWithPath: $0) }
+    DispatchQueue.global().async {
+        let results = catalog.run(option, on: files)
+        let feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results)
+        print(feedback.title, feedback.details, feedback.isFailure)
+        exit(feedback.isFailure ? 1 : 0)
+    }
+    RunLoop.main.run()  // Some converters draw on the main thread.
+default:
+    for converter in catalog.converters.sorted(by: { $0.info.id < $1.info.id }) {
+        let info = converter.info
+        print("\(info.id): \(info.accepts.joined(separator: " ")) → \(info.produces.joined(separator: " ")) [\(info.option.title)]")
+        for tool in info.tools {
+            do { _ = try tool.locate() } catch let error as ConversionError {
+                // A missing app is the user's choice; a missing bundled tool is a broken build.
+                if case .bundled = tool { print("ERROR: \(info.id): \(error.message). Run scripts/fetch-tools.sh."); exit(1) }
+                print("  note: \(error.message)")
+            }
+        }
+    }
+    let types = Set(catalog.converters.flatMap(\.info.accepts))
+    for type in types.sorted() {
+        let count = catalog.options(for: [URL(fileURLWithPath: "/a.\(type)"), URL(fileURLWithPath: "/b.\(type)")]).count
+        if count > 8 { print("  note: .\(type) has \(count) options; the wheel is meant for up to 8. See docs/ADDING_A_CONVERTER.md.") }
+    }
+    let problems = catalog.problems()
+    problems.forEach { print("ERROR: \($0)") }
+    exit(problems.isEmpty ? 0 : 1)
+}

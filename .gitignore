@@ -1,3 +1,6 @@
 .build/
 build/
+Generated/
+.worktrees/
+.tools/
 .DS_Store

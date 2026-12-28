@@ -1,0 +1,116 @@
+import Foundation
+
+public struct ConversionResult {
+    public let source: URL
+    public let outcome: Result<Output, ConversionError>
+
+    public init(source: URL, outcome: Result<Output, ConversionError>) {
+        self.source = source
+        self.outcome = outcome
+    }
+}
+
+/// All converters together: decides what the wheel offers and hands files to the right converter.
+public struct Catalog {
+    public let converters: [any Converter]
+
+    public init(_ converters: [any Converter]) { self.converters = converters }
+
+    /// Every option, in wheel order.
+    public var options: [WheelOption] {
+        var seen: Set<String> = []
+        return converters.map(\.info.option).filter { seen.insert($0.id).inserted }
+            .sorted { ($0.order, $0.id) < ($1.order, $1.id) }
+    }
+
+    /// True if the option turns several files into one.
+    public func combines(_ option: WheelOption) -> Bool { converters(for: option).contains { $0 is any CombiningConverter } }
+
+    /// The options that work for all the dragged files that any converter understands.
+    public func options(for files: [URL]) -> [WheelOption] {
+        let known = files.filter { file in converters.contains { $0.info.accepts(file) } }
+        guard !known.isEmpty else { return [] }
+        let fitting = options.filter { option in
+            let candidates = converters(for: option)
+            if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
+                return known.count >= combining.minimumFiles && known.allSatisfy(combining.info.accepts)
+            }
+            return known.allSatisfy { file in candidates.contains { $0.info.accepts(file) } }
+        }
+        if !fitting.isEmpty { return fitting }
+        // A mixture that nothing handles completely: offer the first option that helps some of it.
+        return options.first { option in
+            converters(for: option).contains { converter in
+                !(converter is any CombiningConverter) && known.contains(where: converter.info.accepts)
+            }
+        }.map { [$0] } ?? []
+    }
+
+    /// Runs an option on every file; one failure never stops the others.
+    /// Call it off the main thread: some converters draw on the main thread meanwhile.
+    public func run(_ option: WheelOption, on files: [URL], job: Job = Job()) -> [ConversionResult] {
+        let candidates = converters(for: option)
+        if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
+            return combining.combine(files, job: job)
+        }
+        let singles = candidates.compactMap { $0 as? any FileConverter }
+        return files.map { file in
+            ConversionResult(source: file, outcome: ConversionError.catching {
+                if job.isCancelled { throw ConversionError.cancelled }
+                try Inputs.check(file)
+                if let converter = singles.first(where: { $0.info.accepts(file) }) { return try converter.convert(file, job: job) }
+                if let made = option.makes, made == file.pathExtension.lowercased() { throw ConversionError.already(option.title) }
+                let isUnknown = !converters.contains { $0.info.accepts(file) }
+                if isUnknown, let converter = singles.first(where: { $0.recognizes(file) }) { return try converter.convert(file, job: job) }
+                throw ConversionError.unsupported
+            })
+        }
+    }
+
+    private func converters(for option: WheelOption) -> [any Converter] { converters.filter { $0.info.option.id == option.id } }
+
+    /// Mistakes that would confuse the wheel. Every build checks this and stops if there are any.
+    public func problems() -> [String] {
+        var problems: [String] = []
+        for (id, group) in Dictionary(grouping: converters, by: \.info.id) where group.count > 1 {
+            problems.append("Duplicate converter ID \"\(id)\", used by \(group.map { String(describing: type(of: $0)) }.sorted().joined(separator: " and ")).")
+        }
+        for (id, group) in Dictionary(grouping: converters, by: \.info.option.id) {
+            let ids = group.map(\.info.id).sorted().joined(separator: ", ")
+            if group.contains(where: { $0.info.option != group[0].info.option }) {
+                problems.append("Option \"\(id)\" is described differently by \(ids). Converters that share an option must declare it identically.")
+            }
+            if group.count > 1, group.contains(where: { $0 is any CombiningConverter }) {
+                problems.append("Option \"\(id)\" combines files, so only one converter can use it, not \(ids).")
+            }
+            for (type, both) in Dictionary(grouping: group.flatMap { c in c.info.accepts.map { ($0, c.info.id) } }, by: \.0) where both.count > 1 {
+                problems.append("Two converters turn .\(type) into \"\(id)\": \(both.map(\.1).sorted().joined(separator: ", ")).")
+            }
+        }
+        for info in converters.map(\.info) {
+            if info.id.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) == nil {
+                problems.append("Converter ID \"\(info.id)\" should be lower-case words joined by dashes.")
+            }
+            if info.accepts.isEmpty || info.produces.isEmpty { problems.append("\(info.id) must say what it accepts and produces.") }
+            for type in info.accepts + info.produces where type != type.lowercased() || type.hasPrefix(".") {
+                problems.append("\(info.id): write the type \"\(type)\" in lower case without a dot.")
+            }
+        }
+        return problems.sorted()
+    }
+}
+
+public enum Inputs {
+    /// Checks that a dropped item is a file that can be read.
+    public static func check(_ file: URL) throws {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory) else { throw ConversionError.missing }
+        if isDirectory.boolValue { throw ConversionError.isFolder }
+        guard FileManager.default.isReadableFile(atPath: file.path) else { throw ConversionError.unreadable("permission denied") }
+    }
+}
+
+extension URL {
+    /// The file name without its extension.
+    public var baseName: String { deletingPathExtension().lastPathComponent }
+}
