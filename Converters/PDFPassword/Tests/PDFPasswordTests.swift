@@ -64,8 +64,15 @@ final class PDFPasswordTests: ConverterTestCase {
         }
     }
 
+    /// The same pages in a new document. (macOS loses links that are added to a PDF it has just drawn.)
+    private func assembled(_ data: Data) throws -> PDFDocument {
+        let drawn = try XCTUnwrap(PDFDocument(data: data)), document = PDFDocument()
+        for index in 0..<drawn.pageCount { document.insert(try XCTUnwrap(drawn.page(at: index)?.copy() as? PDFPage), at: index) }
+        return document
+    }
+
     func testLinksAndContentsSurviveRemoval() throws {
-        let document = try XCTUnwrap(PDFDocument(data: makePDF(pages: ["one", "two", "three"])))
+        let document = try assembled(makePDF(pages: ["one", "two", "three"]))
         let root = PDFOutline(), item = PDFOutline()
         item.label = "Part three"
         item.destination = PDFDestination(page: document.page(at: 2)!, at: .zero)

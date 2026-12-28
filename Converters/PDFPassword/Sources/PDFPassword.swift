@@ -41,7 +41,7 @@ struct PDFPassword: FileConverter {
     func convert(_ file: URL, job: Job) throws -> Output {
         let folder = file.deletingLastPathComponent()
         let document: PDFDocument, wasLocked: Bool
-        do { (document, wasLocked) = (try PDFSupport.open(file), false) } catch ConversionError.passwordProtected {
+        do { (document, wasLocked) = (try PDFSupport.open(file), false) } catch let error as ConversionError where error == .passwordProtected {
             guard let locked = PDFDocument(url: file) else { throw ConversionError.damaged }
             (document, wasLocked) = (locked, true)
         }
@@ -63,7 +63,7 @@ struct PDFPassword: FileConverter {
         let options: [PDFDocumentWriteOption: Any] = [.userPasswordOption: password, .ownerPasswordOption: password]
         // Never trust the result unseen: it must refuse to open without the password, and open with it.
         guard let data = document.dataRepresentation(options: options), let check = PDFDocument(data: data),
-              check.isLocked, !check.unlock(withPassword: password + "x"), check.unlock(withPassword: password), check.pageCount == document.pageCount
+              check.isLocked, !check.unlock(withPassword: "x" + password), check.unlock(withPassword: password), check.pageCount == document.pageCount
         else { throw ConversionError.notProtected }
         return data
     }
