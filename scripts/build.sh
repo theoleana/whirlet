@@ -20,6 +20,7 @@ rm -rf "$new"
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" build
 cp "$(swiftpm build -c release --show-bin-path)/FileConverter" "$new/Contents/MacOS/"
 cp App/Resources/Info.plist "$new/Contents/"
+scripts/make-icon.sh "$new/Contents/Resources/AppIcon.icns"
 if [[ -n "$(ls "$FC_TOOLS_DIR")" ]]; then cp -Rc "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools" 2>/dev/null || cp -R "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools"; fi
 # Every licence travels with the app.
 cp -R licences "$new/Contents/Resources/Licences"
