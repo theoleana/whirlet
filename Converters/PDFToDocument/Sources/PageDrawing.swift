@@ -8,6 +8,8 @@ final class PageDrawing {
     private(set) var horizontal: [CGRect] = []
     private(set) var vertical: [CGRect] = []
     private(set) var pictures: [CGRect] = []
+    /// Small shapes about as wide as they are high. Web pages draw their bullets this way.
+    private(set) var dots: [CGRect] = []
     /// Where text was drawn in which font: from the start of the baseline to its end.
     private(set) var spans: [(from: CGPoint, to: CGPoint, font: PDFFont)] = []
 
@@ -23,6 +25,7 @@ final class PageDrawing {
     private var fonts: [CGPDFDictionaryRef: PDFFont] = [:]
     private var rectangles: [CGRect] = []
     private var strokes: [(CGPoint, CGPoint)] = []
+    private var shapes: [CGRect] = []  // One for each part of the path.
     private var start = CGPoint.zero, pen = CGPoint.zero
     private var depth = 0
 
@@ -68,20 +71,29 @@ final class PageDrawing {
             guard let n = numbers(scanner, 2) else { return }
             let me = me(info)
             me.pen = CGPoint(x: n[0], y: n[1]).applying(me.state); me.start = me.pen
+            me.shapes.append(CGRect(origin: me.pen, size: .zero))
         }
         on("l") { scanner, info in
             guard let n = numbers(scanner, 2) else { return }
             let me = me(info), next = CGPoint(x: n[0], y: n[1]).applying(me.state)
-            me.strokes.append((me.pen, next)); me.pen = next
+            me.strokes.append((me.pen, next)); me.pen = next; me.reach(next)
         }
         on("c") { scanner, info in
             guard let n = numbers(scanner, 6) else { return }
-            let me = me(info); me.pen = CGPoint(x: n[4], y: n[5]).applying(me.state)
+            let me = me(info)
+            for index in [0, 2, 4] { me.pen = CGPoint(x: n[index], y: n[index + 1]).applying(me.state); me.reach(me.pen) }
+        }
+        for name in ["v", "y"] {
+            on(name) { scanner, info in
+                guard let n = numbers(scanner, 4) else { return }
+                let me = me(info)
+                for index in [0, 2] { me.pen = CGPoint(x: n[index], y: n[index + 1]).applying(me.state); me.reach(me.pen) }
+            }
         }
         on("h") { _, info in let me = me(info); me.strokes.append((me.pen, me.start)); me.pen = me.start }
         for name in ["S", "s", "B", "B*", "b", "b*"] { on(name) { _, info in me(info).paint(outline: true) } }
         for name in ["f", "F", "f*"] { on(name) { _, info in me(info).paint(outline: false) } }
-        on("n") { _, info in let me = me(info); me.rectangles = []; me.strokes = [] }
+        on("n") { _, info in let me = me(info); me.rectangles = []; me.strokes = []; me.shapes = [] }
         on("BT") { _, info in let me = me(info); me.text = .identity; me.textLine = .identity }
         on("Tf") { scanner, info in
             guard let size = numbers(scanner, 1) else { return }
@@ -177,7 +189,15 @@ final class PageDrawing {
         spans.append((start, CGPoint.zero.applying(text).applying(state), font))
     }
 
+    private func reach(_ point: CGPoint) {
+        guard let last = shapes.last else { return }
+        shapes[shapes.count - 1] = last.union(CGRect(origin: point, size: .zero))
+    }
+
     private func paint(outline: Bool) {
+        dots += (shapes + rectangles).filter { box in
+            (1...14).contains(box.width) && (1...14).contains(box.height) && abs(box.width - box.height) < 0.25 * max(box.width, box.height)
+        }
         for box in rectangles {
             if box.height <= 2.5 { if box.width > 8 { horizontal.append(box) } } else if box.width <= 2.5 { if box.height > 6 { vertical.append(box) } } else if outline {
                 line(CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY)); line(CGPoint(x: box.minX, y: box.maxY), CGPoint(x: box.maxX, y: box.maxY))
@@ -185,7 +205,7 @@ final class PageDrawing {
             }
         }
         if outline { strokes.forEach { line($0.0, $0.1) } }
-        rectangles = []; strokes = []
+        rectangles = []; strokes = []; shapes = []
     }
 
     private func line(_ a: CGPoint, _ b: CGPoint) {

@@ -7,6 +7,7 @@ pictures from positions, sizes and fonts. The result flows like a normal documen
 
 - Text and reading order come from PDFKit. Lines, pictures and real font names come from `PageDrawing`, because PDFKit replaces fonts
   that aren't on this Mac and forgets which were bold, italic or code.
+- Bullets may be letters or, in PDFs saved from web pages, small drawn shapes just left of a line. Both become list items.
 - Running titles, page numbers and logos that repeat are left out. Slides stay separate.
 - Markdown with pictures is saved as a folder with the .md file and the pictures; without any, as a single .md file.
 - Scans have no text: the message sends the owner to Searchable first. Its result works here.

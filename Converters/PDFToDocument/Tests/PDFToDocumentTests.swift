@@ -2,6 +2,7 @@ import AppKit
 import ConverterCore
 import PDFKit
 import TestKit
+import WebPDF
 import XCTest
 @testable import PDFToDocumentConverter
 
@@ -151,6 +152,52 @@ final class PDFToDocumentTests: ConverterTestCase {
             }
         }]))
         XCTAssertEqual(result, "First part … 7\n\nSecond part … 8\n\nThird … 9\n")
+    }
+
+    /// Web pages draw their bullets as discs, rings and squares instead of writing them.
+    func testBulletsOfAWebPage() throws {
+        let html = """
+            <h1>Shopping</h1><p>Some words before the list.</p><ul><li>Apples</li><li>\(String(repeating: "Pears take many words. ", count: 8))<ul><li>Conference
+            <ul><li>Small ones</li></ul></li></ul></li><li><b>Plums</b> too</li></ul><p>Words after.</p><ol><li>Wash</li><li>Eat</li></ol>
+            """
+        var made: Result<Data, Error>?
+        let done = expectation(description: "printed")
+        DispatchQueue.global().async { made = Result { try WebRenderer.pdf(html, folder: nil, job: Job()) }; done.fulfill() }
+        wait(for: [done], timeout: 100)
+        let data = try XCTUnwrap(made).get()
+        XCTAssertFalse(try XCTUnwrap(PDFDocument(data: data)?.string).contains("•"), "the bullets are text, so this tests nothing")
+        XCTAssertEqual(try markdown(data), """
+            # Shopping
+
+            Some words before the list.
+
+            - Apples
+            - \(String(repeating: "Pears take many words. ", count: 8).trimmingCharacters(in: .whitespaces))
+                - Conference
+                    - Small ones
+            - **Plums** too
+
+            Words after.
+
+            1. Wash
+            2. Eat
+
+            """)
+        let word = try convert(folder.appendingPathComponent("a.pdf"), option: "word"), unpacked = folder.appendingPathComponent("unpacked")
+        try tool("/usr/bin/unzip", ["-q", word.path, "-d", unpacked.path])
+        let xml = try String(contentsOf: unpacked.appendingPathComponent("word/document.xml"), encoding: .utf8)
+        XCTAssertEqual(xml.components(separatedBy: "<w:numPr>").count - 1, 7)
+    }
+
+    /// Dots in a drawing aren't bullets unless they stand right before a line.
+    func testOtherDotsAreNotBullets() throws {
+        let result = try markdown(draw(pages: [{ context, text in
+            text("Plain words here", 100, 700, self.body, 12)
+            for box in [CGRect(x: 40, y: 702, width: 4, height: 4), CGRect(x: 90, y: 690, width: 4, height: 4), CGRect(x: 84, y: 698, width: 12, height: 12), CGRect(x: 210, y: 702, width: 4, height: 4)] {
+                context.fillEllipse(in: box)
+            }
+        }]))
+        XCTAssertEqual(result, "Plain words here\n")
     }
 
     func testTableWithoutLines() throws {

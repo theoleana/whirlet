@@ -83,6 +83,7 @@ struct PageText {
         let styled = page.attributedString ?? NSAttributedString()
         let whole = styled.string as NSString
         let everything = page.selection(for: NSRange(location: 0, length: page.numberOfCharacters))
+        let dots = drawing.dots.map { $0.applying(transform) }
         lines = (everything?.selectionsByLine() ?? []).compactMap { selection in
             guard selection.numberOfTextRanges(on: page) > 0 else { return nil }
             let range = selection.range(at: 0, on: page)
@@ -118,8 +119,19 @@ struct PageText {
                 } else { add(word, box, link?.1) }
             }
             words.removeAll { $0.run.text.isEmpty }
-            return words.isEmpty ? nil : Line(words)
+            return words.isEmpty ? nil : Line(Self.bullet(before: words[0], dots) + words)
         }
+    }
+
+    /// A bullet that was drawn as a shape: a small one at mid-height, just left of the line.
+    private static func bullet(before word: Word, _ dots: [CGRect]) -> [Word] {
+        let size = word.size
+        guard let dot = dots.first(where: { dot in
+            let gap = word.box.minX - dot.maxX
+            return gap > 0 && gap < size * 2 && dot.height > size * 0.12 && dot.height < size * 0.65 && abs(dot.midY - word.box.midY) < size * 0.35
+        }) else { return [] }
+        return [Word(run: Run(text: "•"), box: CGRect(x: dot.minX, y: word.box.minY, width: dot.width, height: word.box.height),
+                     size: size, family: word.family, isMono: word.isMono)]
     }
 
     /// Bullets in symbol fonts come out as private characters; ligatures and soft hyphens confuse searching.
