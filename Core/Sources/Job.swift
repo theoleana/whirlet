@@ -10,6 +10,7 @@ public final class Job {
     private let limit: Int?
     private let words: String?
     private let times: TimeRange?
+    private let list: [PageChoice]?
 
     private var handler: ((JobProgress) -> Void)?
     private var file = 1, files = 1
@@ -21,10 +22,11 @@ public final class Job {
     private var usedDestination = false, missedDestination = false
 
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
-    public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil) {
+    public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil) {
         secret = password
         limit = sizeLimit
         times = timeRange
+        list = pages
         words = text.flatMap { try? TextQuestion.text(from: $0).get() }
     }
 
@@ -34,6 +36,7 @@ public final class Job {
         case .sizeLimit(let bytes): self.init(sizeLimit: bytes)
         case .text(let text): self.init(text: text)
         case .timeRange(let range): self.init(timeRange: range)
+        case .pages(let pages): self.init(pages: pages)
         }
     }
 
@@ -56,6 +59,13 @@ public final class Job {
     public func timeRange() throws -> TimeRange {
         guard let times else { throw ConversionError.noTimeRange }
         return times
+    }
+
+    /// The finished document: which original pages, in which order, and how far each is turned. Never empty, and no page twice.
+    /// Only for converters whose `input` asks for it. If the file may have changed since, check the indexes against its pages.
+    public func pages() throws -> [PageChoice] {
+        guard let list, PageQuestion.problem(list) == nil else { throw ConversionError.noPages }
+        return list
     }
 
     // MARK: What was saved

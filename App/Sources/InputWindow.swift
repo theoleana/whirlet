@@ -205,6 +205,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             case .sizeLimit(let bytes): trouble = request.size?.check(bytes)
             case .text(let text): trouble = request.text?.check(text)
             case .timeRange(let range): trouble = request.time?.check(range)
+            case .pages: trouble = nil  // PagesWindow asks for these.
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.finish != nil else { return }  // Cancelled meanwhile.

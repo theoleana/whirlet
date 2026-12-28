@@ -165,6 +165,23 @@ func convert(_ file: URL, job: Job) throws -> Output {
 start, and keeping everything. Without a length, check in `convert` that the start is inside the file. `check:` works as for the others.
 In tests: `try convert(file, timeRange: TimeRange(start: 1, end: 3))`, also on `run`, `output`, `expectFailure` and `checkStoppingLeavesNothing`.
 
+## Asking which pages, and in what order
+
+```swift
+func input(for files: [URL]) throws -> InputRequest? {
+    guard files.count == 1 else { throw ConversionError("one PDF at a time") }
+    _ = try PDFSupport.open(files[0])       // refuses locked and damaged ones before the window opens
+    return .pages(of: files[0], title: "Edit pages", hint: "Your original stays as it is.")
+}
+func convert(_ file: URL, job: Job) throws -> Output {
+    for page in try job.pages() { … }       // page.index in the original, from 0; page.turn 0, 90, 180 or 270 clockwise
+```
+
+The list is the finished document: its order is the new order, and pages that aren't in it were deleted. It is never empty, never the
+same as the original, and has no page twice. `turn` comes on top of the page's own rotation.
+In tests: `try convert(file, pages: [PageChoice(index: 2), PageChoice(index: 0, turn: 90)])`, also on `run`, `output`, `expectFailure` and
+`checkStoppingLeavesNothing`; pages that don't exist and other turns fail the test.
+
 ## Long jobs: progress and Cancel
 
 Everything has a Cancel button already. To show how far you are, report it. Call it as often as you like, from any thread:

@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// One queue for each option: a long video doesn't hold up a photo, but the same converter never runs twice at once.
     private var queues: [String: DispatchQueue] = [:]
     private var running: [RunningJob] = []
-    private var questions: [InputWindow] = []
+    private var questions: [AnyObject] = []
     private var statusItem: NSStatusItem?
     private var openCount = 0
     private let menu = StatusMenu()
@@ -129,13 +129,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func ask(_ request: InputRequest, then option: WheelOption, on files: [URL], near place: NSPoint) {
-        let window = InputWindow(request) { [weak self] window, answer in
+        let finish = { [weak self] (window: AnyObject, answer: InputAnswer?) in
             self?.questions.removeAll { $0 === window }
             // No answer means Cancel: nothing starts and nothing is saved.
             if let answer { self?.start(option, on: files, job: Job(answer: answer), near: place) }
         }
-        questions.append(window)
-        window.ask(near: place)
+        if let pages = request.pages {
+            let window = PagesWindow(request, pages, finish: finish)
+            questions.append(window)
+            window.ask(near: place)
+        } else {
+            let window = InputWindow(request, finish: finish)
+            questions.append(window)
+            window.ask(near: place)
+        }
     }
 
     private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint) {

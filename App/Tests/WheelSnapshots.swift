@@ -101,6 +101,7 @@ final class WheelSnapshots: XCTestCase {
             try capture(front, over: .light, to: "\(folder)/\(kind)-\(name == .aqua ? "light" : "dark").png")
           }
         }
+        for name in [NSAppearance.Name.aqua, .darkAqua] { try capturePages(name, to: "\(folder)/pages-\(name == .aqua ? "light" : "dark").png") }
         // The settings, as they are at first and with everything that can need attention.
         final class Asks: LoginService {
             var status = SMAppService.Status.enabled
@@ -135,6 +136,33 @@ final class WheelSnapshots: XCTestCase {
         try capture(message, over: .stripes, to: "\(folder)/message.png")
         try finish()
     }
+
+    /// The page window with pages turned, moved, deleted and selected.
+    private func capturePages(_ name: NSAppearance.Name, to path: String) throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try PagesWindowTests.pdf(pages: 24).write(to: file)
+        let request = InputRequest.pages(of: file, title: "Edit pages", hint: "Your original stays as it is.")
+        let pages = PagesWindow(request, request.pages!) { _, _ in }
+        pageWindows.append(pages)
+        let limit = Date().addingTimeInterval(10)
+        while pages.list.pages.isEmpty, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        pages.move(places: [7, 9], to: 1)
+        pages.selected(places: [4])
+        pages.perform(.right)
+        pages.selected(places: [6])
+        pages.perform(.delete)
+        pages.grid.select([1, 2, 5])
+        let content = pages.window.contentView!
+        pages.window.contentView = nil
+        let front = FloatingPanel(size: NSSize(width: 720, height: 600))
+        front.appearance = NSAppearance(named: name)
+        front.backgroundColor = .windowBackgroundColor
+        front.contentView = content
+        try capture(front, over: name == .aqua ? .light : .dark, to: path)
+    }
+
+    private var pageWindows: [PagesWindow] = []
 
     /// Degrees clockwise from the top, and distance from the centre.
     private func point(_ wheel: WheelView, _ degrees: Double, _ distance: Double) {

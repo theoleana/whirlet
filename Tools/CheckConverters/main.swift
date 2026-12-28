@@ -32,7 +32,7 @@ case "--run", "--run-and-undo":
         if let request = try catalog.input(for: option, files: files) {
             // Read from standard input, never from the arguments, which other programs can see.
             func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
-            say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : request.time != nil ? "a start and an end with a dash between, such as 0:10-0:30" : "the password"), then Return")
+            say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : request.pages != nil ? "the pages to keep in their new order, such as 3, 1r, 2 (r, l, u: turned right, left, upside down)" : request.time != nil ? "a start and an end with a dash between, such as 0:10-0:30" : "the password"), then Return")
             while let line = readLine() {
                 var trouble: String?
                 if let size = request.size {
@@ -46,6 +46,8 @@ case "--run", "--run-and-undo":
                     case .success(let range): trouble = time.check(range); job = Job(timeRange: range)
                     case .failure(let error): trouble = error.message.isEmpty ? "Nothing typed" : error.message
                     }
+                } else if request.pages != nil {
+                    if let pages = PageQuestion.pages(from: line) { job = Job(pages: pages) } else { trouble = "Type page numbers such as 3, 1r, 2" }
                 } else if let text = request.text {
                     switch TextQuestion.text(from: line) {
                     case .success(let words): trouble = text.check(words); job = Job(text: words)

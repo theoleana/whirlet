@@ -18,8 +18,10 @@ public struct InputRequest: Sendable {
     public var size: SizeQuestion?
     /// Set if this asks for a line of text.
     public var text: TextQuestion?
-    /// Set if this asks for a start and an end. If none of these is set, it asks for a password.
+    /// Set if this asks for a start and an end.
     public var time: TimeQuestion?
+    /// Set if this shows the pages of a PDF. If none of these is set, it asks for a password.
+    public var pages: PageQuestion?
 
     /// Asks for a password in a field that hides it. An empty one is accepted only with `optional: true`; say in the hint
     /// what that does, such as "Leave empty for no password.", and read it with `job.optionalPassword()`.
@@ -61,6 +63,13 @@ public struct InputRequest: Sendable {
                                  check: @escaping @Sendable (TimeRange) -> String? = { _ in nil }) -> InputRequest {
         InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil },
                      time: TimeQuestion(length: length.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }, check: check))
+    }
+
+    /// Shows the pages of one PDF in a window, to reorder, turn and delete them. `job.pages()` has the finished list.
+    ///
+    /// Refuse several, locked and damaged PDFs in `input(for:)`, before the window opens.
+    public static func pages(of file: URL, title: String, hint: String? = nil, button: String = "Save a Copy") -> InputRequest {
+        InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil }, pages: PageQuestion(file: file))
     }
 
     /// Whether what is typed so far can be submitted, and a message if it needs one.
@@ -179,6 +188,42 @@ public struct TimeQuestion: Sendable {
     }
 }
 
+/// One page of the finished document.
+public struct PageChoice: Equatable, Sendable {
+    /// The page in the original, counted from 0.
+    public let index: Int
+    /// How far it is turned clockwise, on top of the page's own rotation: 0, 90, 180 or 270.
+    public let turn: Int
+
+    public init(index: Int, turn: Int = 0) {
+        self.index = index
+        self.turn = turn
+    }
+}
+
+public struct PageQuestion: Sendable {
+    public let file: URL
+
+    /// What is wrong with a list of pages, or nil. Leave out `pageCount` if it isn't known.
+    public static func problem(_ pages: [PageChoice], pageCount: Int? = nil) -> String? {
+        if pages.isEmpty { return "no pages" }
+        if let page = pages.first(where: { $0.index < 0 || $0.index >= pageCount ?? .max }) { return "there is no page with index \(page.index)" }
+        if let page = pages.first(where: { ![0, 90, 180, 270].contains($0.turn) }) { return "a page can't be turned by \(page.turn)" }
+        return Set(pages.map(\.index)).count == pages.count ? nil : "a page is there twice"
+    }
+
+    /// Reads "3, 1r, 2": pages counted from 1, with r, l or u for turned right, left or upside down.
+    public static func pages(from typed: String) -> [PageChoice]? {
+        var pages: [PageChoice] = []
+        for part in typed.lowercased().split(whereSeparator: { $0 == "," || $0 == " " }) {
+            let turn = ["r": 90, "u": 180, "l": 270][part.last.map(String.init) ?? ""]
+            guard let number = Int(turn == nil ? part : part.dropLast()) else { return nil }
+            pages.append(PageChoice(index: number - 1, turn: turn ?? 0))
+        }
+        return problem(pages) == nil ? pages : nil
+    }
+}
+
 /// What the user answered.
 public enum InputAnswer: Sendable {
     case password(Secret)
@@ -186,6 +231,7 @@ public enum InputAnswer: Sendable {
     case sizeLimit(Int)
     case text(String)
     case timeRange(TimeRange)
+    case pages([PageChoice])
 }
 
 /// A password. Printing, logging or dumping it shows only dots.
@@ -209,5 +255,6 @@ extension ConversionError {
     public static let noSizeLimit = ConversionError("it needs a size limit")
     public static let noTextTyped = ConversionError("it needs some text")
     public static let noTimeRange = ConversionError("it needs a start or an end")
+    public static let noPages = ConversionError("it needs to know which pages to keep")
     static let differentQuestions = ConversionError("these files need different answers, so drop them separately")
 }
