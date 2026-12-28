@@ -40,14 +40,35 @@ enum PageReader {
         return Picture(image: image, turn: ((page.rotation % 360) + 360) % 360)
     }
 
+    /// The system prepares its recognition model the first time a program uses it, which takes up to half a minute.
+    /// Asking again meanwhile, even from another program, makes it fail. So go one at a time until something was read.
+    private static var isReady = false
+
+    /// Call it from one thread at a time.
     static func read(_ pictures: [Picture]) -> [Result<[Word], ConversionError>] {
-        var results = [Result<[Word], ConversionError>](repeating: .success([]), count: pictures.count)
-        let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: pictures.count) { index in
-            let result = ConversionError.catching { try words(in: pictures[index]) }
-            lock.withLock { results[index] = result }
+        var results: [Result<[Word], ConversionError>] = []
+        while !isReady, results.count < pictures.count {
+            let result = alone { ConversionError.catching { try words(in: pictures[results.count]) } }
+            if case .success(let words) = result, !words.isEmpty { isReady = true }
+            results.append(result)
+        }
+        let first = results.count, lock = NSLock()
+        results += [Result<[Word], ConversionError>](repeating: .success([]), count: pictures.count - first)
+        DispatchQueue.concurrentPerform(iterations: pictures.count - first) { offset in
+            let result = ConversionError.catching { try words(in: pictures[first + offset]) }
+            lock.withLock { results[first + offset] = result }
         }
         return results
+    }
+
+    /// Holds a lock file, so that other copies of this code (such as tests side by side) wait.
+    private static func alone<T>(_ body: () -> T) -> T {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("file-converter-text-recognition.lock").path
+        let descriptor = open(path, O_RDWR | O_CREAT, 0o600)
+        guard descriptor >= 0 else { return body() }
+        defer { close(descriptor) }  // Closing it lets go of the lock.
+        flock(descriptor, LOCK_EX)
+        return body()
     }
 
     private static func words(in picture: Picture) throws -> [Word] {
@@ -95,8 +116,7 @@ enum PageReader {
         }
     }
 
-    /// The first time after a macOS update, the system prepares its recognition model, which takes up to half a minute.
-    /// Requests made meanwhile fail at once, so wait and try again.
+    /// Another program may be preparing the model at the same moment, so wait and try again.
     private static func perform(_ request: VNRequest, _ handler: VNImageRequestHandler) throws {
         let deadline = Date(timeIntervalSinceNow: 60)
         while true {

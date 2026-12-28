@@ -10,8 +10,8 @@ enum TextLayer {
     static func hasText(_ page: PDFPage, at word: Word) -> Bool {
         guard let box = page.pageRef?.getBoxRect(.mediaBox), page.numberOfCharacters > 0 else { return false }
         let a = point(word.topLeft, in: box), b = point(word.bottomRight, in: box)
-        let middle = CGRect(x: (a.x + b.x) / 2 - 1, y: (a.y + b.y) / 2 - 1, width: 2, height: 2)
-        return page.selection(for: middle)?.string?.contains { !$0.isWhitespace } ?? false
+        let middle = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+        return page.selectionForWord(at: middle)?.string?.contains { !$0.isWhitespace } ?? false
     }
 
     static func page(_ page: PDFPage, adding words: [Word]) throws -> PDFPage {
@@ -56,6 +56,28 @@ enum TextLayer {
 
     /// Swaps the pages and keeps links, notes and the table of contents pointing at the right ones.
     static func replace(_ pages: [(old: PDFPage, new: PDFPage)], in document: PDFDocument) {
+        // Look the targets up first: a destination forgets its page once that leaves the document.
+        var repairs: [() -> Void] = []
+        func target(_ destination: PDFDestination?) -> (() -> PDFDestination?)? {
+            guard let destination, let page = destination.page else { return nil }
+            let index = document.index(for: page), point = destination.point
+            return { document.page(at: index).map { PDFDestination(page: $0, at: point) } }
+        }
+        func collect(_ item: PDFOutline) {
+            if let target = target(item.destination ?? (item.action as? PDFActionGoTo)?.destination) {
+                repairs.append { if let new = target() { item.action = PDFActionGoTo(destination: new) } }
+            }
+            for index in 0..<item.numberOfChildren { item.child(at: index).map(collect) }
+        }
+        let outline = document.outlineRoot
+        outline.map(collect)
+        for index in 0..<document.pageCount {
+            for note in document.page(at: index)?.annotations ?? [] {
+                if let target = target((note.action as? PDFActionGoTo)?.destination ?? note.destination) {
+                    repairs.append { if let new = target() { note.action = PDFActionGoTo(destination: new) } }
+                }
+            }
+        }
         for (old, new) in pages {
             let index = document.index(for: old)
             for note in old.annotations {
@@ -65,19 +87,7 @@ enum TextLayer {
             document.insert(new, at: index)
             document.removePage(at: index + 1)
         }
-        func moved(_ destination: PDFDestination?) -> PDFDestination? {
-            guard let destination, let page = destination.page, let new = pages.first(where: { $0.old === page })?.new else { return nil }
-            return PDFDestination(page: new, at: destination.point)
-        }
-        func fix(_ item: PDFOutline) {
-            if let new = moved(item.destination) { item.destination = new }
-            for index in 0..<item.numberOfChildren { item.child(at: index).map(fix) }
-        }
-        document.outlineRoot.map(fix)
-        for index in 0..<document.pageCount {
-            for note in document.page(at: index)?.annotations ?? [] {
-                if let new = moved((note.action as? PDFActionGoTo)?.destination) { note.action = PDFActionGoTo(destination: new) }
-            }
-        }
+        repairs.forEach { $0() }
+        if let outline { document.outlineRoot = outline }
     }
 }

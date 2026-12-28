@@ -114,11 +114,18 @@ final class SearchablePDFTests: ConverterTestCase {
         item.destination = PDFDestination(page: document.page(at: 1)!, at: CGPoint(x: 0, y: 800))
         root.insertChild(item, at: 0)
         document.outlineRoot = root
+        let link = PDFAnnotation(bounds: CGRect(x: 10, y: 10, width: 60, height: 20), forType: .link, withProperties: nil)
+        link.action = PDFActionGoTo(destination: PDFDestination(page: document.page(at: 1)!, at: .zero))
+        document.page(at: 0)?.addAnnotation(link)
         let source = folder.appendingPathComponent("book.pdf")
         XCTAssertTrue(document.write(to: source))
         let made = try XCTUnwrap(PDFDocument(url: convert(source)))
         let target = try XCTUnwrap(made.outlineRoot?.child(at: 0)?.destination?.page)
         XCTAssertEqual(made.index(for: target), 1)
+        let links = try XCTUnwrap(made.page(at: 0)).annotations.filter { $0.type == "Link" }
+        XCTAssertEqual(links.count, 1)
+        let page = try XCTUnwrap(((links[0].action as? PDFActionGoTo)?.destination ?? links[0].destination)?.page)
+        XCTAssertEqual(made.index(for: page), 1)
     }
 
     func testNothingToRead() throws {
