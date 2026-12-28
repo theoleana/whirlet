@@ -73,7 +73,7 @@ Conversions have limits. A PDF turned into Word, for example, keeps the text, he
 ## Contributing
 
 [docs/ADDING_A_CONVERTER.md](docs/ADDING_A_CONVERTER.md) explains how to add a converter: each one is a folder of its own, and the build finds
-it. `scripts/test.sh` runs all tests. Most of the code was written with Claude, and [CLAUDE.md](CLAUDE.md) holds the rules it works by.
+it. `scripts/test.sh` runs all tests. Most of the code was written with Claude.
 
 ## Licence
 

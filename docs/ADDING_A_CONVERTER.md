@@ -247,4 +247,4 @@ public let converters: [any Converter] = { if #available(macOS 26, *) { return [
 
 ## Files converter branches must not touch
 
-`Package.swift`, `Core/`, `Support/`, `App/`, `TestKit/`, `Tools/`, `scripts/`, `templates/`, `docs/`, `README.md`, `CLAUDE.md`, `.gitignore`, and other folders in `Converters/`.
+`Package.swift`, `Core/`, `Support/`, `App/`, `TestKit/`, `Tools/`, `scripts/`, `templates/`, `docs/`, `README.md`, `.gitignore`, and other folders in `Converters/`.
