@@ -79,6 +79,10 @@ final class WheelSnapshots: XCTestCase {
                 try capture(wheel, over: .light, to: "\(folder)/planned-\(label)-\(group).png")
             }
         }
+        let starred = catalog.options(for: [URL(fileURLWithPath: "/a.pdf")]), stars = WheelView(segments: WheelRanking(starred: ["compress", "edit-pages", "jpg"]).sorted(starred), favourites: ["compress", "edit-pages", "jpg"])
+        stars.reducesMotion = { true }
+        point(stars, 0, 70)
+        try capture(stars, over: .light, to: "\(folder)/favourites.png")
         // Two levels, with made-up options like those of a PDF.
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let mode = name == .aqua ? "light" : "dark"
@@ -138,10 +142,12 @@ final class WheelSnapshots: XCTestCase {
                     settings.saveFolder = URL(fileURLWithPath: "/Volumes/Backup/Converted files")
                     catalog.choices.first { $0.kind == .sound }?.options.forEach { settings.hidden.set($0, for: .sound, hidden: true) }
                     settings.hidden.set(.jpg, for: .pdf, hidden: true)
+                    settings.starred = ["jpg", "zip"]
+                    settings.countUse(of: .pdf)
                 }
                 let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(service: service, defaults: defaults, isAllowed: true, build: "x"))
-                let view = NSHostingView(rootView: SettingsView(model: model).frame(height: 960))
-                view.setFrameSize(NSSize(width: 520, height: 960))
+                let view = NSHostingView(rootView: SettingsView(model: model).frame(height: 1500))
+                view.setFrameSize(NSSize(width: 520, height: 1500))
                 let front = FloatingPanel(size: view.frame.size)
                 front.appearance = NSAppearance(named: name)
                 front.backgroundColor = .windowBackgroundColor

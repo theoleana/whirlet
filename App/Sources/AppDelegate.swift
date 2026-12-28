@@ -15,6 +15,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var openCount = 0
     private let menu = StatusMenu()
     private let settings = AppSettings(.standard)
+    /// How often each option was used up to when the app started. Not brought up to date after each drop, so that
+    /// options don't change places while someone is getting used to them.
+    private lazy var usesAtStart = settings.uses
+    private var ranking: WheelRanking {
+        // Switched off or reset in Settings: then at once.
+        WheelRanking(starred: settings.starred, uses: settings.uses.isEmpty ? [:] : usesAtStart)
+    }
     private let login = LoginItem(defaults: .standard)
     private var settingsWindow: SettingsWindow?
     /// The most recent drop that saved something. Forgotten when the app quits.
@@ -25,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitSignal: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = usesAtStart
         makeMenu()
         watcher.onOpen = { [weak self] in self?.openWheel() }
         watcher.onClose = { [weak self] in self?.dragReleased() }
@@ -90,7 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let explanation = catalog.allHidden(for: files, hiding: hidden) {
             return message.show(explanation, symbol: "eye.slash", near: NSEvent.mouseLocation, for: 5)
         }
-        wheelPanel.offer(catalog.options(for: files, hiding: hidden))
+        let ranking = ranking
+        wheelPanel.offer(ranking.sorted(catalog.options(for: files, hiding: hidden)), favourites: ranking.starred)
         wheelPanel.show(near: NSEvent.mouseLocation)
         wheelPanel.fadeIn()
     }
@@ -155,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint) {
         job.destination = settings.saveFolder
+        settings.countUse(of: option)
         let entry = RunningJob(job)
         let queue = queues[option.id] ?? DispatchQueue(label: "conversion \(option.id)", qos: .userInitiated)
         queues[option.id] = queue

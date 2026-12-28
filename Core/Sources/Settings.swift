@@ -49,6 +49,24 @@ public struct HiddenOptions: Equatable {
     }
 }
 
+/// Which options come first on the wheel: starred ones, then the most used, then the usual order.
+public struct WheelRanking: Equatable {
+    public var starred: Set<String>
+    /// How often each option was used. Empty if the owner doesn't want them counted.
+    public var uses: [String: Int]
+
+    public init(starred: Set<String> = [], uses: [String: Int] = [:]) {
+        self.starred = starred
+        self.uses = uses
+    }
+
+    /// `options` in the usual order, which also settles ties.
+    public func sorted(_ options: [WheelOption]) -> [WheelOption] {
+        func rank(_ place: Int, _ option: WheelOption) -> (Int, Int, Int) { (starred.contains(option.id) ? 0 : 1, -(uses[option.id] ?? 0), place) }
+        return options.enumerated().sorted { rank($0.offset, $0.element) < rank($1.offset, $1.element) }.map(\.element)
+    }
+}
+
 /// What the owner chose. Anything missing or damaged counts as not chosen.
 public final class AppSettings {
     private let defaults: UserDefaults
@@ -68,6 +86,28 @@ public final class AppSettings {
         get { HiddenOptions(Set((defaults.object(forKey: "HiddenOptions") as? [Any] ?? []).compactMap { $0 as? String })) }
         set { defaults.set(newValue.keys.sorted(), forKey: "HiddenOptions") }
     }
+
+    /// The IDs of the starred options.
+    public var starred: Set<String> {
+        get { Set((defaults.object(forKey: "StarredOptions") as? [Any] ?? []).compactMap { $0 as? String }) }
+        set { defaults.set(newValue.sorted(), forKey: "StarredOptions") }
+    }
+
+    /// Whether to count how often each option is used. The numbers never leave this Mac.
+    public var countsUses: Bool {
+        get { defaults.object(forKey: "CountsUses") as? Bool ?? true }
+        set {
+            defaults.set(newValue, forKey: "CountsUses")
+            if !newValue { uses = [:] }
+        }
+    }
+
+    public var uses: [String: Int] {
+        get { countsUses ? (defaults.dictionary(forKey: "Uses") ?? [:]).compactMapValues { $0 as? Int } : [:] }
+        set { if newValue.isEmpty { defaults.removeObject(forKey: "Uses") } else { defaults.set(newValue, forKey: "Uses") } }
+    }
+
+    public func countUse(of option: WheelOption) { if countsUses { uses[option.id, default: 0] += 1 } }
 }
 
 extension Catalog {

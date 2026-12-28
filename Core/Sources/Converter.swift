@@ -18,6 +18,8 @@ public struct WheelGroup: Equatable, Sendable {
         self.order = order
     }
 
+    /// Filled by the owner's stars; no converter belongs here.
+    static let favourites = WheelGroup(id: "favourites", title: "Favourites", symbol: "star", order: 0)
     /// Makes another type of file. The default.
     public static let convert = WheelGroup(id: "convert", title: "Convert", symbol: "arrow.triangle.2.circlepath", order: 100)
     /// Rearranges pages: split, merge, handouts.

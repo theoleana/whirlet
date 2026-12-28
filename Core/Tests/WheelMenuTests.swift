@@ -27,6 +27,25 @@ final class WheelMenuTests: XCTestCase {
         XCTAssertNil(nothing.option)
     }
 
+    func testFavouritesComeFirst() {
+        let all = options(12), ranking = WheelRanking(starred: ["o7", "o4", "gone"], uses: ["o9": 3, "o4": 1, "o2": 3])
+        let sorted = ranking.sorted(all).map(\.id)
+        XCTAssertEqual(sorted, ["o4", "o7", "o2", "o9", "o0", "o1", "o3", "o5", "o6", "o8", "o10", "o11"])
+        XCTAssertEqual(WheelRanking().sorted(all), all)
+
+        let menu = WheelMenu(ranking.sorted(all), favourites: ranking.starred)
+        XCTAssertEqual(menu.slices.count, 4)
+        guard case .group("Favourites", _, let starred) = menu.slices[0] else { return XCTFail() }
+        XCTAssertEqual(starred.map(\.id), ["o4", "o7"])
+        XCTAssertEqual(menu.options(inGroup: 1).map(\.id), ["o9", "o0", "o3", "o6"], "the most used first")
+        XCTAssertEqual(menu.options(inGroup: 2).first?.id, "o4", "also in its own group")
+        // One star needs no group, few options no groups at all, and a star for something else changes nothing.
+        XCTAssertEqual(WheelMenu(all, favourites: ["o3"]).slices.first, .option(all[3]))
+        XCTAssertFalse(WheelMenu(Array(all.prefix(8)), favourites: ["o1", "o2"]).hasGroups)
+        XCTAssertEqual(WheelMenu(all, favourites: ["other"]).slices, WheelMenu(all).slices)
+        XCTAssertEqual(WheelMenu(all, favourites: Set(all.map(\.id))).slices.count, 5, "more than 8 stars continue under More")
+    }
+
     func testEveryOptionIsReachableThroughItsGroup() {
         for count in [9, 12, 16, 24, 40] {
             for groups in [[WheelGroup.convert, .pages, .tools], [.convert], [.tools, .convert]] {

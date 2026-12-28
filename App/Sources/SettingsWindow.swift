@@ -15,6 +15,10 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var hidden = HiddenOptions()
     @Published private(set) var hasSignature = false
     @Published private(set) var signatureProblem: String?
+
+    @Published private(set) var starred: Set<String> = []
+    @Published private(set) var countsUses = true
+    @Published private(set) var hasUses = false
     @Published private(set) var loginState = LoginItem.State.off
     @Published private(set) var loginProblem: String?
     /// Replaced in tests.
@@ -36,6 +40,9 @@ final class SettingsModel: ObservableObject {
             FileManager.default.fileExists(atPath: $0.path, isDirectory: &isFolder) && isFolder.boolValue && FileManager.default.isWritableFile(atPath: $0.path)
         } ?? true
         hidden = settings.hidden
+        starred = settings.starred
+        countsUses = settings.countsUses
+        hasUses = !settings.uses.isEmpty
         loginState = login.state
         hasSignature = signatures?.isThere ?? false
     }
@@ -75,6 +82,21 @@ final class SettingsModel: ObservableObject {
     func saveSignature(_ picture: Data) {
         signatureProblem = nil
         do { try signatures?.save(picture) } catch { signatureProblem = "The signature couldn't be saved." }
+        refresh()
+    }
+
+    func star(_ option: WheelOption, _ isStarred: Bool) {
+        if isStarred { settings.starred.insert(option.id) } else { settings.starred.remove(option.id) }
+        refresh()
+    }
+
+    func countUses(_ on: Bool) {
+        settings.countsUses = on
+        refresh()
+    }
+
+    func forgetUses() {
+        settings.uses = [:]
         refresh()
     }
 
@@ -141,15 +163,27 @@ struct SettingsView: View {
                     if let problem = model.signatureProblem { note(problem, warning: true) }
                 }
             }
+            Section("Order on the wheel") {
+                note("Starred choices come first. With many choices, they get their own Favourites group.", warning: false)
+                Toggle("Then put the ones I use most first", isOn: Binding(get: { model.countsUses }, set: model.countUses))
+                HStack {
+                    note("Counted on this Mac only. The order changes when Whirlet starts, not while you work.", warning: false)
+                    Spacer()
+                    Button("Reset") { model.forgetUses() }.disabled(!model.hasUses).accessibilityLabel("Reset the counts")
+                }
+            }
             Section {
                 ForEach(model.choices, id: \.kind) { choice in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(choice.kind.title).font(.headline).accessibilityAddTraits(.isHeader)
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4), alignment: .leading, spacing: 6) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), alignment: .leading, spacing: 6) {
                             ForEach(choice.options, id: \.id) { option in
-                                Toggle(option.title, isOn: Binding(get: { model.isShown(option, for: choice.kind) }, set: { model.show(option, for: choice.kind, $0) }))
-                                    .toggleStyle(.checkbox)
-                                    .accessibilityLabel("\(option.title) for \(choice.kind.title)")
+                                HStack(spacing: 4) {
+                                    star(option)
+                                    Toggle(option.title, isOn: Binding(get: { model.isShown(option, for: choice.kind) }, set: { model.show(option, for: choice.kind, $0) }))
+                                        .toggleStyle(.checkbox)
+                                        .accessibilityLabel("\(option.title) for \(choice.kind.title)")
+                                }
                             }
                         }
                         if choice.options.allSatisfy({ !model.isShown($0, for: choice.kind) }) { note("The wheel won't open for these.", warning: true) }
@@ -164,6 +198,17 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
+    }
+
+    private func star(_ option: WheelOption) -> some View {
+        let isStarred = model.starred.contains(option.id)
+        return Button { model.star(option, !isStarred) } label: {
+            Image(systemName: isStarred ? "star.fill" : "star").foregroundStyle(isStarred ? AnyShapeStyle(.yellow) : AnyShapeStyle(.tertiary))
+        }
+        .buttonStyle(.plain)
+        .help(isStarred ? "Remove the star" : "Put it first on the wheel")
+        .accessibilityLabel("\(option.title) is a favourite")
+        .accessibilityAddTraits(isStarred ? .isSelected : [])
     }
 
     private var loginWords: String? {

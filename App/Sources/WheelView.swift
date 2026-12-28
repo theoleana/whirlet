@@ -20,8 +20,8 @@ final class WheelView: NSView {
     var highlighted: WheelGeometry.Hit { tracker.hit }
     var faceForTesting: WheelFace { face }
 
-    init(segments: [WheelOption]) {
-        tracker = WheelTracker(WheelMenu(segments))
+    init(segments: [WheelOption], favourites: Set<String> = []) {
+        tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
         radius = tracker.visibleRadius
         face.tracker = tracker
         face.frame = NSRect(x: 0, y: 0, width: 2 * radius, height: 2 * radius)
@@ -41,9 +41,9 @@ final class WheelView: NSView {
         return NSSize(width: side, height: side)
     }
 
-    func show(_ segments: [WheelOption]) {
+    func show(_ segments: [WheelOption], favourites: Set<String> = []) {
         growth?.invalidate()
-        tracker = WheelTracker(WheelMenu(segments))
+        tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
         face.tracker = tracker
         radius = tracker.visibleRadius
         setFrameSize(wantedSize)

@@ -13,8 +13,9 @@ public struct WheelMenu {
 
     public let slices: [Slice]
 
-    /// `options` in wheel order.
-    public init(_ options: [WheelOption]) {
+    /// `options` in wheel order. If there are too many for one ring, `favourites` get a group of their own at the top,
+    /// and stay in their usual groups too, so that nothing is ever missing from its place.
+    public init(_ options: [WheelOption], favourites: Set<String> = []) {
         guard options.count > Self.ringLimit else {
             slices = options.map(Slice.option)
             return
@@ -22,8 +23,9 @@ public struct WheelMenu {
         var groups: [WheelGroup] = []
         for option in options where !groups.contains(where: { $0.id == option.group.id }) { groups.append(option.group) }
         groups.sort { ($0.order, $0.id) < ($1.order, $1.id) }
+        if options.contains(where: { favourites.contains($0.id) }) { groups.insert(.favourites, at: 0) }
         slices = groups.flatMap { group -> [Slice] in
-            let members = options.filter { $0.group.id == group.id }
+            let members = options.filter { group == .favourites ? favourites.contains($0.id) : $0.group.id == group.id }
             // A group of one would only be an extra step.
             if members.count == 1 { return [.option(members[0])] }
             // Too many for one ring: continue in further slices.

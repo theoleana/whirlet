@@ -94,6 +94,33 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(model.loginState, .needsApproval)
     }
 
+    func testFavouritesAndCounts() {
+        let model = model(), settings = AppSettings(defaults)
+        model.star(.png, true)
+        XCTAssertEqual(AppSettings(defaults).starred, ["png"])
+        XCTAssertFalse(model.hasUses)
+        settings.countUse(of: .text)
+        settings.countUse(of: .text)
+        settings.countUse(of: .jpg)
+        model.refresh()
+        XCTAssertTrue(model.hasUses)
+        XCTAssertEqual(settings.uses, ["text": 2, "jpg": 1])
+        model.countUses(false)
+        settings.countUse(of: .jpg)
+        XCTAssertEqual(settings.uses, [:])
+        model.countUses(true)
+        XCTAssertEqual(settings.uses, [:], "switching it off forgot them")
+        settings.countUse(of: .jpg)
+        model.forgetUses()
+        XCTAssertNil(defaults.object(forKey: "Uses"))
+        XCTAssertEqual(AppSettings(defaults).starred, ["png"], "stars are kept")
+        model.star(.png, false)
+        XCTAssertEqual(AppSettings(defaults).starred, [])
+        defaults.set(["png": "many"], forKey: "Uses")
+        defaults.set("png", forKey: "StarredOptions")
+        XCTAssertTrue(settings.uses.isEmpty && settings.starred.isEmpty, "damaged counts as none")
+    }
+
     func testEveryRegisteredTypeHasASensibleKind() {
         XCTAssertEqual(catalog.choices.map(\.kind).filter { $0 != .other }, FileKind.allCases.filter { $0 != .other })
         let kinds: [FileKind: [String]] = [.photo: ["jpg", "heic", "webp", "avif"], .video: ["mov", "mp4", "mkv", "webm", "avi", "3gp", "m2ts"],
