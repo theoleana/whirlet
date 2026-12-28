@@ -107,8 +107,15 @@ final class SearchablePDFTests: ConverterTestCase {
         XCTAssertEqual(made.findString("Scanned with", withOptions: []).count, 1)
     }
 
+    /// The same pages in a new document. (macOS loses links that are added to a PDF it has just drawn.)
+    private func assembled(_ data: Data) throws -> PDFDocument {
+        let drawn = try XCTUnwrap(PDFDocument(data: data)), document = PDFDocument()
+        for index in 0..<drawn.pageCount { document.insert(try XCTUnwrap(drawn.page(at: index)?.copy() as? PDFPage), at: index) }
+        return document
+    }
+
     func testContentsListStillPointsAtTheRightPages() throws {
-        let document = try XCTUnwrap(PDFDocument(data: pdf([scan(letter), scan(["Second page here"])])))
+        let document = try assembled(pdf([scan(letter), scan(["Second page here"])]))
         let root = PDFOutline(), item = PDFOutline()
         item.label = "Part two"
         item.destination = PDFDestination(page: document.page(at: 1)!, at: CGPoint(x: 0, y: 800))
@@ -119,6 +126,8 @@ final class SearchablePDFTests: ConverterTestCase {
         document.page(at: 0)?.addAnnotation(link)
         let source = folder.appendingPathComponent("book.pdf")
         XCTAssertTrue(document.write(to: source))
+        let sample = try XCTUnwrap(PDFDocument(url: source))
+        XCTAssertEqual(sample.index(for: try XCTUnwrap(sample.outlineRoot?.child(at: 0)?.destination?.page)), 1)
         let made = try XCTUnwrap(PDFDocument(url: convert(source)))
         let target = try XCTUnwrap(made.outlineRoot?.child(at: 0)?.destination?.page)
         XCTAssertEqual(made.index(for: target), 1)
