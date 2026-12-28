@@ -8,7 +8,7 @@ public let converters: [any Converter] = [
     ShrinkPhoto(format: .jpg, order: 201),
     ShrinkPhoto(format: .heic, order: 202),
     ShrinkPhoto(format: .webp, order: 203),
-    LimitPhoto(),
+    LimitPhoto(), CutOut(), NoLocation(), PhotoText(),
 ]
 
 /// Another file type at full size: for example an iPhone's HEIC to JPG.

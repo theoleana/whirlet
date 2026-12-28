@@ -71,6 +71,9 @@ struct Photo {
         self.details = details
     }
 
+    /// The same photo with another picture in it.
+    func replacing(image: CGImage) -> Photo { Photo(image: image, details: details) }
+
     func scaled(toFit side: Int) throws -> Photo {
         let longest = max(image.width, image.height)
         return longest <= side ? self : try scaled(by: Double(side) / Double(longest))

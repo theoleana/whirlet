@@ -154,12 +154,91 @@ final class PhotosTests: ConverterTestCase {
         let whole = try Data(contentsOf: photo("whole.jpg", .jpeg, grainyPicture(300)))
         let cut = try save(whole.prefix(whole.count / 2), "cut.jpg"), junk = try write("not a photo", "junk.heic"), empty = try save(Data(), "empty.heic")
         let before = try names
-        for option in ["small-jpg", "small-heic", "small-webp"] {
+        for option in ["small-jpg", "small-heic", "small-webp", "cut-out", "no-location", "text"] {
             expectFailure(.damaged, cut, option: option)
             expectFailure(.damaged, junk, option: option)
             expectFailure(.empty, empty, option: option)
         }
         XCTAssertEqual(try names, before)
+    }
+
+    /// A shaded ball on a plain floor: something with a clear subject.
+    private func ball() -> CGImage {
+        let context = CGContext(data: nil, width: 800, height: 600, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(srgbRed: 0.8, green: 0.85, blue: 0.9, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
+        let colours = [CGColor(srgbRed: 1, green: 0.6, blue: 0.5, alpha: 1), CGColor(srgbRed: 0.6, green: 0, blue: 0, alpha: 1)] as CFArray
+        context.addEllipse(in: CGRect(x: 250, y: 150, width: 300, height: 300))
+        context.clip()
+        context.drawRadialGradient(CGGradient(colorsSpace: nil, colors: colours, locations: [0, 1])!, startCenter: CGPoint(x: 360, y: 360), startRadius: 0,
+                                   endCenter: CGPoint(x: 400, y: 300), endRadius: 160, options: .drawsAfterEndLocation)
+        return context.makeImage()!
+    }
+
+    func testCutOut() throws {
+        let result = try convert(photo("ball.heic", .heic, ball()), option: "cut-out")
+        XCTAssertEqual(result.lastPathComponent, "ball cut out.png")
+        let image = try read(result).image
+        XCTAssertEqual([image.width, image.height], [800, 600])
+        assertColour(image, 0.05, 0.05, [0, 0, 0, 0])
+        assertColour(image, 0.95, 0.9, [0, 0, 0, 0])
+        XCTAssertGreaterThan(colour(image, 0.5, 0.5)[3], 240)
+        XCTAssertGreaterThan(colour(image, 0.5, 0.5)[0], 120)
+        let plain = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        plain.setFillColor(CGColor(srgbRed: 0.5, green: 0.6, blue: 0.7, alpha: 1))
+        plain.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+        expectFailure(.noSubject, try photo("wall.png", .png, plain.makeImage()!), option: "cut-out")
+    }
+
+    func testNoLocationChangesNothingElse() throws {
+        for (ext, type) in [("jpg", UTType.jpeg), ("heic", .heic), ("png", .png), ("tiff", .tiff)] {
+            let file = try photo("trip.\(ext)", type, grainyPicture(200), orientation: 6)
+            let before = try read(file)
+            XCTAssertNotNil(before.properties[kCGImagePropertyGPSDictionary], ext)
+            let result = try convert(file, option: "no-location"), after = try read(result)
+            XCTAssertEqual(result.lastPathComponent, "trip no location.\(ext)")
+            XCTAssertEqual(after.type, before.type)
+            XCTAssertNil(after.properties[kCGImagePropertyGPSDictionary], ext)
+            XCTAssertEqual((after.properties[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal] as? String, "2026:03:14 15:30:00", ext)
+            XCTAssertEqual(after.properties[kCGImagePropertyOrientation] as? Int, 6, ext)
+            XCTAssertEqual(after.image.dataProvider?.data as Data?, before.image.dataProvider?.data as Data?, "\(ext): the picture changed")
+            expectFailure(.noLocation, result, option: "no-location")
+        }
+        let webp = try convert(photo("web.jpg", .jpeg, grainyPicture(600), quality: 1), option: "small-webp")
+        XCTAssertNotNil(try read(webp).properties[kCGImagePropertyGPSDictionary])
+        XCTAssertNil(try read(convert(webp, option: "no-location")).properties[kCGImagePropertyGPSDictionary])
+    }
+
+    /// Editors such as Lightroom also write the place in words.
+    func testPlaceNamesGoToo() throws {
+        for (ext, type) in [("jpg", UTType.jpeg), ("heic", .heic), ("png", .png), ("tiff", .tiff)] {
+            let url = folder.appendingPathComponent("named.\(ext)")
+            let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(destination, halves(200, 100), [kCGImagePropertyIPTCDictionary: [
+                kCGImagePropertyIPTCCity: "Rotterdam", kCGImagePropertyIPTCSubLocation: "Oldport", kCGImagePropertyIPTCCountryPrimaryLocationName: "Netherlands",
+                kCGImagePropertyIPTCHeadline: "Graduation"]] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+            let data = try Data(contentsOf: convert(url, option: "no-location"))
+            for word in ["Rotterdam", "Oldport", "Netherlands"] {
+                XCTAssertNil(data.range(of: Data(word.utf8)), "\(word) is still in the \(ext)")
+            }
+            XCTAssertNotNil(data.range(of: Data("Graduation".utf8)), ext)
+        }
+    }
+
+    func testTextFromScreenshot() throws {
+        let context = CGContext(data: nil, width: 1000, height: 500, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 1000, height: 500))
+        for (y, text) in [(420, "Coursework deadline"), (370, "Submit before 4 pm on Friday"), (180, "Room 42 is booked")] {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.init(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica" as CFString, 36, nil)]))
+            context.textPosition = CGPoint(x: 60, y: y)
+            CTLineDraw(line, context)
+        }
+        let result = try convert(photo("screen.png", .png, context.makeImage()!), option: "text")
+        XCTAssertEqual(result.lastPathComponent, "screen.txt")
+        XCTAssertEqual(try String(contentsOf: result, encoding: .utf8), "Coursework deadline\nSubmit before 4 pm on Friday\n\nRoom 42 is booked\n")
+        expectFailure(.noText, try photo("blank.png", .png, halves(300, 200)), option: "text")
     }
 
     func testStops() throws {
