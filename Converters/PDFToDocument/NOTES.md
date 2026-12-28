@@ -1,5 +1,21 @@
 # PDFToDocument
 
-What it does, known limits, and choices worth remembering.
+Two converters that share one page reader: PDF to Word (.docx) and PDF to Markdown (.md).
 
-Open source used (name, version, licence, source URL): none.
+A PDF only says where each letter goes, so `DocumentReader` and `Builder` work out headings, paragraphs, lists, tables, code and
+pictures from positions, sizes and fonts. The result flows like a normal document; it doesn't copy the page layout.
+
+- Text and reading order come from PDFKit. Lines, pictures and real font names come from `PageDrawing`, because PDFKit replaces fonts
+  that aren't on this Mac and forgets which were bold, italic or code.
+- Running titles, page numbers and logos that repeat are left out. Slides stay separate.
+- Markdown with pictures is saved as a folder with the .md file and the pictures; without any, as a single .md file.
+- Scans have no text: the message sends the owner to Searchable first. Its result works here.
+
+Known limits:
+- Formulas come out as loose symbols. Charts and drawings made of lines are left out (photos and other pictures are kept).
+- Tables need drawn lines, or at least three neat rows. Merged cells land in one of their cells.
+- Footnotes appear where the page ended. Colours, text boxes and exact spacing are not kept.
+- Fonts without a name in the PDF (old LaTeX "Type 3") can't be recognised as bold or italic.
+- A word takes the style of its first letter. Superscripts become ordinary letters.
+
+Open source used (name, version, licence, source URL): none. pdf2docx was considered; it needs Python and several libraries.
