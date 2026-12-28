@@ -34,5 +34,8 @@ LibreOffice (Office files) and TeX Live (LaTeX) are neither included nor downloa
 
 ## If you pass on a built app
 
-Building the app for yourself asks nothing of you. A built app contains the programs above, so giving it to others means following
-their licences too. In particular, include all the licence texts, and offer the exact source code of FFmpeg and the libraries built into it.
+The licences of these programs apply to anyone who gives a built app to others. `scripts/make-dmg.sh` takes care of it: every licence text
+([licences](../licences)) is inside the app, and `Whirlet-<version>-sources.tar`, with the exact source code of FFmpeg, its libraries and 7-Zip, goes
+next to the DMG on the [Releases page](https://github.com/theoleana/whirlet/releases). Always publish the two together.
+
+When FFmpeg or 7-Zip gets a new version, update `scripts/ffmpeg-sources.tsv` and `licences` with it.

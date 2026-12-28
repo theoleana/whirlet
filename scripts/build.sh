@@ -21,6 +21,12 @@ mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" build
 cp "$(swiftpm build -c release --show-bin-path)/FileConverter" "$new/Contents/MacOS/"
 cp App/Resources/Info.plist "$new/Contents/"
 if [[ -n "$(ls "$FC_TOOLS_DIR")" ]]; then cp -Rc "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools" 2>/dev/null || cp -R "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools"; fi
+# Every licence travels with the app.
+cp -R licences "$new/Contents/Resources/Licences"
+cp LICENSE "$new/Contents/Resources/Licences/Whirlet.txt"
+cp Converters/EbookToPDF/Vendor/LibMobi/COPYING.txt "$new/Contents/Resources/Licences/libmobi-LGPL.txt"
+cp Converters/EbookToPDF/Vendor/LibMobi/COPYING.GPL.txt "$new/Contents/Resources/Licences/libmobi-GPL.txt"
+cp Converters/CodeToPDF/Vendor/WebLibraries/LICENCES.txt "$new/Contents/Resources/Licences/web-libraries.txt"
 plutil -replace CFBundleName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$id" "$new/Contents/Info.plist"

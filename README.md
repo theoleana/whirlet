@@ -34,13 +34,20 @@ Several photos and PDFs can also be merged into one PDF.
 
 ## Install
 
-There is no ready-made download yet, so you build the app yourself. You need:
+You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
 
-- a Mac with Apple silicon (M1 or later) and macOS 14 or later
-- Xcode from the App Store, opened once so it can finish setting up. The build needs the macOS 26 SDK or later, which current versions
-  of Xcode and its Command Line Tools include.
+1. Download **Whirlet.dmg** from the [latest release](https://github.com/theoleana/whirlet/releases/latest), open it, and drag Whirlet onto the
+   Applications folder.
+2. Open Whirlet from Applications. macOS says it can't check the app, because Whirlet isn't registered with Apple. Click **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside the message about Whirlet. You need this once
+   for each version.
 
-Then paste this into Terminal:
+Whirlet has no window: look for its icon in the menu bar. It opens when you log in, which you can switch off in its Settings.
+
+### Or build it yourself
+
+You need Xcode, opened once so it can finish setting up, and the macOS 26 SDK or later, which current versions of Xcode and its Command Line
+Tools include. Then paste this into Terminal:
 
 ```bash
 git clone https://github.com/theoleana/whirlet.git
@@ -48,8 +55,8 @@ cd whirlet
 scripts/release.sh
 ```
 
-This downloads the [open source programs](docs/THIRD_PARTY.md) the app uses, builds it, puts it in the Applications folder of your
-home folder and opens it. To update, run `git pull` and `scripts/release.sh` again. macOS may then ask again for access to your folders.
+This downloads the [open source programs](docs/THIRD_PARTY.md) the app uses, builds it, puts it in the Applications folder of your home folder
+and opens it. To update, run `git pull` and `scripts/release.sh` again. macOS may then ask again for access to your folders.
 
 ## Use
 
