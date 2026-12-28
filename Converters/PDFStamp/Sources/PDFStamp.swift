@@ -1,7 +1,7 @@
 import ConverterCore
 import Foundation
 
-public let converters: [any Converter] = [PageNumbers(), Watermark()]
+public let converters: [any Converter] = [PageNumbers(), Watermark(), Sign()]
 
 struct PageNumbers: FileConverter {
     let info = ConverterInfo(
