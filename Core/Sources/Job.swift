@@ -13,6 +13,11 @@ public final class Job {
     private var file = 1, files = 1
     private var lastReport: (time: TimeInterval, text: String?)?
 
+    /// The folder the owner chose for all results; nil means beside each original. Set it before the job starts.
+    public var destination: URL?
+    private var items: [SavedItem] = []
+    private var usedDestination = false, missedDestination = false
+
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
     public init(password: Secret? = nil, sizeLimit: Int? = nil) {
         secret = password
@@ -32,6 +37,25 @@ public final class Job {
         guard let limit else { throw ConversionError.noSizeLimit }
         return limit
     }
+
+    // MARK: What was saved
+
+    /// Everything this drop created, for Undo.
+    public var saved: [SavedItem] { lock.withLock { items } }
+    /// True if the chosen folder couldn't be used.
+    public var missedFolder: Bool { lock.withLock { missedDestination } }
+    /// Where the results are, for the message, if the owner chose a folder.
+    public var place: String? {
+        guard let destination else { return nil }
+        let name = destination.lastPathComponent
+        return lock.withLock {
+            missedDestination ? "The folder “\(name)” couldn't be used, so \(usedDestination ? "some results are" : "I saved") next to the original\(usedDestination ? "s" : " instead"). Check Settings."
+                : usedDestination ? "In the folder “\(name)”." : nil
+        }
+    }
+
+    func remember(_ item: SavedItem?) { if let item { lock.withLock { items.append(item) } } }
+    func remember(usedDestination used: Bool) { lock.withLock { if used { usedDestination = true } else { missedDestination = true } } }
 
     // MARK: Progress
 

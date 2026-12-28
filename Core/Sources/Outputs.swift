@@ -15,11 +15,14 @@ public struct Output: Equatable {
 }
 
 /// The only way results are saved. The naming and never-overwrite rules live here and nowhere else.
+/// If the owner chose a folder for results, they go there whatever `folder` a converter names; use the returned address.
 extension Job {
     /// Saves `data` as "name.ext", or "name 2.ext", "name 3.ext"… if that is taken.
     /// O_EXCL makes the system itself refuse to open an existing file, so nothing can be overwritten.
     public func save(_ data: Data, in folder: URL, name: String, type: String) throws -> URL {
-        try create(in: folder, name: name, type: type) { try $0.write(contentsOf: data) }
+        let item = try place(instead: folder) { try create(in: $0, name: name, type: type) { try $0.write(contentsOf: data) } }
+        remember(item)
+        return item.url
     }
 
     /// Saves `data` beside `original` under the same name with a new extension.
@@ -32,15 +35,65 @@ extension Job {
         let source: FileHandle
         do { source = try FileHandle(forReadingFrom: finished) } catch { throw ConversionError.cannotWrite(error.localizedDescription) }
         defer { try? source.close() }
-        return try create(in: folder, name: name, type: type) { target in
-            guard fcopyfile(source.fileDescriptor, target.fileDescriptor, nil, copyfile_flags_t(COPYFILE_DATA)) == 0
-            else { throw ConversionError.cannotWrite(String(cString: strerror(errno))) }
+        let item = try place(instead: folder) { folder in
+            try create(in: folder, name: name, type: type) { target in
+                try source.seek(toOffset: 0)
+                guard fcopyfile(source.fileDescriptor, target.fileDescriptor, nil, copyfile_flags_t(COPYFILE_DATA)) == 0
+                else { throw SaveProblem(why: String(cString: strerror(errno))) }
+            }
         }
+        remember(item)
+        return item.url
     }
 
-    private func create(in folder: URL, name: String, type: String, fill: (FileHandle) throws -> Void) throws -> URL {
+    /// Makes a new folder, never reusing an existing one, and lets `fill` save files in it.
+    /// If that fails, the files it saved and the new folder are taken away again.
+    /// `fill` runs a second time if the owner's chosen folder can't be used, so it shouldn't change anything outside itself.
+    public func saveFolder(in parent: URL, name: String, fill: ((Data, String, String) throws -> Void) throws -> Void) throws -> Output {
+        let item = try place(instead: parent) { parent in
+            let folder = try firstFree(in: parent, baseName: name, suffix: "") { mkdir($0.path, 0o755) == 0 }
+            var saved: [SavedItem] = []
+            do {
+                try fill { data, name, type in
+                    saved.append(try create(in: folder, name: name, type: type) { try $0.write(contentsOf: data) })
+                }
+                guard let item = SavedItem(folder, contents: saved) else { throw SaveProblem(why: "the new folder disappeared") }
+                return item
+            } catch {
+                saved.forEach { unlink($0.url.path) }
+                rmdir(folder.path)  // Refuses to remove a folder that still holds anything.
+                throw error
+            }
+        }
+        remember(item)
+        return Output(url: item.url, fileCount: item.contents.count)
+    }
+
+    /// Writing failed, as opposed to converting. Another folder may still work.
+    private struct SaveProblem: Error { let why: String }
+
+    /// Saves in the owner's chosen folder. If that can't be used, saves beside the original, so that no result is lost.
+    private func place(instead folder: URL, _ save: (URL) throws -> SavedItem) throws -> SavedItem {
+        do {
+            if let destination, destination.standardizedFileURL.path != folder.standardizedFileURL.path {
+                do {
+                    let item = try save(destination)
+                    remember(usedDestination: true)
+                    return item
+                } catch is SaveProblem {
+                    let item = try save(folder)
+                    remember(usedDestination: false)
+                    return item
+                }
+            }
+            return try save(folder)
+        } catch let problem as SaveProblem { throw ConversionError.cannotWrite(problem.why) }
+    }
+
+    private func create(in folder: URL, name: String, type: String, fill: (FileHandle) throws -> Void) throws -> SavedItem {
         if isCancelled { throw ConversionError.cancelled }
-        return try firstFree(in: folder, baseName: name, suffix: ".\(type)") { url in
+        var item: SavedItem?
+        let url = try firstFree(in: folder, baseName: name, suffix: ".\(type)") { url in
             let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
             if descriptor < 0 { return false }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
@@ -48,30 +101,17 @@ extension Job {
                 try fill(handle)
                 try handle.close()
                 if isCancelled { throw ConversionError.cancelled }
+                item = SavedItem(url)
                 return true
             } catch {
                 try? handle.close()
                 unlink(url.path)  // Only ever the incomplete file created just above.
-                throw error as? ConversionError ?? .cannotWrite(error.localizedDescription)
+                if error is ConversionError || error is SaveProblem { throw error }
+                throw SaveProblem(why: error.localizedDescription)
             }
         }
-    }
-
-    /// Makes a new folder, never reusing an existing one, and lets `fill` save files in it.
-    /// If that fails, the files it saved and the new folder are taken away again.
-    public func saveFolder(in parent: URL, name: String, fill: ((Data, String, String) throws -> Void) throws -> Void) throws -> Output {
-        let folder = try firstFree(in: parent, baseName: name, suffix: "") { mkdir($0.path, 0o755) == 0 }
-        var saved: [URL] = []
-        do {
-            try fill { data, name, type in
-                saved.append(try save(data, in: folder, name: name, type: type))
-            }
-        } catch {
-            saved.forEach { unlink($0.path) }
-            rmdir(folder.path)  // Refuses to remove a folder that still holds anything.
-            throw error
-        }
-        return Output(url: folder, fileCount: saved.count)
+        guard let item else { throw SaveProblem(why: "\(url.lastPathComponent) disappeared") }
+        return item
     }
 
     /// Tries names in turn. `create` returns false with errno set when it could not create the item.
@@ -80,9 +120,9 @@ extension Job {
             let name = number == 1 ? baseName : "\(baseName) \(number)"
             let url = folder.appendingPathComponent(name + suffix, isDirectory: false)
             if try create(url) { return url }
-            if errno != EEXIST { throw ConversionError.cannotWrite(String(cString: strerror(errno))) }
+            if errno != EEXIST { throw SaveProblem(why: String(cString: strerror(errno))) }
         }
-        throw ConversionError.cannotWrite("too many files with the same name")
+        throw SaveProblem(why: "too many files with the same name")
     }
 
     /// Runs `body` with a private temporary folder that is removed afterwards.

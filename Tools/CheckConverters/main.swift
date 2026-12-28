@@ -6,6 +6,7 @@ import Foundation
 // CheckConverters --options a.pdf b.pdf    what the wheel would offer for these file names
 // CheckConverters --options-from file      the same for many lines of names separated by "+"
 // CheckConverters --run <option> files…    convert, as a drop on the wheel would
+// CheckConverters --run-and-undo <option> files…    the same, then Undo: moves the results to the Trash
 
 let catalog = Catalog(ConverterRegistry.allConverters)
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -20,7 +21,7 @@ case "--options-from":
         let names = line.split(separator: "+").map(String.init)
         print(names.joined(separator: "+"), titles(names.enumerated().map { URL(fileURLWithPath: "/x/f\($0.offset).\($0.element)") }))
     }
-case "--run":
+case "--run", "--run-and-undo":
     guard arguments.count > 2, let option = catalog.options.first(where: { $0.id == arguments[1] }) else {
         print("Options: \(catalog.options.map(\.id).joined(separator: ", "))")
         exit(1)
@@ -60,6 +61,11 @@ case "--run":
         let results = catalog.run(option, on: files, job: job)
         let feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results)
         print(feedback.title, feedback.details, feedback.isFailure)
+        if arguments[0] == "--run-and-undo", let record = UndoRecord(job.saved) {
+            let undone = record.undo().feedback
+            print("Undo: \(record.name) →", undone.title, undone.details, undone.isFailure)
+            exit(undone.isFailure ? 1 : 0)
+        }
         exit(feedback.isFailure ? 1 : 0)
     }
     RunLoop.main.run()  // Some converters draw on the main thread.

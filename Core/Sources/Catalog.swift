@@ -23,8 +23,10 @@ public struct Catalog {
             .sorted { ($0.order, $0.id) < ($1.order, $1.id) }
     }
 
-    /// One line per wheel group, such as "Pages: Split, Merge", for the help in the menu.
-    public var summary: [String] {
+    /// One line per wheel group, such as "Pages: Split, Merge", for the help in the menu. Leaves out what is hidden everywhere.
+    public func summary(hiding hidden: HiddenOptions = HiddenOptions()) -> [String] {
+        let shown = Set(choices.flatMap { kind, options in options.filter { !hidden.contains($0, for: kind) }.map(\.id) })
+        let options = options.filter { shown.contains($0.id) }
         var groups: [WheelGroup] = []
         for option in options where !groups.contains(where: { $0.id == option.group.id }) { groups.append(option.group) }
         return groups.sorted { ($0.order, $0.id) < ($1.order, $1.id) }.map { group in
@@ -60,9 +62,12 @@ public struct Catalog {
 
     /// The options that work for all the dragged files that any converter understands. A file that already is what
     /// the option makes doesn't stand in the way: with a PDF and a Word file, "PDF" converts the Word file.
-    public func options(for files: [URL]) -> [WheelOption] {
+    /// Options hidden for any of the dragged kinds of files are left out.
+    public func options(for files: [URL], hiding hidden: HiddenOptions = HiddenOptions()) -> [WheelOption] {
         let known = files.filter { file in converters.contains { $0.info.accepts(file) } }
         guard !known.isEmpty else { return [] }
+        let kinds = Set(known.map { FileKind(type: $0.pathExtension) })
+        let options = options.filter { option in !kinds.contains { hidden.contains(option, for: $0) } }
         let fitting = options.filter { option in
             let candidates = converters(for: option)
             if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {

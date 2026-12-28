@@ -13,7 +13,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var questions: [InputWindow] = []
     private var statusItem: NSStatusItem?
     private var openCount = 0
-    private var runningItem: NSMenuItem?
+    private let menu = StatusMenu()
+    private let settings = AppSettings(.standard)
+    private let login = LoginItem(defaults: .standard)
+    private var settingsWindow: SettingsWindow?
+    /// The most recent drop that saved something. Forgotten when the app quits.
+    private var lastDrop: UndoRecord?
+    private var isUndoing = false
     private var quitWhenDone = false
     private var isQuitting = false
     private var quitSignal: DispatchSourceSignal?
@@ -26,7 +32,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wheelPanel.wheel.onDragFinished = { [weak self] in self?.closeWheel() }
         watcher.start()
         quitOnSignal()
-        showWelcome()
+        login.appStarted()
+        if !Self.wasOpenedAtLogin { showWelcome() }
+    }
+
+    /// macOS says so in the message that starts the app. Then no welcome: it would appear after every restart.
+    private static var wasOpenedAtLogin: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == AEEventID(kAEOpenApplication) else { return false }
+        return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
     }
 
     /// Opening the app again while it runs: show that it is there.
@@ -73,7 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openCount += 1
         message.orderOut(nil)
         let files = WheelView.files(on: NSPasteboard(name: .drag))
-        wheelPanel.offer(catalog.options(for: files))
+        let hidden = settings.hidden
+        if let explanation = catalog.allHidden(for: files, hiding: hidden) {
+            return message.show(explanation, symbol: "eye.slash", near: NSEvent.mouseLocation, for: 5)
+        }
+        wheelPanel.offer(catalog.options(for: files, hiding: hidden))
         wheelPanel.show(near: NSEvent.mouseLocation)
         wheelPanel.fadeIn()
     }
@@ -122,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint) {
+        job.destination = settings.saveFolder
         let entry = RunningJob(job)
         let queue = queues[option.id] ?? DispatchQueue(label: "conversion \(option.id)", qos: .userInitiated)
         queues[option.id] = queue
@@ -133,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Converting files")
         queue.async { [catalog] in
             let results = catalog.run(option, on: files, job: job)
-            let feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results)
+            let feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results, place: job.place)
             DispatchQueue.main.async { [weak self] in
                 ProcessInfo.processInfo.endActivity(activity)
                 guard let self else { return }
@@ -141,8 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 entry.message.show(
                     feedback,
                     symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : job.isCancelled ? "xmark.circle.fill" : "checkmark.circle.fill",
-                    near: NSPoint(x: frame.midX, y: frame.midY), for: feedback.isFailure ? 8 : (feedback.details.isEmpty ? 2.5 : 4))
+                    near: NSPoint(x: frame.midX, y: frame.midY), for: feedback.isFailure || job.missedFolder ? 8 : (feedback.details.isEmpty ? 2.5 : 4))
                 self.running.removeAll { $0 === entry }
+                if let record = UndoRecord(job.saved) { self.lastDrop = record }
                 self.showActivity()
                 if self.isQuitting, self.running.isEmpty { NSApp.reply(toApplicationShouldTerminate: true) }
             }
@@ -162,14 +181,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return place
     }
 
-    @objc private func showRunning() { running.forEach { $0.message.orderFrontRegardless() } }
+    private func showRunning() { running.forEach { $0.message.orderFrontRegardless() } }
 
     // MARK: Menu bar
 
     /// The icon is filled while something is being converted, also if the message was dismissed.
     private func showActivity() {
         let base = Build.isDevelopment ? "hammer.circle" : "arrow.triangle.2.circlepath.circle"
-        runningItem?.isEnabled = !running.isEmpty
         statusItem?.button?.image = NSImage(systemSymbolName: !running.isEmpty ? base + ".fill" : base,
                                             accessibilityDescription: !running.isEmpty ? "\(Build.name), working" : Build.name)
     }
@@ -184,25 +202,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeMenu() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        let help = ["How to convert files", "1. Start dragging one or more files",
-                     "2. Hold \(Build.key) to open the wheel", "3. Drop on what you want",
-                     "Results appear next to the originals.", "",
-                     "The wheel shows what fits your files.", "With many choices, point at a group to open it.", ""]
-        for line in help + catalog.summary + ["Merging follows the order of the file names."] {
-            if line.isEmpty { menu.addItem(.separator()); continue }
-            menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false
+        menu.contents = { [weak self] in
+            guard let self else { return StatusMenu.Contents(summary: []) }
+            return StatusMenu.Contents(saveFolder: self.settings.saveFolder?.lastPathComponent, summary: self.catalog.summary(hiding: self.settings.hidden),
+                                       undo: self.isUndoing ? nil : self.lastDrop?.name, isWorking: !self.running.isEmpty)
         }
-        menu.addItem(.separator())
-        let show = menu.addItem(withTitle: "Show Running Conversions", action: #selector(showRunning), keyEquivalent: "")
-        show.target = self
-        runningItem = show
-        menu.addItem(withTitle: "Quit \(Build.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.onUndo = { [weak self] in self?.undo() }
+        menu.onShowRunning = { [weak self] in self?.showRunning() }
+        menu.onSettings = { [weak self] in self?.openSettings() }
+        menu.rebuild()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.menu = menu
         statusItem = item
         showActivity()
+    }
+
+    private func openSettings() {
+        let window = settingsWindow ?? SettingsWindow(model: SettingsModel(catalog: catalog, settings: settings, login: login))
+        settingsWindow = window
+        window.open()
+    }
+
+    private func undo() {
+        guard let record = lastDrop, running.isEmpty, !isUndoing else { return }
+        isUndoing = true
+        lastDrop = nil
+        // The Trash can be slow on other disks.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (feedback, rest) = record.undo()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.isUndoing = false
+                if self.lastDrop == nil { self.lastDrop = rest }
+                guard let area = NSScreen.main?.visibleFrame else { return }
+                self.message.show(feedback, symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : "arrow.uturn.backward.circle.fill",
+                                  near: NSPoint(x: area.maxX, y: area.maxY), for: feedback.isFailure ? 8 : 3)
+            }
+        }
     }
 }
 

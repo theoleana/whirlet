@@ -1,5 +1,7 @@
 import AppKit
 import ConverterRegistry
+import ServiceManagement
+import SwiftUI
 import XCTest
 @testable import ConverterCore
 @testable import FileConverter
@@ -95,6 +97,33 @@ final class WheelSnapshots: XCTestCase {
             front.contentView = content
             try capture(front, over: .light, to: "\(folder)/\(kind)-\(name == .aqua ? "light" : "dark").png")
           }
+        }
+        // The settings, as they are at first and with everything that can need attention.
+        final class Asks: LoginService {
+            var status = SMAppService.Status.enabled
+            func register() throws {}
+            func unregister() throws {}
+        }
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            for kind in ["fresh", "changed"] {
+                let suite = "FileConverterTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!, service = Asks()
+                defer { defaults.removePersistentDomain(forName: suite) }
+                let settings = AppSettings(defaults)
+                if kind == "changed" {
+                    service.status = .requiresApproval
+                    settings.saveFolder = URL(fileURLWithPath: "/Volumes/Backup/Converted files")
+                    catalog.choices.first { $0.kind == .sound }?.options.forEach { settings.hidden.set($0, for: .sound, hidden: true) }
+                    settings.hidden.set(.jpg, for: .pdf, hidden: true)
+                }
+                let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(service: service, defaults: defaults, isAllowed: true, build: "x"))
+                let view = NSHostingView(rootView: SettingsView(model: model).frame(height: 960))
+                view.setFrameSize(NSSize(width: 520, height: 960))
+                let front = FloatingPanel(size: view.frame.size)
+                front.appearance = NSAppearance(named: name)
+                front.backgroundColor = .windowBackgroundColor
+                front.contentView = view
+                try capture(front, over: name == .aqua ? .light : .dark, to: "\(folder)/settings-\(kind)-\(name == .aqua ? "light" : "dark").png")
+            }
         }
         let message = MessagePanel.makeView(
             Feedback(title: "Saved 1 of 2 files", details: ["notes.zip: this type of file isn't supported"], isFailure: true),

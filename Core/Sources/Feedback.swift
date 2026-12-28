@@ -22,7 +22,7 @@ public struct Feedback: Equatable {
         option.failureTitle.replacingOccurrences(of: "{files}", with: files == 1 ? "this file" : "these \(files) files")
     }
 
-    public init(_ option: WheelOption, combines: Bool = false, files: Int, results: [ConversionResult], maxDetails: Int = 5) {
+    public init(_ option: WheelOption, combines: Bool = false, files: Int, results: [ConversionResult], place: String? = nil, maxDetails: Int = 5) {
         var saved: [Output] = []
         var problems: [String] = []
         var alreadyRight: [String] = []
@@ -37,7 +37,7 @@ public struct Feedback: Equatable {
         if results.contains(where: { if case .failure(.cancelled) = $0.outcome { return true } else { return false } }) {
             let names = saved.map(\.url.lastPathComponent)
             let kept = names.isEmpty ? "Nothing was saved." : names.count == 1 ? "\(names[0]) was already finished." : "\(names.count) files were already finished."
-            self.init(title: "Stopped", details: [kept])
+            self.init(title: "Stopped", details: [kept] + (names.isEmpty ? [] : [place].compactMap { $0 }))
             return
         }
 
@@ -74,6 +74,7 @@ public struct Feedback: Equatable {
         if details.count > maxDetails {
             details = Array(details.prefix(maxDetails - 1)) + ["…and \(details.count - (maxDetails - 1)) more"]
         }
+        if !saved.isEmpty, let place { details.append(place) }
         self.init(title: title, details: details, isFailure: !problems.isEmpty)
     }
 }

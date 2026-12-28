@@ -17,12 +17,16 @@
    The merge also pushes `main` to GitHub. If it warns that only the push failed, the merge is done: fix the cause and run `git push origin main`.
 8. When the owner should get it: `scripts/release.sh` in the main checkout.
 
+Settings and Undo need nothing from you: a new option shows up in Settings by itself, switched on, under the kinds of files it accepts.
+
 One folder can hold a family (see `PDFToImages`): put several converters in the `converters` list.
 
 ## What `job` gives you
 
 - `job.save(data, beside: file, type: "mp4")`, `job.save(data, in:name:type:)`, `job.save(fileAt:in:name:type:)` for big files
   already on disk, `job.saveFolder(in:name:)` for several files. These hold the naming and never-overwrite rules.
+  The owner can choose one folder for all results in Settings; `job` then saves there, whatever folder you name. So always use the
+  address it returns, and don't change a file after saving it: Undo leaves changed files alone.
 - `job.withTemporaryFolder { folder in … }`: private, removed afterwards.
 - `job.run(program, arguments, timeout:)`: runs a tool; throws `.timedOut` or `.cancelled` after stopping it. Pass arguments as a list, never through a shell.
 - `job.isCancelled`: check it in long loops.

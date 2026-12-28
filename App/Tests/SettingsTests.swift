@@ -1,0 +1,135 @@
+import AppKit
+import ConverterRegistry
+import ServiceManagement
+import XCTest
+@testable import ConverterCore
+@testable import FileConverter
+
+final class SettingsTests: XCTestCase {
+    /// Stands in for macOS's list of login items.
+    private final class FakeService: LoginService {
+        var status = SMAppService.Status.notFound
+        var calls: [String] = []
+        var asksForApproval = false
+        func register() throws { calls.append("on"); status = asksForApproval ? .requiresApproval : .enabled }
+        func unregister() throws { calls.append("off"); status = .notRegistered }
+    }
+
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private let service = FakeService()
+    private let catalog = Catalog(ConverterRegistry.allConverters)
+
+    override func setUp() {
+        suite = "FileConverterTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() { defaults.removePersistentDomain(forName: suite) }
+
+    private func login(_ build: String = "one", allowed: Bool = true) -> LoginItem { LoginItem(service: service, defaults: defaults, isAllowed: allowed, build: build) }
+    private func model() -> SettingsModel { SettingsModel(catalog: catalog, settings: AppSettings(defaults), login: login()) }
+
+    func testLoginItemIsSetUpOnceAndThenLeftToTheOwner() throws {
+        login().appStarted()
+        XCTAssertEqual(service.calls, ["on"])
+        login().appStarted()
+        XCTAssertEqual(service.calls, ["on"])
+        service.status = .notFound  // An update made macOS forget it.
+        login("two").appStarted()
+        XCTAssertEqual(service.calls, ["on", "on"])
+        service.status = .notRegistered  // Removed in System Settings, no update.
+        login("two").appStarted()
+        XCTAssertEqual(service.calls, ["on", "on"])
+        try login("two").set(false)
+        login("three").appStarted()
+        XCTAssertEqual(service.calls, ["on", "on", "off"])
+        XCTAssertEqual(login("three").state, .off)
+    }
+
+    func testSwitchedOffInSystemSettingsStaysOff() {
+        login().appStarted()
+        service.status = .requiresApproval
+        login("two").appStarted()
+        XCTAssertEqual(service.calls, ["on"])
+        XCTAssertEqual(login("two").state, .needsApproval)
+    }
+
+    func testDevelopmentBuildsNeverOpenAtLogin() throws {
+        let item = login(allowed: false)
+        item.appStarted()
+        try item.set(true)
+        XCTAssertEqual(service.calls, [])
+        XCTAssertEqual(item.state, .unavailable)
+        XCTAssertFalse(Build.isInstalled)
+        XCTAssertEqual(LoginItem(defaults: defaults).state, .unavailable, "tests must not reach the real list")
+    }
+
+    func testModel() {
+        let model = model(), folder = FileManager.default.temporaryDirectory
+        XCTAssertNil(model.saveFolder)
+        model.pickFolder = { nil }
+        model.chooseFolder()
+        XCTAssertNil(model.saveFolder, "cancelled")
+        model.pickFolder = { folder }
+        model.chooseFolder()
+        XCTAssertEqual(model.saveFolder?.path, folder.path)
+        XCTAssertTrue(model.isFolderUsable)
+        AppSettings(defaults).saveFolder = folder.appendingPathComponent("missing \(UUID())")
+        model.refresh()
+        XCTAssertFalse(model.isFolderUsable)
+        model.saveBesideOriginals()
+        XCTAssertNil(AppSettings(defaults).saveFolder)
+
+        model.show(.jpg, for: .pdf, false)
+        XCTAssertFalse(model.isShown(.jpg, for: .pdf))
+        XCTAssertTrue(model.isShown(.jpg, for: .photo))
+        XCTAssertFalse(catalog.options(for: [URL(fileURLWithPath: "/a.pdf")], hiding: AppSettings(defaults).hidden).contains(.jpg))
+        model.showEverything()
+        XCTAssertEqual(AppSettings(defaults).hidden, HiddenOptions())
+        model.openAtLogin(true)
+        XCTAssertEqual(model.loginState, .on)
+        service.asksForApproval = true
+        model.openAtLogin(true)
+        XCTAssertEqual(model.loginState, .needsApproval)
+    }
+
+    func testEveryRegisteredTypeHasASensibleKind() {
+        XCTAssertEqual(catalog.choices.map(\.kind), FileKind.allCases)
+        let kinds: [FileKind: [String]] = [.photo: ["jpg", "heic", "webp", "avif"], .video: ["mov", "mp4", "mkv", "webm", "avi", "3gp", "m2ts"],
+                                           .sound: ["mp3", "wav", "opus", "flac", "wma", "aifc"], .document: ["docx", "md", "csv", "html", "rtf", "odp", "xls"]]
+        for (kind, types) in kinds { for type in types { XCTAssertEqual(FileKind(type: type), kind, type) } }
+        // Each option that the wheel offers for one file can be found in the settings under that file's kind.
+        for type in Set(ConverterRegistry.allConverters.flatMap(\.info.accepts)) {
+            let shown = catalog.choices.first { $0.kind == FileKind(type: type) }?.options ?? []
+            for option in catalog.options(for: [URL(fileURLWithPath: "/a.\(type)")]) { XCTAssertTrue(shown.contains(option), "\(option.title) for .\(type)") }
+        }
+    }
+
+    func testMenu() {
+        let menu = StatusMenu()
+        func item(_ start: String) -> NSMenuItem? { menu.items.first { $0.title.hasPrefix(start) } }
+        var undone = 0
+        menu.onUndo = { undone += 1 }
+        menu.contents = { .init(summary: ["Convert: PDF"]) }
+        menu.menuNeedsUpdate(menu)
+        XCTAssertEqual(item("Undo")?.title, "Undo")
+        XCTAssertEqual(item("Undo")?.isEnabled, false)
+        XCTAssertNotNil(item("Results appear next to the originals."))
+        XCTAssertNotNil(item("Convert: PDF"))
+        XCTAssertEqual(item("Settings")?.isEnabled, true)
+        menu.contents = { .init(saveFolder: "Converted", summary: [], undo: "photo.pdf") }
+        menu.menuNeedsUpdate(menu)
+        XCTAssertEqual(item("Undo")?.title, "Undo: photo.pdf")
+        XCTAssertNotNil(item("Results go in the folder “Converted”."))
+        _ = item("Undo").flatMap { $0.target?.perform($0.action!, with: $0) }
+        XCTAssertEqual(undone, 1)
+        menu.contents = { .init(summary: [], undo: "photo.pdf", isWorking: true) }
+        menu.menuNeedsUpdate(menu)
+        XCTAssertEqual(item("Undo")?.isEnabled, false)
+        XCTAssertEqual(item("Show Running")?.isEnabled, true)
+        menu.contents = { .init(summary: [], undo: String(repeating: "long name ", count: 20) + ".pdf") }
+        menu.menuNeedsUpdate(menu)
+        XCTAssertLessThan(item("Undo")!.title.count, 60)
+    }
+}

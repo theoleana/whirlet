@@ -14,11 +14,11 @@
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSDesktopFolderUsageDescription</key><string>To save results next to the files you drop.</string>
-	<key>NSDocumentsFolderUsageDescription</key><string>To save results next to the files you drop.</string>
-	<key>NSDownloadsFolderUsageDescription</key><string>To save results next to the files you drop.</string>
-	<key>NSRemovableVolumesUsageDescription</key><string>To save results next to the files you drop.</string>
-	<key>NSNetworkVolumesUsageDescription</key><string>To save results next to the files you drop.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>To read the files you drop and save the results.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>To read the files you drop and save the results.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>To read the files you drop and save the results.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>To read the files you drop and save the results.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>To read the files you drop and save the results.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>To turn recordings into text. This happens on your Mac.</string>
 </dict>
 </plist>
