@@ -5,6 +5,8 @@ import XCTest
 @testable import CompressPDFConverter
 
 final class SizeLimitTests: ConverterTestCase {
+    override var converters: [any Converter] { CompressPDFConverter.converters }
+
     private func size(_ url: URL) throws -> Int { try Data(contentsOf: url).count }
 
     func testFitsUnderTheLimitWithTheBestQuality() throws {
@@ -41,5 +43,32 @@ final class SizeLimitTests: ConverterTestCase {
         let source = try save(makePDF(pages: ["Words"], picture: grainyPicture(900)), "a.pdf"), job = Job()
         job.cancel()
         XCTAssertThrowsError(try SizeLimit.convert(source, limit: 2_000, job: job)) { XCTAssertEqual($0 as? ConversionError, .cancelled) }
+    }
+
+    func testOnTheWheelWithItsQuestion() throws {
+        let source = try save(makePDF(pages: ["Still real text"], picture: grainyPicture(1800)), "big.pdf"), option = "size-limit"
+        XCTAssertNotNil(try question([source], option: option)?.size)
+        let limit = try size(source) / 3
+        let result = try output(source, option: option, sizeLimit: limit)
+        XCTAssertTrue(try text(result.url).contains("Still real text"))
+        XCTAssertNotNil(result.note)
+        XCTAssertEqual(progress.last { $0.text != nil }?.text, "Making the PDF smaller")
+        // Again: the name is taken, so the first result stays.
+        XCTAssertNotEqual(try convert(source, option: option, sizeLimit: limit), result.url)
+        expectFailure(.noSizeLimit, source, option: option)
+    }
+
+    func testStoppingLeavesNothing() throws {
+        let source = try save(makePDF(pages: (1...6).map { "Page \($0)" }, picture: grainyPicture(1800)), "big.pdf")
+        try checkStoppingLeavesNothing([source], option: "size-limit", sizeLimit: size(source) / 4)
+    }
+
+    func testLockedDamagedAndEmptyPDFsFail() throws {
+        let files: [(URL, ConversionError)] = try [
+            (save(makePDF(pages: ["Secret"], password: "tiger-42"), "locked.pdf"), .passwordProtected),
+            (save(Data("not a PDF".utf8), "damaged.pdf"), .damaged), (save(Data(), "empty.pdf"), .empty)]
+        let before = try names
+        for (file, error) in files { expectFailure(error, file, option: "size-limit", sizeLimit: 1_000) }
+        XCTAssertEqual(try names, before)
     }
 }

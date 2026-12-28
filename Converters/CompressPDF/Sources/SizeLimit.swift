@@ -3,6 +3,14 @@ import Foundation
 import PDFKit
 import PDFSupport
 
+struct PDFSizeLimit: FileConverter {
+    let info = ConverterInfo(id: "pdf-size-limit", option: .sizeLimit, accepts: ["pdf"], produces: ["pdf"])
+
+    func input(for files: [URL]) throws -> InputRequest? { .sizeLimit() }
+
+    func convert(_ file: URL, job: Job) throws -> Output { try SizeLimit.convert(file, limit: job.sizeLimit(), job: job) }
+}
+
 /// Makes a PDF fit under a size, such as 10 MB for an upload, losing as little picture quality as it can.
 enum SizeLimit {
     /// From best to smallest.
@@ -16,14 +24,17 @@ enum SizeLimit {
         guard original > limit else { throw ConversionError.alreadyUnder(limit) }
 
         // Halve the choices each time: with 8 steps that is at most 4 tries, which matters for long PDFs.
-        var best: Data?, smallest = original, low = 0, high = steps.count - 1
+        var best: Data?, smallest = original, low = 0, high = steps.count - 1, tries = 0.0
         while low <= high {
             if job.isCancelled { throw ConversionError.cancelled }
+            job.report(tries / 4, "Making the PDF smaller")
+            tries += 1
             let middle = (low + high) / 2
             let data = try autoreleasepool { try steps[middle].applied(to: document, job: job) }
             smallest = min(smallest, data.count)
             if data.count <= limit { best = data; high = middle - 1 } else { low = middle + 1 }
         }
+        if job.isCancelled { throw ConversionError.cancelled }
         guard let best else { throw ConversionError.cannotFit(limit, smallest: smallest) }
         guard let check = PDFDocument(data: best), check.pageCount == document.pageCount else { throw ConversionError.renderFailed }
         let url = try job.save(best, in: file.deletingLastPathComponent(), name: "\(file.baseName) under \(words(limit))", type: "pdf")

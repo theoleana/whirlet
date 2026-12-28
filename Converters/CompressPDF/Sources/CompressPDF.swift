@@ -3,13 +3,12 @@ import Foundation
 import PDFKit
 import PDFSupport
 
-public let converters: [any Converter] = [CompressPDF()]
+public let converters: [any Converter] = [CompressPDF(), PDFSizeLimit()]
 
 struct CompressPDF: FileConverter {
     let info = ConverterInfo(
         id: "compress-pdf",
-        option: WheelOption(id: "compress", title: "Compress", symbol: "arrow.down.right.and.arrow.up.left", order: 200,
-                            failureTitle: "Couldn't make {files} smaller", group: .tools),
+        option: .compress,
         accepts: ["pdf"], produces: ["pdf"])
 
     func convert(_ file: URL, job: Job) throws -> Output {
