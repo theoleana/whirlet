@@ -15,7 +15,7 @@ final class WheelMenuTests: XCTestCase {
         for count in [1, 6, 8] {
             var wheel = WheelTracker(WheelMenu(options(count)))
             XCTAssertFalse(wheel.menu.hasGroups)
-            XCTAssertEqual(wheel.fullRadius, 130)
+            XCTAssertEqual(wheel.fullRadius, wheel.menu.slices.count > 6 ? 156 : 130)
             for index in 0..<count {
                 wheel.move(to: at(Double(index) * 360 / Double(count), 87), at: 0)
                 XCTAssertEqual(wheel.option?.id, "o\(index)")

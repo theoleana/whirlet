@@ -98,7 +98,7 @@ final class WheelViewTests: XCTestCase {
 
     func testWindowSizeAndScreenEdges() {
         let area = NSScreen.main?.visibleFrame ?? .zero
-        for (count, side) in [(1, 300), (6, 300), (8, 300), (9, 420), (12, 420), (16, 420), (2, 300)] {
+        for (count, side) in [(1, 300), (6, 300), (7, 352), (8, 352), (9, 420), (12, 420), (16, 420), (2, 300)] {
             panel.offer(many(count))
             XCTAssertEqual(panel.frame.size, NSSize(width: side, height: side), "\(count) options")
             let glass = panel.wheel.subviews[0].frame

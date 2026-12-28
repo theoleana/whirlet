@@ -61,11 +61,13 @@ public struct WheelTracker {
 
     /// The groups, or all options if there are no groups.
     public var ring: WheelGeometry {
-        WheelGeometry(segmentCount: menu.slices.count, hubRadius: Self.hubRadius, outerRadius: menu.hasGroups ? 104 : 130)
+        WheelGeometry(segmentCount: menu.slices.count, hubRadius: Self.hubRadius, outerRadius: menu.hasGroups ? 104 : singleRadius)
     }
 
     /// Radius of the whole wheel with a group open.
-    public var fullRadius: CGFloat { menu.hasGroups ? 190 : 130 }
+    public var fullRadius: CGFloat { menu.hasGroups ? 190 : singleRadius }
+    /// Seven or eight slices are narrow, so the ring grows a little to keep the labels clear of the lines.
+    private var singleRadius: CGFloat { menu.slices.count > 6 ? 156 : 130 }
     /// Radius of what is visible now.
     public var visibleRadius: CGFloat { openGroup == nil ? ring.outerRadius : fullRadius }
 

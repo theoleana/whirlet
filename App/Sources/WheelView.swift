@@ -188,7 +188,7 @@ final class WheelFace: NSView {
             NSColor.labelColor.withAlphaComponent(0.12).setFill()
             circle(ring.hubRadius).fill()
         }
-        let middle = (ring.hubRadius + ring.outerRadius) / 2 + 3
+        let middle = (ring.hubRadius + ring.outerRadius) / 2 + (ring.segmentCount > 6 ? 16 : 3)  // Narrow slices have more room further out.
         for (index, slice) in slices.enumerated() {
             let place = point(ring.midAngle(of: index), middle), width = room(ring.sweep, middle)
             switch slice {

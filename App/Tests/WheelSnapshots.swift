@@ -31,20 +31,23 @@ final class WheelSnapshots: XCTestCase {
                 try capture(wheel, over: background, to: "\(folder)/\(name == .aqua ? "lightmode" : "darkmode")-\(background).png")
             }
         }
-        // The real options for one PDF and for two.
+        // The real options for each kind of drop. One ring: one slice highlighted. Groups: each of them opened.
         let catalog = Catalog(ConverterRegistry.allConverters)
-        for (files, names) in [("one", ["a"]), ("two", ["a", "b"])] {
-            let real = catalog.options(for: names.map { URL(fileURLWithPath: "/\($0).pdf") })
+        for (label, names) in [("pdf", ["a.pdf"]), ("pdfs", ["a.pdf", "b.pdf"]), ("photo", ["a.jpg"]), ("heic", ["a.heic"]),
+                               ("photos", ["a.jpg", "b.heic", "c.png"]), ("video", ["a.mov"]), ("audio", ["a.wav"]),
+                               ("word", ["a.docx"]), ("mixed", ["a.pdf", "b.docx"]), ("eight", ["a.jpg", "b.heic", "c.png"])] {
+            var real = catalog.options(for: names.map { URL(fileURLWithPath: "/\($0)") })
+            if label == "eight", !real.contains(.sizeLimit) { real.insert(.sizeLimit, at: 1) }  // What photos get next.
             let slices = WheelMenu(real).slices.count
             for name in [NSAppearance.Name.aqua, .darkAqua] {
-                for group in 0..<slices {
+                for group in 0..<(real.count > 8 ? slices : 1) {
                     let wheel = WheelView(segments: real)
                     wheel.reducesMotion = { true }
                     wheel.appearance = NSAppearance(named: name)
-                    let direction = Double(group) * 360 / Double(slices)
+                    let direction = Double(group) * 360 / Double(max(slices, 1))
                     point(wheel, direction, 70)
-                    point(wheel, direction + 5, 150)
-                    try capture(wheel, over: name == .aqua ? .light : .dark, to: "\(folder)/real-\(files)-\(name == .aqua ? "light" : "dark")-\(group).png")
+                    if real.count > 8 { point(wheel, direction + 5, 150) }
+                    try capture(wheel, over: name == .aqua ? .light : .dark, to: "\(folder)/real-\(label)-\(name == .aqua ? "light" : "dark")-\(group).png")
                 }
             }
         }
