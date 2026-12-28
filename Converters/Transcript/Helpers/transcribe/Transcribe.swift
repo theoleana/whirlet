@@ -3,7 +3,7 @@ import Foundation
 import Speech
 
 // transcribe <sound file> <language, such as en-GB>
-// Writes one JSON line per passage: {"start": seconds, "end": seconds, "text": "…"}.
+// Writes one JSON line per passage: {"start": seconds, "end": seconds, "text": "…", "words": [the same for each word]}.
 // Everything happens on this Mac, with the speech models macOS already has. It never downloads one.
 // Exit codes: 3 language not supported, 4 language not on this Mac, 5 unreadable sound, 1 anything else.
 
@@ -12,7 +12,8 @@ func stop(_ code: Int32, _ why: String) -> Never {
     exit(code)
 }
 
-struct Passage: Encodable { let start: Double, end: Double, text: String }
+struct Word: Encodable { let start: Double, end: Double, text: String }
+struct Passage: Encodable { let start: Double, end: Double, text: String, words: [Word] }
 
 @main struct Transcribe {
     static func main() async {
@@ -29,7 +30,10 @@ struct Passage: Encodable { let start: Double, end: Double, text: String }
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             let printing = Task {
                 for try await result in transcriber.results {
-                    let passage = Passage(start: result.range.start.seconds, end: result.range.end.seconds, text: String(result.text.characters))
+                    let words = result.text.runs.compactMap { run in
+                        run.audioTimeRange.map { Word(start: $0.start.seconds, end: $0.end.seconds, text: String(result.text[run.range].characters)) }
+                    }
+                    let passage = Passage(start: result.range.start.seconds, end: result.range.end.seconds, text: String(result.text.characters), words: words)
                     FileHandle.standardOutput.write(try JSONEncoder().encode(passage) + Data("\n".utf8))
                 }
             }

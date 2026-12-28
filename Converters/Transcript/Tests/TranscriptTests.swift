@@ -5,7 +5,7 @@ import XCTest
 
 final class TranscriptTests: ConverterTestCase {
     /// English, whatever language this Mac uses, because the samples are spoken in English.
-    override var converters: [any Converter] { [Transcript(language: "en-GB")] }
+    override var converters: [any Converter] { [Transcript(language: "en-GB"), Subtitles(language: "en-GB")] }
 
     private let words = "The library opens at nine on Monday. Please bring your student card and a bottle of water."
 
@@ -16,7 +16,7 @@ final class TranscriptTests: ConverterTestCase {
         return url
     }
 
-    private func ffmpeg(_ arguments: [String]) throws { try tool(Transcript.ffmpeg.locate().path, ["-v", "error", "-y"] + arguments) }
+    private func ffmpeg(_ arguments: [String]) throws { try tool(Speech.ffmpeg.locate().path, ["-v", "error", "-y"] + arguments) }
 
     private func assertHeard(_ file: URL, line: UInt = #line) throws {
         let result = try convert(file)
@@ -40,11 +40,39 @@ final class TranscriptTests: ConverterTestCase {
     }
 
     func testParagraphsAndTimes() {
-        let short = [Transcript.Passage(start: 0, end: 2, text: "Hello."), .init(start: 2.5, end: 4, text: " How are you?"), .init(start: 9, end: 10, text: " Next topic.")]
+        let short = [Speech.Passage(start: 0, end: 2, text: "Hello."), .init(start: 2.5, end: 4, text: " How are you?"), .init(start: 9, end: 10, text: " Next topic.")]
         XCTAssertEqual(Transcript.layOut(short), "Hello. How are you?\n\nNext topic.\n")
-        let long = [Transcript.Passage(start: 0, end: 2, text: "Start."), .init(start: 3725, end: 3730, text: " End.")]
+        let long = [Speech.Passage(start: 0, end: 2, text: "Start."), .init(start: 3725, end: 3730, text: " End.")]
         XCTAssertEqual(Transcript.layOut(long), "[0:00] Start.\n\n[1:02:05] End.\n")
         XCTAssertEqual(Transcript.layOut([]), "")
+    }
+
+    func testSubtitles() throws {
+        let sound = try spoken(words + " The gym is closed, but the swimming pool stays open until eight in the evening on weekdays.", "talk.aiff")
+        let video = folder.appendingPathComponent("talk.mov")
+        try ffmpeg(["-f", "lavfi", "-i", "color=size=320x180:rate=10", "-i", sound.path, "-shortest", "-pix_fmt", "yuv420p", video.path])
+        let result = try convert(video, option: "subtitles")
+        XCTAssertEqual(result.lastPathComponent, "talk.srt")
+        let text = try String(contentsOf: result, encoding: .utf8)
+        XCTAssertTrue(text.hasPrefix("1\n00:00:0"), text)
+        XCTAssertTrue(text.replacingOccurrences(of: "\n", with: " ").contains("swimming pool"), text)
+        let blocks = text.components(separatedBy: "\n\n")
+        XCTAssertGreaterThanOrEqual(blocks.count, 3)
+        for block in blocks {
+            let lines = block.split(separator: "\n")
+            XCTAssertTrue((3...4).contains(lines.count), block)
+            XCTAssertTrue(lines.dropFirst(2).allSatisfy { $0.count <= 42 }, block)
+        }
+    }
+
+    func testSubtitleTimes() {
+        let words = [Speech.Word(start: 0.5, end: 0.8, text: "Hello"), .init(start: 0.8, end: 1, text: " there"), .init(start: 4, end: 4.2, text: " Next"), .init(start: 4.2, end: 4.5, text: " one.")]
+        XCTAssertEqual(Subtitles.srt(Subtitles.cues(words)), "1\n00:00:00,500 --> 00:00:01,700\nHello there\n\n2\n00:00:04,000 --> 00:00:05,200\nNext one.\n")
+        XCTAssertEqual(Subtitles.clock(3725.25), "01:02:05,250")
+        let many = (0..<60).map { Speech.Word(start: Double($0) * 0.2, end: Double($0) * 0.2 + 0.2, text: " word") }
+        let cues = Subtitles.cues(many)
+        XCTAssertTrue(zip(cues, cues.dropFirst()).allSatisfy { $0.end <= $1.start })
+        XCTAssertTrue(cues.allSatisfy { $0.end - $0.start <= 6.01 && Subtitles.wrapped($0.text) != nil })
     }
 
     func testNoSpeechOrSound() throws {
