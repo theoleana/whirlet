@@ -142,6 +142,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = AreasWindow(request, areas, finish: finish)
             questions.append(window)
             window.ask(near: place)
+        } else if let signature = request.signature {
+            let window = SignatureWindow(request, signature, store: .own, finish: finish)
+            questions.append(window)
+            window.ask(near: place)
         } else {
             let window = InputWindow(request, finish: finish)
             questions.append(window)
@@ -228,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openSettings() {
-        let window = settingsWindow ?? SettingsWindow(model: SettingsModel(catalog: catalog, settings: settings, login: login))
+        let window = settingsWindow ?? SettingsWindow(model: SettingsModel(catalog: catalog, settings: settings, login: login, signatures: .own))
         settingsWindow = window
         window.open()
     }

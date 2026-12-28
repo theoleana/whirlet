@@ -203,6 +203,17 @@ final class PageCanvas: NSView {
     func undo() { list.undo(); changed() }
     func redo() { list.redo(); changed() }
 
+    /// Signatures that are placed already get the new picture, as wide as before if it fits.
+    func setStamp(_ picture: NSImage) {
+        style = .stamp(picture)
+        let shape = picture.size.height / max(picture.size.width, 1)
+        list.reshape { area in
+            let old = frame(of: area), page = frames[area.index], width = min(old.width, page.height / shape)
+            return PageArea(index: area.index, rect: inside(CGRect(x: old.minX, y: old.minY, width: width, height: width * shape), area.index))
+        }
+        changed()
+    }
+
     /// Without the mouse: in the middle of the page that is shown.
     func addInTheMiddle() {
         guard let page = currentPage else { return }

@@ -195,6 +195,17 @@ The window lets people draw boxes and cover every match of a word. The list is n
 In tests: `areas: [PageArea(index: 0, rect: CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.05))]`; areas outside a page fail the test.
 `PageArea(index:pageRect:box:rotation:)` goes the other way, for example from a PDFKit selection.
 
+## Asking for a signature
+
+```swift
+return .signature(on: files[0], hint: "Your original stays as it is.")     // one PDF, checked as for pages
+let signature = try job.signature()     // signature.picture: a transparent PNG; signature.places: where, as for areas
+for place in signature.places { … }     // each has the picture's shape, so fill it
+```
+
+A signature is private: never log it, save it anywhere but on the pages, or mention it in an error. The app remembers it only if asked to.
+In tests: `signature: try makeSignature(on: file, pages: [0, 2])`, a generated scribble. The remembered one can't be reached from tests.
+
 ## Asking to pick one
 
 ```swift

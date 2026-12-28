@@ -27,6 +27,8 @@ public struct InputRequest: Sendable {
     public var choice: ChoiceQuestion?
     /// Set if this asks for areas on the pages of a PDF.
     public var areas: AreaQuestion?
+    /// Set if this asks for a signature and its places.
+    public var signature: SignatureQuestion?
     /// Set if this asks for a width and height. If none of these is set, it asks for a password.
     public var picture: PictureSizeQuestion?
 
@@ -97,6 +99,13 @@ public struct InputRequest: Sendable {
     /// Refuse several, locked and damaged PDFs in `input(for:)`, before the window opens.
     public static func areas(of file: URL, title: String, hint: String? = nil, button: String = "Black Out") -> InputRequest {
         InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil }, areas: AreaQuestion(file: file))
+    }
+
+    /// Asks for a signature, drawn or from a photo, and where it goes on the pages of one PDF. `job.signature()` has both.
+    ///
+    /// Refuse several, locked and damaged PDFs in `input(for:)`, before the window opens.
+    public static func signature(on file: URL, title: String = "Sign", hint: String? = nil, button: String = "Sign") -> InputRequest {
+        InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil }, signature: SignatureQuestion(file: file))
     }
 
     /// Whether what is typed so far can be submitted, and a message if it needs one.
@@ -338,6 +347,7 @@ public enum InputAnswer: Sendable {
     case choice(String)
     case pictureSize(PictureSize)
     case areas([PageArea])
+    case signature(Signature)
 }
 
 /// A password. Printing, logging or dumping it shows only dots.
@@ -365,6 +375,7 @@ extension ConversionError {
     public static let noChoice = ConversionError("it needs you to pick one of the choices")
     public static let noPictureSize = ConversionError("it needs a width or a height")
     public static let noAreas = ConversionError("it needs to know which parts to cover")
+    public static let noSignature = ConversionError("it needs a signature and a place for it")
     static let differentQuestions = ConversionError("these files need different answers, so drop them separately")
 }
 
@@ -420,4 +431,30 @@ public struct PageArea: Equatable, Sendable {
 
 public struct AreaQuestion: Sendable {
     public let file: URL
+}
+
+public struct SignatureQuestion: Sendable {
+    public let file: URL
+}
+
+/// Someone's signature and where it goes. Printing, logging or dumping it shows nothing of it.
+public struct Signature: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// A PNG with a transparent background, trimmed to the ink.
+    public let picture: Data
+    /// Never empty. Each has the shape of the picture, so draw it to fill the place.
+    public let places: [PageArea]
+
+    public init(picture: Data, places: [PageArea]) {
+        self.picture = picture
+        self.places = places
+    }
+
+    public var description: String { "Signature" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: []) }
+
+    /// What is wrong with it, or nil. Leave out `pageCount` if it isn't known.
+    public func problem(pageCount: Int? = nil) -> String? {
+        picture.starts(with: [0x89, 0x50, 0x4E, 0x47]) ? PageArea.problem(places, pageCount: pageCount) : "the picture isn't a PNG"
+    }
 }

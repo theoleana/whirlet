@@ -294,7 +294,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             case .text(let text): trouble = request.text?.check(text)
             case .timeRange(let range): trouble = request.time?.check(range)
             case .pictureSize(let size): trouble = request.picture?.check(size)
-            case .choice, .pages, .areas: trouble = nil  // Pages and areas have windows of their own.
+            case .choice, .pages, .areas, .signature: trouble = nil  // These have windows of their own.
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.finish != nil else { return }  // Cancelled meanwhile.

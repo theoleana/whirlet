@@ -7,19 +7,24 @@ final class SettingsModel: ObservableObject {
     let choices: [(kind: FileKind, options: [WheelOption])]
     private let settings: AppSettings
     private let login: LoginItem
+    private let signatures: SignatureStore?
+    private var signaturePad: SignaturePadWindow?
 
     @Published private(set) var saveFolder: URL?
     @Published private(set) var isFolderUsable = true
     @Published private(set) var hidden = HiddenOptions()
+    @Published private(set) var hasSignature = false
+    @Published private(set) var signatureProblem: String?
     @Published private(set) var loginState = LoginItem.State.off
     @Published private(set) var loginProblem: String?
     /// Replaced in tests.
     var pickFolder: () -> URL? = SettingsModel.askForFolder
 
-    init(catalog: Catalog, settings: AppSettings, login: LoginItem) {
+    init(catalog: Catalog, settings: AppSettings, login: LoginItem, signatures: SignatureStore? = nil) {
         choices = catalog.choices
         self.settings = settings
         self.login = login
+        self.signatures = signatures
         refresh()
     }
 
@@ -32,6 +37,7 @@ final class SettingsModel: ObservableObject {
         } ?? true
         hidden = settings.hidden
         loginState = login.state
+        hasSignature = signatures?.isThere ?? false
     }
 
     func saveBesideOriginals() {
@@ -51,6 +57,24 @@ final class SettingsModel: ObservableObject {
         var new = hidden
         new.set(option, for: kind, hidden: !isShown)
         settings.hidden = new
+        refresh()
+    }
+
+    func deleteSignature() {
+        signatureProblem = nil
+        do { try signatures?.delete() } catch { signatureProblem = "The signature couldn't be deleted." }
+        refresh()
+    }
+
+    func replaceSignature() {
+        let window = SignaturePadWindow { [weak self] picture in self?.saveSignature(picture) }
+        signaturePad = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func saveSignature(_ picture: Data) {
+        signatureProblem = nil
+        do { try signatures?.save(picture) } catch { signatureProblem = "The signature couldn't be saved." }
         refresh()
     }
 
@@ -104,6 +128,17 @@ struct SettingsView: View {
                         Button("Change…") { model.chooseFolder() }.accessibilityLabel("Change the folder for results")
                     }
                     if !model.isFolderUsable { note("This folder is missing or can't be written to. Until that's fixed, results go next to the original.", warning: true) }
+                }
+            }
+            if model.hasSignature || model.signatureProblem != nil {
+                Section("Signature") {
+                    HStack {
+                        note("Your signature is remembered on this Mac, for signing PDFs.", warning: false)
+                        Spacer()
+                        Button("Replace…") { model.replaceSignature() }.accessibilityLabel("Replace the remembered signature")
+                        Button("Delete") { model.deleteSignature() }.accessibilityLabel("Delete the remembered signature")
+                    }
+                    if let problem = model.signatureProblem { note(problem, warning: true) }
                 }
             }
             Section {

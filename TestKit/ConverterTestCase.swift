@@ -37,9 +37,9 @@ open class ConverterTestCase: XCTestCase {
 
     /// Stops a conversion at its first progress report with a fraction, or after `seconds`, and checks that nothing is
     /// left in the test's folder and that it ended soon. Use a sample that takes a few seconds.
-    public func checkStoppingLeavesNothing(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil,
+    public func checkStoppingLeavesNothing(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil,
                                            after seconds: TimeInterval = 1, file: StaticString = #filePath, line: UInt = #line) throws {
-        let before = try names, job = Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas), catalog = Catalog(converters)
+        let before = try names, job = Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature), catalog = Catalog(converters)
         let chosen = try XCTUnwrap(option.map { id in catalog.options.first { $0.id == id } } ?? converters.first?.info.option)
         let done = expectation(description: "stopped")
         var results: [ConversionResult] = [], stopped: Date?
@@ -72,11 +72,11 @@ open class ConverterTestCase: XCTestCase {
         })
     }
 
-    /// `password`, `sizeLimit` (in bytes), `text`, `timeRange`, `pages`, `choice`, `pictureSize` and `areas` stand in for what the user would answer. A password must not show up in any name
+    /// `password`, `sizeLimit` (in bytes), `text`, `timeRange`, `pages`, `choice`, `pictureSize`, `areas` and `signature` stand in for what the user would answer. A password must not show up in any name
     /// or message, and no file may be larger than the limit.
     /// Runs a wheel option (the first converter's if none is named), in the background as the app does.
-    public func run(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, job: Job? = nil) -> [ConversionResult] {
-        let job = job ?? Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas)
+    public func run(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, job: Job? = nil) -> [ConversionResult] {
+        let job = job ?? Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature)
         progressLock.withLock { reports = [] }
         job.onProgress { [weak self] progress in self?.progressLock.withLock { self?.reports.append(progress) } }
         let catalog = Catalog(converters)
@@ -91,6 +91,10 @@ open class ConverterTestCase: XCTestCase {
         if let areas {
             let trouble = PageArea.problem(areas, pageCount: files.first.flatMap { PDFDocument(url: $0) }?.pageCount)
             XCTAssertNil(trouble, "the window never gives these areas: \(trouble ?? "")")
+        }
+        if let signature {
+            let trouble = signature.problem(pageCount: files.first.flatMap { PDFDocument(url: $0) }?.pageCount)
+            XCTAssertNil(trouble, "the window never gives this signature: \(trouble ?? "")")
         }
         if let choice {
             let offered = (try? catalog.input(for: chosen, files: files))?.choice?.choices.map(\.id) ?? []
@@ -125,12 +129,12 @@ open class ConverterTestCase: XCTestCase {
         return results
     }
 
-    public func output(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil) throws -> Output { try run([file], option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas)[0].outcome.get() }
+    public func output(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil) throws -> Output { try run([file], option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature)[0].outcome.get() }
 
-    public func convert(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil) throws -> URL { try output(file, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas).url }
+    public func convert(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil) throws -> URL { try output(file, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature).url }
 
-    public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertThrowsError(try output(url, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas), url.lastPathComponent, file: file, line: line) {
+    public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try output(url, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature), url.lastPathComponent, file: file, line: line) {
             XCTAssertEqual($0 as? ConversionError, expected, url.lastPathComponent, file: file, line: line)
         }
     }
@@ -159,6 +163,23 @@ open class ConverterTestCase: XCTestCase {
         }
         context.closePDF()
         return data as Data
+    }
+
+    /// A blue scribble as the window would give it, 1200 by 400 pixels, on pages of `pdf` with its top left corner at `corner` and
+    /// `width` wide, both in fractions of the page. The height follows, so that it keeps its shape.
+    public func makeSignature(on pdf: URL, pages: [Int] = [0], corner: CGPoint = CGPoint(x: 0.5, y: 0.7), width: CGFloat = 0.3) throws -> Signature {
+        let context = CGContext(data: nil, width: 1200, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setStrokeColor(CGColor(srgbRed: 0, green: 0, blue: 0.8, alpha: 1))
+        context.setLineWidth(20)
+        context.addLines(between: (0...24).map { CGPoint(x: 10 + $0 * 49, y: $0 % 2 == 0 ? 10 : 390) })
+        context.strokePath()
+        let picture = try XCTUnwrap(NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:]))
+        let document = try XCTUnwrap(PDFDocument(url: pdf))
+        return Signature(picture: picture, places: try pages.map { index in
+            let page = try XCTUnwrap(document.page(at: index)), box = page.bounds(for: .cropBox).size, isTurned = page.rotation % 180 != 0
+            let shape = isTurned ? box.height / box.width : box.width / box.height
+            return PageArea(index: index, rect: CGRect(x: corner.x, y: corner.y, width: width, height: width * shape / 3))
+        })
     }
 
     /// Keeps a copy for looking at when SNAPSHOT_DIR is set.

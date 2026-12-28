@@ -197,8 +197,8 @@ class MarkWindow: NSObject, NSWindowDelegate {
 
     /// Return in a field of its own must not finish the work.
     func handlesReturn() -> Bool { false }
-    /// Called just before the answer goes out.
-    func willFinish() {}
+    /// Called just before the answer goes out. False keeps the window open.
+    func willFinish() -> Bool { true }
 
     @objc private func accepted() {
         if handlesReturn() { return }
@@ -208,7 +208,7 @@ class MarkWindow: NSObject, NSWindowDelegate {
             problem.stringValue = FileManager.default.fileExists(atPath: file.path) ? "The PDF was changed meanwhile. Cancel, and drop it again." : "The PDF isn't there any more."
             return refresh()
         }
-        willFinish()
+        guard willFinish() else { return }
         end(answer)
     }
 

@@ -56,6 +56,12 @@ struct MarkList {
 
     mutating func removeSelected() { change(marks.filter { $0.id != selected }) }
 
+    /// Changes every box, without a way back: the old ones wouldn't fit any more.
+    mutating func reshape(_ change: (PageArea) -> PageArea) {
+        marks = marks.map { Mark(id: $0.id, area: change($0.area)) }
+        (done, undone) = ([], [])
+    }
+
     mutating func undo() {
         guard let last = done.popLast() else { return }
         undone.append(marks)

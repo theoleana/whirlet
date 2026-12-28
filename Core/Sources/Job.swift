@@ -14,6 +14,7 @@ public final class Job {
     private let picked: String?
     private let picture: PictureSize?
     private let boxes: [PageArea]?
+    private let signed: Signature?
 
     private var handler: ((JobProgress) -> Void)?
     private var file = 1, files = 1
@@ -26,7 +27,7 @@ public final class Job {
 
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
     public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil,
-                choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil) {
+                choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil) {
         secret = password
         limit = sizeLimit
         times = timeRange
@@ -34,6 +35,7 @@ public final class Job {
         picked = choice
         picture = pictureSize
         boxes = areas
+        signed = signature
         words = text.flatMap { try? TextQuestion.text(from: $0).get() }
     }
 
@@ -47,6 +49,7 @@ public final class Job {
         case .choice(let id): self.init(choice: id)
         case .pictureSize(let size): self.init(pictureSize: size)
         case .areas(let areas): self.init(areas: areas)
+        case .signature(let signature): self.init(signature: signature)
         }
     }
 
@@ -95,6 +98,13 @@ public final class Job {
     public func areas() throws -> [PageArea] {
         guard let boxes, PageArea.problem(boxes) == nil else { throw ConversionError.noAreas }
         return boxes
+    }
+
+    /// The signature's picture and its places. Never put the picture anywhere but on the pages.
+    /// Only for converters whose `input` asks for it. If the file may have changed since, check the indexes against its pages.
+    public func signature() throws -> Signature {
+        guard let signed, signed.problem() == nil else { throw ConversionError.noSignature }
+        return signed
     }
 
     // MARK: What was saved

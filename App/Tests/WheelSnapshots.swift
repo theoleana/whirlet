@@ -121,6 +121,7 @@ final class WheelSnapshots: XCTestCase {
         }
         for name in [NSAppearance.Name.aqua, .darkAqua] { try capturePages(name, to: "\(folder)/pages-\(name == .aqua ? "light" : "dark").png") }
         for name in [NSAppearance.Name.aqua, .darkAqua] { try captureAreas(name, to: "\(folder)/areas-\(name == .aqua ? "light" : "dark").png") }
+        for name in [NSAppearance.Name.aqua, .darkAqua] { for step in ["pad", "place"] { try captureSignature(name, step, to: "\(folder)/signature-\(step)-\(name == .aqua ? "light" : "dark").png") } }
         // The settings, as they are at first and with everything that can need attention.
         final class Asks: LoginService {
             var status = SMAppService.Status.enabled
@@ -196,6 +197,22 @@ final class WheelSnapshots: XCTestCase {
             areas.searchChosen()
             self.wait { !areas.isSearching }
             areas.canvas.add([PageArea(index: 0, rect: CGRect(x: 0.1, y: 0.45, width: 0.3, height: 0.2))])
+        }
+    }
+
+    private func captureSignature(_ name: NSAppearance.Name, _ step: String, to path: String) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), file = folder.appendingPathComponent("a.pdf")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try ConverterTestCase().makePDF(pages: ["Agreement"], size: CGSize(width: 420, height: 300)).write(to: file)
+        let request = InputRequest.signature(on: file, hint: "Your original stays as it is.")
+        let window = SignatureWindow(request, request.signature!, store: SignatureStore(folder: folder)) { _, _ in }
+        pageWindows.append(window)
+        try show(window, name, path) {
+            window.pad.paper.strokes = [SignatureWindowTests.scribble]
+            guard step == "place" else { return }
+            window.pad.use.performClick(nil)
+            window.perform(.add)
         }
     }
 
