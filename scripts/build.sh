@@ -32,6 +32,8 @@ plutil -replace CFBundleName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$id" "$new/Contents/Info.plist"
 plutil -insert FCDevelopmentBuild -bool "$development" "$new/Contents/Info.plist"
+# Finder should offer only the real app.
+if [[ "$development" == true ]]; then plutil -remove NSServices "$new/Contents/Info.plist"; fi
 plutil -insert FCCommit -string "$(git rev-parse --short HEAD)$([[ -z "$(git status --porcelain)" ]] || echo "+")" "$new/Contents/Info.plist"
 xattr -cr "$new"
 codesign --force --sign - "$new"

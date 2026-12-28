@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var openCount = 0
     private let menu = StatusMenu()
+    private let finder = FinderService()
     private let settings = AppSettings(.standard)
     /// How often each option was used up to when the app started. Not brought up to date after each drop, so that
     /// options don't change places while someone is getting used to them.
@@ -36,9 +37,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         makeMenu()
         watcher.onOpen = { [weak self] in self?.openWheel() }
         watcher.onClose = { [weak self] in self?.dragReleased() }
-        wheelPanel.wheel.onDrop = { [weak self] option, files in self?.convert(files, with: option) }
+        wheelPanel.wheel.onDrop = { [weak self] option, files in
+            guard let self else { return }
+            let place = NSPoint(x: self.wheelPanel.frame.midX, y: self.wheelPanel.frame.midY)
+            self.closeWheel()
+            self.convert(files, with: option, near: place)
+        }
         wheelPanel.wheel.onDragFinished = { [weak self] in self?.closeWheel() }
         watcher.start()
+        finder.onFiles = { [weak self] in self?.chooseFromMenu($0) }
+        NSApp.servicesProvider = finder
         quitOnSignal()
         login.appStarted()
         if !Self.wasOpenedAtLogin { showWelcome() }
@@ -118,9 +126,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func convert(_ files: [URL], with option: WheelOption) {
-        let place = NSPoint(x: wheelPanel.frame.midX, y: wheelPanel.frame.midY)
-        closeWheel()
+    /// Right-clicked in Finder.
+    private func chooseFromMenu(_ files: [URL]) {
+        let place = NSEvent.mouseLocation, hidden = settings.hidden, ranking = ranking
+        message.orderOut(nil)
+        if let explanation = catalog.allHidden(for: files, hiding: hidden) { return message.show(explanation, symbol: "eye.slash", near: place, for: 5) }
+        let options = ranking.sorted(catalog.options(for: files, hiding: hidden))
+        guard !options.isEmpty else {
+            return message.show(Feedback(title: "Can't convert this", details: [], isFailure: true), symbol: "nosign", near: place, for: 4)
+        }
+        // The keyboard must go to the menu, and afterwards back to Finder.
+        let previous = NSWorkspace.shared.frontmostApplication
+        NSApp.activate(ignoringOtherApps: true)
+        let option = ChoiceMenu(options, favourites: ranking.starred).ask(at: place)
+        if previous?.processIdentifier != getpid() { previous?.activate() }
+        if let option { convert(files, with: option, near: place) }
+    }
+
+    private func convert(_ files: [URL], with option: WheelOption, near place: NSPoint) {
         // A converter may look into the files to decide what to ask, so not on the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [catalog] in
             let question = Result { try catalog.input(for: option, files: files) }
