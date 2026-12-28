@@ -21,9 +21,9 @@ Word, Excel, PowerPoint, OpenDocument and RTF files need LibreOffice in the Appl
 
 ## For whoever works on the code
 
-- `scripts/build.sh` builds the app; `scripts/build.sh --test` runs the tests first. Needs Xcode; the Office tests
-  need LibreOffice.
-- `Sources/ConverterCore`: conversion and decisions, no visible UI. `Sources/FileConverter`: menu bar, wheel, messages.
-- To add an option, add a case to `Operation` (`FileKind.swift`), handle it in `Converter`, and name it in `Segment.swift`.
-- To see the wheel without dragging: `SNAPSHOT_DIR=/some/folder swift test --filter WheelSnapshots`.
+Start with [CLAUDE.md](CLAUDE.md). To add a converter, see [docs/ADDING_A_CONVERTER.md](docs/ADDING_A_CONVERTER.md).
+
+- Needs Xcode; the Office tests need LibreOffice.
+- `scripts/test.sh` runs all tests. `scripts/release.sh` builds the app from `main` and restarts it.
+- To see the wheel without dragging: `SNAPSHOT_DIR=/some/folder scripts/test.sh`, then look for the pictures there.
 - The app is signed ad hoc, so macOS may ask for folder access again after each rebuild.
