@@ -49,9 +49,9 @@ final class PhotosTests: ConverterTestCase {
         return pixel.map(Int.init)
     }
 
-    private func assertColour(_ image: CGImage, _ x: Double, _ y: Double, _ expected: [Int], line: UInt = #line) {
+    private func assertColour(_ image: CGImage, _ x: Double, _ y: Double, _ expected: [Int], within: Int = 12, line: UInt = #line) {
         let actual = colour(image, x, y)
-        XCTAssertTrue(zip(actual, expected).allSatisfy { abs($0 - $1) <= 12 }, "\(actual) is not \(expected)", line: line)
+        XCTAssertTrue(zip(actual, expected).allSatisfy { abs($0 - $1) <= within }, "\(actual) is not \(expected)", line: line)
     }
 
     func testHEICToJPGKeepsPictureAndDetails() throws {
@@ -154,7 +154,7 @@ final class PhotosTests: ConverterTestCase {
         let whole = try Data(contentsOf: photo("whole.jpg", .jpeg, grainyPicture(300)))
         let cut = try save(whole.prefix(whole.count / 2), "cut.jpg"), junk = try write("not a photo", "junk.heic"), empty = try save(Data(), "empty.heic")
         let before = try names
-        for option in ["small-jpg", "small-heic", "small-webp", "cut-out", "no-location", "text"] {
+        for option in ["small-jpg", "small-heic", "small-webp", "cut-out", "no-location", "text", "app-icon"] {
             expectFailure(.damaged, cut, option: option)
             expectFailure(.damaged, junk, option: option)
             expectFailure(.empty, empty, option: option)
@@ -239,6 +239,219 @@ final class PhotosTests: ConverterTestCase {
         XCTAssertEqual(result.lastPathComponent, "screen.txt")
         XCTAssertEqual(try String(contentsOf: result, encoding: .utf8), "Coursework deadline\nSubmit before 4 pm on Friday\n\nRoom 42 is booked\n")
         expectFailure(.noText, try photo("blank.png", .png, halves(300, 200)), option: "text")
+    }
+
+    // MARK: Resize
+
+    func testResize() throws {
+        let file = try photo("wide.heic", .heic, halves(800, 400))
+        let cropped = try output(file, option: "resize", pictureSize: PictureSize(width: 200, height: 300))
+        XCTAssertEqual(cropped.url.lastPathComponent, "wide 200x300.heic")
+        XCTAssertEqual(cropped.note, "800 × 400 → 200 × 300")
+        let filled = try read(cropped.url)
+        XCTAssertEqual([filled.image.width, filled.image.height], [200, 300])
+        assertColour(filled.image, 0.1, 0.02, [255, 0, 0, 255])
+        assertColour(filled.image, 0.9, 0.98, [0, 0, 255, 255])
+        XCTAssertNotNil((filled.properties[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal])
+
+        let bordered = try read(convert(file, option: "resize", pictureSize: PictureSize(width: 200, height: 300, fit: .border))).image
+        XCTAssertEqual([bordered.width, bordered.height], [200, 300])
+        assertColour(bordered, 0.5, 0.05, [255, 255, 255, 255])
+        assertColour(bordered, 0.1, 0.5, [255, 0, 0, 255])
+
+        for (size, expected) in [(PictureSize(width: 200), [200, 100]), (PictureSize(height: 600), [1200, 600])] {
+            let image = try read(convert(file, option: "resize", pictureSize: size)).image
+            XCTAssertEqual([image.width, image.height], expected)
+        }
+        expectFailure(.photoHasThatSize, file, option: "resize", pictureSize: PictureSize(width: 800))
+        expectFailure(.photoTooBig, file, option: "resize", pictureSize: PictureSize(width: 20000))
+    }
+
+    func testResizeKeepsTypeAndTransparency() throws {
+        for (name, type, ext) in [("a.jpg", UTType.jpeg, "jpg"), ("b.png", .png, "png"), ("c.tiff", .tiff, "jpg"), ("d.bmp", .bmp, "jpg")] {
+            let result = try convert(photo(name, type, halves(100, 100)), option: "resize", pictureSize: PictureSize(width: 50))
+            XCTAssertEqual(result.pathExtension, ext)
+            XCTAssertEqual(try read(result).image.width, 50)
+        }
+        let logo = try photo("logo.png", .png, halves(200, 200, transparent: true))
+        let result = try read(convert(logo, option: "resize", pictureSize: PictureSize(width: 400, height: 200, fit: .border))).image
+        assertColour(result, 0.02, 0.5, [0, 0, 0, 0])
+        assertColour(result, 0.35, 0.5, [255, 0, 0, 255])
+    }
+
+    func testResizeQuestion() throws {
+        let file = try photo("a.jpg", .jpeg, halves(400, 200), orientation: 6)
+        let asked = try XCTUnwrap(try question([file], option: "resize")?.picture)
+        XCTAssertEqual(asked.original?.width, 200, "shown upright")
+        XCTAssertTrue(asked.presets.contains(SizePreset(title: "Instagram portrait", width: 1080, height: 1350)))
+        XCTAssertNil(asked.check(PictureSize(width: 1080, height: 1350)))
+        XCTAssertNotNil(asked.check(PictureSize(width: 20000, height: 20000)))
+    }
+
+    // MARK: Enlarge
+
+    func testEnlarge() throws {
+        // The model shifts strong colours a little.
+        let file = try photo("small.jpg", .jpeg, halves(120, 80))
+        for (times, side) in [("2", 240), ("4", 480)] {
+            let result = try output(file, option: "enlarge", choice: times)
+            XCTAssertEqual(result.url.lastPathComponent, "small \(times)x.jpg")
+            let image = try read(result.url).image
+            XCTAssertEqual([image.width, image.height], [side, side * 2 / 3])
+            assertColour(image, 0.2, 0.5, [255, 0, 0, 255], within: 30)
+            assertColour(image, 0.8, 0.5, [0, 0, 255, 255], within: 30)
+        }
+        XCTAssertFalse(progress.isEmpty)
+        let logo = try read(convert(photo("logo.png", .png, halves(100, 100, transparent: true)), option: "enlarge", choice: "2")).image
+        assertColour(logo, 0.8, 0.5, [0, 0, 0, 0])
+        assertColour(logo, 0.2, 0.5, [255, 0, 0, 255], within: 30)
+    }
+
+    func testEnlargeRefusesHugePhotos() throws {
+        expectFailure(.tooLargeFor4x, try photo("a.jpg", .jpeg, halves(3000, 2000)), option: "enlarge", choice: "4")
+        expectFailure(.largeAlready, try photo("b.jpg", .jpeg, halves(5000, 3000)), option: "enlarge", choice: "2")
+    }
+
+    // MARK: Join
+
+    private func plain(_ width: Int, _ height: Int, _ red: Double, _ green: Double, _ blue: Double) -> CGImage {
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(srgbRed: red, green: green, blue: blue, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()!
+    }
+
+    private func joined(_ files: [URL], _ layout: String) throws -> URL { try XCTUnwrap(run(files, option: "join-photos", choice: layout).first).outcome.get().url }
+
+    func testJoinLongAndWide() throws {
+        // 10 comes after 2, as in Finder.
+        let files = [try photo("p10.jpg", .jpeg, plain(200, 100, 0, 0, 1)), try photo("p2.jpg", .jpeg, plain(100, 100, 1, 0, 0))]
+        let url = try joined(files, "long"), long = try read(url).image
+        XCTAssertEqual(url.lastPathComponent, "Joined.jpg")
+        XCTAssertEqual([long.width, long.height], [200, 300])
+        assertColour(long, 0.5, 0.3, [255, 0, 0, 255])
+        assertColour(long, 0.5, 0.9, [0, 0, 255, 255])
+        let wide = try read(joined(files, "wide")).image
+        XCTAssertEqual([wide.width, wide.height], [300, 100])
+        assertColour(wide, 0.1, 0.5, [255, 0, 0, 255])
+        assertColour(wide, 0.6, 0.5, [0, 0, 255, 255])
+    }
+
+    func testJoinGrid() throws {
+        let colours = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)]
+        let files = try colours.enumerated().map { try photo("g\($0.offset).png", .png, plain(300, 200, $0.element.0, $0.element.1, $0.element.2)) }
+        let url = try joined(files, "grid"), grid = try read(url).image
+        XCTAssertEqual(url.pathExtension, "png")
+        XCTAssertEqual([grid.width, grid.height], [605, 405])
+        assertColour(grid, 0.25, 0.25, [255, 0, 0, 255])
+        assertColour(grid, 0.75, 0.25, [0, 255, 0, 255])
+        assertColour(grid, 0.5, 0.75, [0, 0, 255, 255])
+        assertColour(grid, 0.05, 0.75, [255, 255, 255, 255])
+        let mixed = try read(joined([files[0], try photo("tall.jpg", .jpeg, plain(100, 400, 0, 1, 1))], "grid")).image
+        XCTAssertEqual([mixed.width, mixed.height], [807, 400], "squares")
+    }
+
+    func testJoinStaysWithinReason() {
+        for layout in [JoinPhotos.Layout.long, .wide, .grid] {
+            let plan = JoinPhotos.plan(Array(repeating: CGSize(width: 4032, height: 3024), count: 100), layout)
+            XCTAssertLessThanOrEqual(max(plan.size.width, plan.size.height), 30_100)
+            XCTAssertLessThanOrEqual(plan.size.width * plan.size.height, 101_000_000)
+            XCTAssertEqual(plan.boxes.count, 100)
+            XCTAssertTrue(plan.boxes.allSatisfy { CGRect(origin: .zero, size: plan.size).contains($0) })
+        }
+    }
+
+    func testJoinLeavesOutDamagedPhotos() throws {
+        let good = try [photo("a.jpg", .jpeg, plain(50, 50, 1, 0, 0)), photo("b.jpg", .jpeg, plain(50, 50, 1, 0, 0))]
+        let results = run(good + [try write("junk", "c.jpg")], option: "join-photos", choice: "wide")
+        XCTAssertEqual(results.count, 2)
+        XCTAssertNoThrow(try results[0].outcome.get())
+        XCTAssertThrowsError(try results[1].outcome.get()) { XCTAssertEqual($0 as? ConversionError, .damaged) }
+        let alone = run([good[0], try write("junk", "d.jpg")], option: "join-photos", choice: "wide")
+        XCTAssertTrue(alone.allSatisfy { (try? $0.outcome.get()) == nil })
+        XCTAssertEqual(try question(good, option: "join-photos")?.choice?.choices.map(\.id), ["long", "wide", "grid"])
+    }
+
+    // MARK: SVG
+
+    private func svg(_ inside: String, _ name: String = "logo.svg", size: String = "viewBox=\"0 0 100 50\"", before: String = "") throws -> URL {
+        try write("\(before)<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \(size)>\(inside)</svg>", name)
+    }
+
+    func testSVGToPNG() throws {
+        let style = "<style>.a { fill: #ff0000 }</style><defs><rect id=\"r\" width=\"50\" height=\"50\"/></defs>"
+        let result = try convert(svg(style + "<use xlink:href=\"#r\" class=\"a\"/>"), option: "png")
+        XCTAssertEqual(result.lastPathComponent, "logo.png")
+        let image = try read(result).image
+        XCTAssertEqual([image.width, image.height], [2048, 1024])
+        assertColour(image, 0.25, 0.5, [255, 0, 0, 255])
+        assertColour(image, 0.75, 0.5, [0, 0, 0, 0])
+        for (size, expected) in [("width=\"3000\" height=\"1500\"", [3000, 1500]), ("width=\"24px\" height=\"48px\"", [1024, 2048])] {
+            let image = try read(convert(svg("<circle r=\"9\"/>", "s.svg", size: size), option: "png")).image
+            XCTAssertEqual([image.width, image.height], expected)
+        }
+        expectFailure(.damaged, try write("<svg", "bad.svg"), option: "png")
+        expectFailure(.damaged, try write("<html/>", "page.svg"), option: "png")
+        expectFailure(.empty, try save(Data(), "empty.svg"), option: "png")
+    }
+
+    /// Only pictures in the drawing's own folder may be used: nothing from elsewhere on the Mac, and nothing from the internet.
+    func testSVGReachesNothingOutsideItsFolder() throws {
+        let inner = folder.appendingPathComponent("inner")
+        try FileManager.default.createDirectory(at: inner.appendingPathComponent("parts"), withIntermediateDirectories: true)
+        let red = try Data(contentsOf: photo("secret.png", .png, plain(20, 20, 1, 0, 0)))
+        try red.write(to: inner.appendingPathComponent("parts/my own.png"))
+        try FileManager.default.createSymbolicLink(at: inner.appendingPathComponent("link.png"), withDestinationURL: folder.appendingPathComponent("secret.png"))
+        let outside = folder.appendingPathComponent("secret.png").path
+        func drawing(_ link: String, before: String = "", attribute: String = "href") throws -> URL {
+            try svg("<image \(attribute)=\"\(link)\" width=\"100\" height=\"50\" preserveAspectRatio=\"none\"/>", "inner/d.svg", before: before)
+        }
+        for link in ["parts/my%20own.png", "parts/my own.png", "./parts/../parts/my%20own.png"] {
+            let result = try output(drawing(link), option: "png")
+            assertColour(try read(result.url).image, 0.5, 0.5, [255, 0, 0, 255])
+            XCTAssertNil(result.note)
+        }
+        let nested = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"50\"><image href=\"\(outside)\" width=\"100\" height=\"50\"/></svg>".utf8).base64EncodedString()
+        let entity = "<!DOCTYPE svg [<!ENTITY e \"\(outside)\">]>"
+        var cases = [("../secret.png", "", "href"), (outside, "", "href"), (outside, "", "xlink:href"), ("file://\(outside)", "", "href"), ("link.png", "", "href"),
+                     ("&e;", entity, "href"), ("data:image/svg+xml;base64,\(nested)", "", "href"), ("%2e%2e/secret.png", "", "href")]
+        cases += [("http://127.0.0.1:9/a.png", "", "href"), ("//127.0.0.1/a.png", "", "href"), ("https://example.com/a.png", "", "xlink:href")]
+        for (link, before, attribute) in cases {
+            let result = try output(drawing(link, before: before, attribute: attribute), option: "png")
+            assertColour(try read(result.url).image, 0.5, 0.5, [0, 0, 0, 0])
+            if !link.hasPrefix("data:") {
+                XCTAssertEqual(result.note, "1 linked picture was left out", link)
+                let handed = String(decoding: try SVG(drawing(link, before: before, attribute: attribute)).data, as: UTF8.self)
+                XCTAssertFalse(handed.contains("secret") || handed.contains("127.0.0.1") || handed.contains("example.com"), link)
+            }
+        }
+    }
+
+    // MARK: App icon
+
+    func testAppIcon() throws {
+        let result = try output(photo("cat.jpg", .jpeg, halves(1600, 1200)), option: "app-icon")
+        XCTAssertEqual(result.url.lastPathComponent, "cat icon")
+        XCTAssertEqual(try contents(result), (AppIcon.sides.map { "cat \($0).png" } + ["cat.icns"]).sorted())
+        XCTAssertNil(result.note)
+        let large = try read(result.url.appendingPathComponent("cat 1024.png")).image
+        XCTAssertEqual([large.width, large.height], [1024, 1024])
+        assertColour(large, 0.1, 0.02, [255, 0, 0, 255])
+        assertColour(large, 0.9, 0.98, [0, 0, 255, 255])
+        let icon = try XCTUnwrap(CGImageSourceCreateWithURL(result.url.appendingPathComponent("cat.icns") as CFURL, nil))
+        let widths = (0..<CGImageSourceGetCount(icon)).compactMap { CGImageSourceCreateImageAtIndex(icon, $0, nil)?.width }
+        XCTAssertTrue(Set(widths).isSuperset(of: [16, 32, 128, 256, 512, 1024]), "\(widths)")
+    }
+
+    func testAppIconFromLogos() throws {
+        let logo = try output(photo("logo.png", .png, halves(400, 200, transparent: true)), option: "app-icon")
+        XCTAssertNotNil(logo.note)
+        let image = try read(logo.url.appendingPathComponent("logo 512.png")).image
+        assertColour(image, 0.25, 0.05, [0, 0, 0, 0])
+        assertColour(image, 0.25, 0.5, [255, 0, 0, 255])
+        let drawn = try output(svg("<rect width=\"100\" height=\"50\" fill=\"#00f\"/>", "v.svg"), option: "app-icon")
+        XCTAssertNil(drawn.note)
+        assertColour(try read(drawn.url.appendingPathComponent("v 256.png")).image, 0.5, 0.5, [0, 0, 255, 255])
     }
 
     func testStops() throws {

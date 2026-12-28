@@ -1,0 +1,9 @@
+name=resvg
+version=0.51.0
+url=https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-macos-aarch64.zip
+sha256=6720c6c1cea5ea65297571a49f765183c3074977a9e84554cdc036296c5c7b57
+licence=Apache-2.0 OR MIT
+licence_url=https://github.com/linebender/resvg/blob/v0.51.0/LICENSE-MIT
+source_url=https://github.com/linebender/resvg/tree/v0.51.0
+archive=zip
+program=resvg

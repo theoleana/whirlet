@@ -71,6 +71,9 @@ struct Photo {
         self.details = details
     }
 
+    /// A new picture without a date, camera or place.
+    init(plain image: CGImage) { self.init(image: image, details: [:]) }
+
     /// The same photo with another picture in it.
     func replacing(image: CGImage) -> Photo { Photo(image: image, details: details) }
 

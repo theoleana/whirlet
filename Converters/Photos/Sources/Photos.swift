@@ -5,10 +5,11 @@ import ImagePDF
 public let converters: [any Converter] = [
     ConvertPhoto(id: "photo-to-jpg", option: .jpg, format: .jpg, skipping: ["jpg", "jpeg", "jpe"]),
     ConvertPhoto(id: "photo-to-png", option: .png, format: .png, skipping: ["png"]),
-    ShrinkPhoto(format: .jpg, order: 201),
-    ShrinkPhoto(format: .heic, order: 202),
-    ShrinkPhoto(format: .webp, order: 203),
+    ShrinkPhoto(format: .jpg, order: 510),
+    ShrinkPhoto(format: .heic, order: 520),
+    ShrinkPhoto(format: .webp, order: 530),
     LimitPhoto(), CutOut(), NoLocation(), PhotoText(),
+    ResizePhoto(), EnlargePhoto(), JoinPhotos(), SVGToPNG(), AppIcon(),
 ]
 
 /// Another file type at full size: for example an iPhone's HEIC to JPG.
@@ -40,7 +41,7 @@ struct ShrinkPhoto: FileConverter {
         info = ConverterInfo(
             id: "small-\(format.rawValue)",
             option: WheelOption(id: "small-\(format.rawValue)", title: "Small \(format.title)", symbol: "photo.badge.arrow.down", order: order,
-                                failureTitle: "Couldn't make {files} smaller", group: .tools),
+                                failureTitle: "Couldn't make {files} smaller"),
             accepts: ImagePDF.types.filter { $0 != "gif" },  // It would lose its movement.
             produces: [format.rawValue], tools: format == .webp ? [Photo.cwebp] : [])
     }

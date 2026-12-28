@@ -1,0 +1,9 @@
+name=realesrgan
+version=0.2.0
+url=https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases/download/v0.2.0/realesrgan-ncnn-vulkan-v0.2.0-macos.zip
+sha256=f1cc31f13398126ddec25a186b9e50c7ab3e4f2bc011d0222331b43ce2037d3b
+licence=MIT, with BSD-3-Clause and Apache-2.0 parts
+licence_url=https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/blob/v0.2.0/LICENSE
+source_url=https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/tree/v0.2.0
+archive=zip
+program=realesrgan-ncnn-vulkan-v0.2.0-macos/realesrgan-ncnn-vulkan

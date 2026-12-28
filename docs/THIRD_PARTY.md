@@ -25,6 +25,9 @@ These are separate programs that the app starts. They aren't in this repository.
 | [FFmpeg](https://ffmpeg.org) 9.1, built by [Martin Riedl](https://ffmpeg.martin-riedl.de), with x264, x265 and others | Video and sound | GPL-3.0-or-later | [FFmpeg](https://ffmpeg.org/download.html), [build script](https://git.martin-riedl.de/ffmpeg/build-script) |
 | [7-Zip](https://www.7-zip.org) 26.06 | Zip and Unzip | [LGPL-2.1-or-later, parts BSD, and the unRAR restriction](https://www.7-zip.org/license.txt) | [7-Zip](https://github.com/ip7z/7zip) |
 | [cwebp](https://developers.google.com/speed/webp) from libwebp 1.6.0 | WebP pictures | [BSD-3-Clause](https://chromium.googlesource.com/webm/libwebp/+/refs/heads/main/COPYING) | [libwebp](https://chromium.googlesource.com/webm/libwebp) |
+| [resvg](https://github.com/linebender/resvg) 0.51.0 | SVG drawings | [Apache-2.0 or MIT](https://github.com/linebender/resvg/blob/v0.51.0/LICENSE-MIT), [its libraries](../licences/resvg-rust-libraries.txt) | [resvg](https://github.com/linebender/resvg/tree/v0.51.0) |
+| [Real-ESRGAN ncnn Vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan) 0.2.0, with ncnn, MoltenVK and others | Enlarging photos | [MIT, BSD-3-Clause and Apache-2.0](../licences/realesrgan-0.2.0.txt) | [Program](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/tree/v0.2.0) |
+| The model realesrgan-x4plus from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) 0.2.5.0 | Enlarging photos | [BSD-3-Clause](https://github.com/xinntao/Real-ESRGAN/blob/v0.2.5.0/LICENSE) | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/tree/v0.2.5.0) |
 
 7-Zip's RAR code may not be used to make a program that creates RAR files. This app only opens them.
 
