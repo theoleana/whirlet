@@ -5,8 +5,13 @@
 - **Compress**: H.264 at up to 1080p. Saved as "name compressed".
 - **MP3, M4A, WAV**: from sound files, or just the sound of a video. AAC sound goes into M4A unchanged. Titles and covers are kept.
 - **Size limit**: two-pass encoding for a number of bytes; lowers the picture size when there is little room.
+- **Mute**: H.264 and HEVC pictures are kept exactly; others are encoded again.
+- **1.5x speed, 2x speed**: voices keep their pitch. At most 60 pictures a second.
+- **Trim**: keeps one part, exact to the picture, so it is encoded again. Not on the wheel until the app can ask for the times.
+- **Join**: several sound files into one, in Finder's name order. All MP3 stays MP3, all WAV stays WAV, anything else becomes M4A.
 
 Choices and limits:
+- Edited videos are always MP4.
 - HDR videos become normal colours. Subtitles and extra sound tracks are left out. The place where an iPhone video was taken isn't kept.
 - .ts videos aren't accepted, because program code uses the same ending.
 - A cut-off video is refused by comparing lengths. A cut-off MP3 can't be recognised, because MP3s don't state their length reliably.

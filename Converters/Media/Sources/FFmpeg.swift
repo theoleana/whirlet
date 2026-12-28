@@ -11,19 +11,21 @@ enum FFmpeg {
     static func input(_ file: URL) -> [String] { ["-protocol_whitelist", "file", "-format_whitelist", formats, "-i", "file:\(file.path)"] }
 
     /// Makes `result` from `media`. Everything is written to a temporary folder first.
-    static func make(_ result: URL, from media: Media, _ arguments: [String], job: Job, saying text: String, part: ClosedRange<Double> = 0...1) throws {
-        try run(input(media.file) + arguments + ["file:\(result.path)"], for: media, job: job, saying: text, part: part)
+    static func make(_ result: URL, from media: Media, _ arguments: [String], job: Job, saying text: String, part: ClosedRange<Double> = 0...1,
+                     start: Double = 0, length: Double? = nil) throws {
+        // Before the input, "-ss" skips quickly and still starts at the exact picture.
+        try run((start > 0 ? ["-ss", String(start)] : []) + input(media.file) + arguments + ["file:\(result.path)"], length: length ?? media.duration, job: job, saying: text, part: part)
         guard let size = try? result.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { throw ConversionError.mediaFailed }
     }
 
-    /// `part` is the share of the whole job that this run is, for the progress display.
-    static func run(_ arguments: [String], for media: Media, job: Job, saying text: String, part: ClosedRange<Double> = 0...1) throws {
+    /// `length` is how many seconds the result will last, if known. `part` is the share of the whole job that this run is, for the progress display.
+    static func run(_ arguments: [String], length: Double?, job: Job, saying text: String, part: ClosedRange<Double> = 0...1) throws {
         job.report(part.lowerBound > 0 ? part.lowerBound : nil, text)
         // Allows far slower than real time, but never hangs for good.
-        let timeout = min(6 * 3600, 600 + (media.duration ?? 1800) * 10)
+        let timeout = min(6 * 3600, 600 + (length ?? 1800) * 10)
         var furthest = 0.0  // FFmpeg sometimes steps back a little at the end.
         let done = try job.run(tool.locate(), ["-hide_banner", "-nostdin", "-y", "-v", "error", "-nostats", "-stats_period", "0.2", "-progress", "pipe:1"] + arguments, timeout: timeout) { line in
-            guard let total = media.duration, total > 0, line.hasPrefix("out_time_us="), let done = Double(line.dropFirst(12)), done > 0 else { return }
+            guard let total = length, total > 0, line.hasPrefix("out_time_us="), let done = Double(line.dropFirst(12)), done > 0 else { return }
             furthest = max(furthest, min(done / 1_000_000 / total, 1))
             job.report(part.lowerBound + furthest * (part.upperBound - part.lowerBound), text)
         }
@@ -77,8 +79,8 @@ struct Media {
     }
 
     /// A result much shorter than the original means the original was cut off.
-    func checkLength(of result: URL, job: Job) throws {
-        guard let duration, let made = try Media(result, job: job).duration else { return }
+    func checkLength(of result: URL, expected: Double? = nil, job: Job) throws {
+        guard let duration = expected ?? duration, let made = try Media(result, job: job).duration else { return }
         if made < duration * 0.95 - 1 { throw ConversionError.damaged }
     }
 

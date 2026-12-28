@@ -149,7 +149,7 @@ struct VideoSizeLimit {
 
         let common = ["-c:v", "libx264", "-preset", "medium", "-b:v", "\(Int(picture))k", "-passlogfile", folder.appendingPathComponent("pass").path,
                       "-vf", VideoSettings.filter(video, shortSide: side), "-fpsmax", "30"]
-        try FFmpeg.run(FFmpeg.input(media.file) + ["-map", "0:V:0"] + common + ["-pix_fmt", "yuv420p", "-pass", "1", "-f", "null", "-"], for: media, job: job, saying: "Looking at the video", part: 0...0.35)
+        try FFmpeg.run(FFmpeg.input(media.file) + ["-map", "0:V:0"] + common + ["-pix_fmt", "yuv420p", "-pass", "1", "-f", "null", "-"], length: duration, job: job, saying: "Looking at the video", part: 0...0.35)
         try FFmpeg.make(result, from: media, VideoSettings.tracks + common + ["-pass", "2"] + VideoSettings.sound(sound) + VideoSettings.playable, job: job,
                         saying: "Making the video smaller", part: 0.35...1)
     }

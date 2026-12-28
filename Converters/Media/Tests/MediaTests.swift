@@ -121,6 +121,99 @@ final class MediaTests: ConverterTestCase {
         XCTAssertEqual(size.check(50_000), "Even the smallest version of long.mp4 is about 0.1 MB.")
     }
 
+    /// A video whose picture is red for a second, then green, then blue.
+    private func colours(_ name: String = "colours.mp4") throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        var arguments = ["-v", "error"]
+        for name in ["red", "lime", "blue"] { arguments += ["-f", "lavfi", "-i", "color=\(name):size=320x180:rate=30:duration=1"] }
+        arguments += ["-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-filter_complex", "[0][1][2]concat=n=3[v]", "-map", "[v]", "-map", "3:a"]
+        try tool(FFmpeg.tool.locate().path, arguments + h264 + ["-g", "300", url.path])
+        return url
+    }
+
+    /// "red", "green" or "blue" at a moment, read by Apple's framework.
+    private func colour(_ url: URL, at seconds: Double) throws -> String {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let done = expectation(description: "picture")
+        var image: CGImage?
+        generator.generateCGImageAsynchronously(for: CMTime(seconds: seconds, preferredTimescale: 600)) { picture, _, _ in image = picture; done.fulfill() }
+        wait(for: [done], timeout: 20)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            .draw(try XCTUnwrap(image), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return ["red", "green", "blue"][pixel[0..<3].indices.max { pixel[$0] < pixel[$1] }!]
+    }
+
+    private func trimmed(_ file: URL, _ start: Double, _ end: Double?) throws -> URL { try TrimVideo().trim(file, to: TimeRange(start: start, end: end), job: Job()).url }
+
+    func testTrimIsExact() throws {
+        let file = try colours()
+        let middle = try trimmed(file, 1, 2)
+        XCTAssertEqual(middle.lastPathComponent, "colours trimmed.mp4")
+        XCTAssertEqual(try facts(middle).seconds, 1, accuracy: 0.08)
+        XCTAssertEqual(try colour(middle, at: 0), "green")
+        XCTAssertEqual(try colour(middle, at: 0.9), "green")
+        XCTAssertTrue(try facts(middle).sound)
+        let rest = try trimmed(file, 1.5, nil)
+        XCTAssertEqual(try facts(rest).seconds, 1.5, accuracy: 0.08)
+        XCTAssertEqual(try colour(rest, at: 0.1), "green")
+        XCTAssertEqual(try colour(rest, at: 1), "blue")
+        XCTAssertThrowsError(try trimmed(file, 5, nil)) { XCTAssertEqual($0 as? ConversionError, .trimBeyondEnd) }
+    }
+
+    func testMuteKeepsThePictureExactly() throws {
+        for (name, codec) in [("a.mp4", ["-c:v", "libx264", "-pix_fmt", "yuv420p"]), ("b.mov", ["-c:v", "libx265", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"])] {
+            let file = try sample(name, codec + ["-c:a", "aac"])
+            let result = try convert(file, option: "mute")
+            XCTAssertTrue(result.lastPathComponent.hasSuffix(" muted.mp4"))
+            let (before, after) = (try facts(file), try facts(result))
+            XCTAssertFalse(after.sound)
+            XCTAssertEqual(after.codec, before.codec)
+            XCTAssertEqual(after.seconds, 2, accuracy: 0.1)
+            expectFailure(.alreadySilent, result, option: "mute")
+        }
+        XCTAssertEqual(try facts(convert(sample("c.webm", seconds: 1, ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-c:a", "libopus"]), option: "mute")).codec, "avc1")
+    }
+
+    func testSpeedKeepsThePitch() throws {
+        let file = try colours()
+        for (option, name, seconds) in [("speed-2", "colours 2x.mp4", 1.5), ("speed-1-5", "colours 1.5x.mp4", 2.0)] {
+            let result = try convert(file, option: option)
+            XCTAssertEqual(result.lastPathComponent, name)
+            XCTAssertEqual(try facts(result).seconds, seconds, accuracy: 0.1)
+            XCTAssertEqual(try colour(result, at: seconds / 2), "green")
+            XCTAssertEqual(try colour(result, at: seconds * 0.9), "blue")
+            XCTAssertEqual(try pitch(convert(result, option: "wav")), 440, accuracy: 12)
+        }
+        let silent = try sample("silent.mp4", tone: false, ["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        XCTAssertEqual(try facts(convert(silent, option: "speed-2")).seconds, 1, accuracy: 0.1)
+    }
+
+    /// Low, then high: the order must follow the names, whatever order the files arrive in.
+    func testJoin() throws {
+        func tone(_ name: String, _ frequency: Int, _ options: [String] = []) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            try tool(FFmpeg.tool.locate().path, ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=\(frequency):duration=2"] + options + [url.path])
+            return url
+        }
+        let ten = try tone("memo 10.m4a", 880), two = try tone("memo 2.wav", 440, ["-ar", "16000"]), junk = try write("not sound", "memo 3.mp3")
+        let results = run([ten, junk, two], option: "join")
+        XCTAssertEqual(results.count, 2)
+        let joined = try results[0].outcome.get().url
+        XCTAssertEqual(joined.lastPathComponent, "Joined.m4a")
+        XCTAssertThrowsError(try results[1].outcome.get()) { XCTAssertEqual($0 as? ConversionError, .damaged) }
+        XCTAssertEqual(try facts(joined).seconds, 4, accuracy: 0.15)
+        for (start, frequency) in [("0.5", 440.0), ("2.5", 880.0)] {
+            let piece = folder.appendingPathComponent("piece \(start).wav")
+            try tool(FFmpeg.tool.locate().path, ["-v", "error", "-ss", start, "-t", "1", "-i", joined.path, piece.path])
+            XCTAssertEqual(try pitch(piece), frequency, accuracy: 10)
+        }
+        XCTAssertEqual(try run([tone("a.mp3", 440), tone("b.mp3", 440)], option: "join")[0].outcome.get().url.lastPathComponent, "Joined.mp3")
+        XCTAssertEqual(run([two, junk], option: "join").compactMap { try? $0.outcome.get() }.count, 0)
+    }
+
     func testGIF() throws {
         let result = try convert(sample("clip.mp4", h264), option: "gif")
         let source = try XCTUnwrap(CGImageSourceCreateWithURL(result as CFURL, nil))
@@ -167,7 +260,7 @@ final class MediaTests: ConverterTestCase {
                    try write("#EXTM3U\n#EXTINF:1,\nhttps://example.com/a.ts\n", "playlist.mov")]
         let empty = try save(Data(), "empty.mov")
         let before = try names
-        for option in ["mp4", "compress", "mp3", "m4a", "wav"] {
+        for option in ["mp4", "compress", "mp3", "m4a", "wav", "mute", "speed-2"] {
             for file in bad { expectFailure(.damaged, file, option: option) }
             expectFailure(.empty, empty, option: option)
         }
