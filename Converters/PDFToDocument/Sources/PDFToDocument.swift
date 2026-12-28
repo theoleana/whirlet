@@ -1,7 +1,7 @@
 import ConverterCore
 import Foundation
 
-public let converters: [any Converter] = [PDFToWord(), PDFToMarkdown()]
+public let converters: [any Converter] = [PDFToWord(), PDFToMarkdown(), PDFToExcel()]
 
 struct PDFToWord: FileConverter {
     let info = ConverterInfo(

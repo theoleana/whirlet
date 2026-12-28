@@ -1,6 +1,6 @@
 # PDFToDocument
 
-Two converters that share one page reader: PDF to Word (.docx) and PDF to Markdown (.md).
+Three converters that share one page reader: PDF to Word (.docx), to Markdown (.md), and its tables to Excel (.xlsx).
 
 A PDF only says where each letter goes, so `DocumentReader` and `Builder` work out headings, paragraphs, lists, tables, code and
 pictures from positions, sizes and fonts. The result flows like a normal document; it doesn't copy the page layout.
@@ -11,6 +11,8 @@ pictures from positions, sizes and fonts. The result flows like a normal documen
 - Running titles, page numbers and logos that repeat are left out. Slides stay separate.
 - Markdown with pictures is saved as a folder with the .md file and the pictures; without any, as a single .md file.
 - Scans have no text: the message sends the owner to Searchable first. Its result works here.
+- Excel gets one sheet for each table. A table that runs on over the next page comes back in one piece, without the repeated headings.
+  Only what is surely a number becomes one: "007", dates and phone numbers stay text. Tables with decimal commas are recognised as such.
 
 Known limits:
 - Formulas come out as loose symbols. Charts and drawings made of lines are left out (photos and other pictures are kept).
