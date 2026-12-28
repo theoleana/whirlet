@@ -2,8 +2,8 @@
 
 - **JPG, PNG**: other picture types at full size (JPG quality 0.92). HEIC to JPG is the main use.
 - **Small JPG, Small HEIC, Small WebP**: lower quality, and at most 4000 pixels on the longer side. Saved as "name compressed".
-- `PhotoSizeLimit`: fits a photo under a number of bytes, first by quality, then by pixels. JPG, HEIC and WebP keep their type;
-  others become JPG, or WebP if they are transparent. Not on the wheel until the app can ask for a limit.
+- **Size limit**: fits a photo under a number of bytes, first by quality, then by pixels. JPG, HEIC and WebP keep their type;
+  others become JPG, or WebP if they are transparent.
 
 Choices and limits:
 - Date, camera and place are kept. The picture is turned upright, so no program shows it sideways.

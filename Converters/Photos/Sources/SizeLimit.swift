@@ -1,5 +1,20 @@
 import ConverterCore
 import Foundation
+import ImagePDF
+
+/// The user picks how big the copy may be.
+struct LimitPhoto: FileConverter {
+    let info = ConverterInfo(
+        id: "photo-size-limit", option: .sizeLimit,
+        accepts: ImagePDF.types.filter { $0 != "gif" },  // It would lose its movement.
+        produces: ["jpg", "heic", "webp"], tools: [Photo.cwebp])
+
+    func input(for files: [URL]) throws -> InputRequest? { .sizeLimit() }
+
+    func convert(_ file: URL, job: Job) throws -> Output {
+        try PhotoSizeLimit(limit: job.sizeLimit()).convert(file, job: job)
+    }
+}
 
 /// Makes a photo fit under a number of bytes, losing as little as possible: first quality, then pixels.
 struct PhotoSizeLimit {

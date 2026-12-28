@@ -131,15 +131,16 @@ final class PhotosTests: ConverterTestCase {
         for (ext, type) in types {
             let file = try photo("\(ext).\(ext)", type, grainyPicture(1200), quality: 1)
             for limit in [300_000, 40_000] {
-                let output = try PhotoSizeLimit(limit: limit).convert(file, job: Job())
+                let output = try output(file, option: "size-limit", sizeLimit: limit)
                 let size = try Data(contentsOf: output.url).count
                 XCTAssertLessThanOrEqual(size, limit)
                 XCTAssertGreaterThan(size, limit / 2, "\(ext) at \(limit): needlessly small")
                 XCTAssertEqual(output.url.pathExtension, ext == "png" ? "jpg" : ext)
                 _ = try read(output.url)
             }
-            XCTAssertThrowsError(try PhotoSizeLimit(limit: 50_000_000).convert(file, job: Job())) { XCTAssertEqual($0 as? ConversionError, .photoFits) }
-            XCTAssertThrowsError(try PhotoSizeLimit(limit: 100).convert(file, job: Job())) { XCTAssertEqual($0 as? ConversionError, .photoLimitTooSmall) }
+            expectFailure(.photoFits, file, option: "size-limit", sizeLimit: 50_000_000)
+            expectFailure(.photoLimitTooSmall, file, option: "size-limit", sizeLimit: 100)
+            XCTAssertNotNil(try question([file], option: "size-limit")?.size)
         }
     }
 
