@@ -191,8 +191,10 @@ open class ConverterTestCase: XCTestCase {
     /// A picture with a smooth gradient and a little grain, like a photo.
     public func grainyPicture(_ side: Int) -> CGImage {
         var pixels = [UInt8](repeating: 255, count: side * side * 4)
+        var seed: UInt64 = 1  // The same grain every time, or a test could fail by chance.
         for i in 0..<(side * side) {
-            let grain = Int.random(in: -8...8)
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let grain = Int(seed >> 33) % 17 - 8
             pixels[i * 4] = UInt8(clamping: (i % side) * 255 / side + grain)
             pixels[i * 4 + 1] = UInt8(clamping: (i / side) * 255 / side + grain)
             pixels[i * 4 + 2] = UInt8(clamping: 100 + grain)
