@@ -23,7 +23,7 @@ FFmpeg 9.1 was built by Martin Riedl (https://ffmpeg.martin-riedl.de) with the s
 The other archives hold FFmpeg, the libraries built into it, and 7-Zip. rav1e-crates has the Rust libraries that rav1e uses.
 Whirlet's own source code, with libmobi, is at https://github.com/theoleana/whirlet, under the tag v$version.
 EOF
-(cd "$sources" && grep -v '^#' "$ROOT/scripts/ffmpeg-sources.tsv" | cut -f1 | tar -cf "$out/Whirlet-$version-sources.tar" README.txt -T -)
+(cd "$sources" && { echo README.txt; grep -v '^#' "$ROOT/scripts/ffmpeg-sources.tsv" | cut -f1; } | tar -c -f "$out/Whirlet-$version-sources.tar" -T -)
 
 FC_RELEASE=1 scripts/build.sh --release
 work="$(mktemp -d "$ROOT/.build/dmg.XXXXXX")"
