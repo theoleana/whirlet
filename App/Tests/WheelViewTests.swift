@@ -11,20 +11,13 @@ final class WheelViewTests: XCTestCase {
     override func setUp() {
         _ = NSApplication.shared
         panel = WheelPanel(segments: [.pdf])
-        pasteboard = NSPasteboard.withUniqueName()
+        // Not withUniqueName(): its names can clash between test processes that start at the same moment.
+        pasteboard = NSPasteboard(name: .init("file-converter-test-\(UUID().uuidString)"))
     }
 
     override func tearDown() { pasteboard.releaseGlobally() }
 
-    /// macOS now and then refuses to fill a new clipboard when many tests run at once; then use another.
-    private func fill(_ files: [URL]) throws {
-        for _ in 0..<10 {
-            if pasteboard.writeObjects(files as [NSURL]) { return }
-            pasteboard.releaseGlobally()
-            pasteboard = NSPasteboard.withUniqueName()
-        }
-        XCTFail("could not fill the test clipboard")
-    }
+    private func fill(_ files: [URL]) throws { XCTAssertTrue(pasteboard.writeObjects(files as [NSURL])) }
 
     private let onSegment = NSPoint(x: 150, y: 230), onHub = NSPoint(x: 150, y: 150), inCorner = NSPoint(x: 3, y: 3)
 
