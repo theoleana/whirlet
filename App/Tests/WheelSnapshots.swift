@@ -35,7 +35,7 @@ final class WheelSnapshots: XCTestCase {
         }
         // The real options for each kind of drop. One ring: one slice highlighted. Groups: each of them opened.
         let catalog = Catalog(ConverterRegistry.allConverters)
-        for (label, names) in [("pdf", ["a.pdf"]), ("pdfs", ["a.pdf", "b.pdf"]), ("photo", ["a.jpg"]), ("heic", ["a.heic"]),
+        for (label, names) in [("pdf", ["a.pdf"]), ("pdfs", ["a.pdf", "b.pdf"]), ("photo", ["a.jpg"]), ("heic", ["a.heic"]), ("photovideo", ["a.jpg", "b.mov"]), ("mp4", ["a.mp4"]), ("recordings", ["a.m4a", "b.mp3"]), ("photopdf", ["a.jpg", "b.pdf"]),
                                ("photos", ["a.jpg", "b.heic", "c.png"]), ("video", ["a.mov"]), ("audio", ["a.wav"]),
                                ("word", ["a.docx"]), ("mixed", ["a.pdf", "b.docx"]), ("eight", ["a.jpg", "b.heic", "c.png"])] {
             var real = catalog.options(for: names.map { URL(fileURLWithPath: "/\($0)") })

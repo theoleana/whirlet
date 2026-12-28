@@ -1,5 +1,10 @@
 import AppKit
 
+// For checks after a release: what macOS says about opening at login, and which build this is. Changes nothing.
+if CommandLine.arguments.contains("--status") {
+    print("build \(Build.commit), opens at login: \(LoginItem(defaults: .standard).state)")
+    exit(0)
+}
 let app = NSApplication.shared
 // Two copies would both answer the same drag. The one that is already running stays.
 if let id = Bundle.main.bundleIdentifier,
