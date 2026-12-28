@@ -8,6 +8,7 @@ public final class Job {
 
     private let secret: Secret?
     private let limit: Int?
+    private let words: String?
 
     private var handler: ((JobProgress) -> Void)?
     private var file = 1, files = 1
@@ -19,15 +20,17 @@ public final class Job {
     private var usedDestination = false, missedDestination = false
 
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
-    public init(password: Secret? = nil, sizeLimit: Int? = nil) {
+    public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil) {
         secret = password
         limit = sizeLimit
+        words = text.flatMap { try? TextQuestion.text(from: $0).get() }
     }
 
     public convenience init(answer: InputAnswer) {
         switch answer {
         case .password(let secret): self.init(password: secret)
         case .sizeLimit(let bytes): self.init(sizeLimit: bytes)
+        case .text(let text): self.init(text: text)
         }
     }
 
@@ -36,6 +39,13 @@ public final class Job {
     public func sizeLimit() throws -> Int {
         guard let limit else { throw ConversionError.noSizeLimit }
         return limit
+    }
+
+    /// The text the user typed: one line, trimmed, never empty, at most `TextQuestion.longest` characters.
+    /// Only for converters whose `input` asks for it.
+    public func text() throws -> String {
+        guard let words else { throw ConversionError.noTextTyped }
+        return words
     }
 
     // MARK: What was saved

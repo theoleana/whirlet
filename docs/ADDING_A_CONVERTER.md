@@ -111,6 +111,25 @@ yourself: `try convert(file, password: "tiger-42")`, also on `run`, `output` and
 `check`, and fail if the password shows up in a result's name, note or message, so use something distinctive.
 By hand: `CheckConverters --run <option> file.pdf` reads it from standard input.
 
+## Asking for text
+
+For something that isn't secret, such as a watermark. `input(for:)` works as for a password.
+
+```swift
+func input(for files: [URL]) throws -> InputRequest? {
+    .text(title: "Add a watermark", hint: "It goes across every page.", placeholder: "Such as Draft", suggested: "Confidential", button: "Add Watermark") { text in
+        canDraw(text) ? nil : "This font can't show that text."
+    }
+}
+func convert(_ file: URL, job: Job) throws -> Output {
+    let text = try job.text()           // one line, trimmed, never empty, at most 200 characters
+```
+
+Only `title` is required. The text may appear in names and messages: saving makes any name safe ("/" becomes "-", and long names are cut).
+Put it after the file's own name, because a name that starts with a dot is hidden in Finder.
+In tests: `try convert(file, text: "Draft")`, also on `run`, `output`, `expectFailure` and `checkStoppingLeavesNothing`.
+`try question([file])?.text?.check("Draft")` tries your check.
+
 ## Long jobs: progress and Cancel
 
 Everything has a Cancel button already. To show how far you are, report it. Call it as often as you like, from any thread:

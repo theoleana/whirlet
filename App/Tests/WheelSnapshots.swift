@@ -82,8 +82,8 @@ final class WheelSnapshots: XCTestCase {
         point(solid, 0, 70)
         try capture(solid, over: .stripes, to: "\(folder)/two-reduce-transparency.png")
         for name in [NSAppearance.Name.aqua, .darkAqua] {
-          for kind in ["password", "size"] {
-            let question = InputWindow(kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
+          for kind in ["password", "size", "text"] {
+            let question = InputWindow(kind == "text" ? .text(title: "Add a watermark", hint: "It goes across every page.", suggested: "Confidential", button: "Add Watermark") : kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
             question.first.stringValue = "tiger-42"
             question.second.stringValue = "tiger-4"
             question.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))

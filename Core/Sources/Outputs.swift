@@ -114,11 +114,19 @@ extension Job {
         return item
     }
 
+    /// A name may hold what the user typed. So it can't point to another folder or hold invisible line breaks,
+    /// and it is cut to the 255 bytes that macOS allows, keeping the ending.
+    static func fileName(_ base: String, ending: String) -> String {
+        var name = String(String.UnicodeScalarView(base.unicodeScalars.map { $0 == "/" ? "-" : $0.properties.generalCategory == .control ? " " : $0 }))
+        while name.utf8.count + ending.utf8.count > 255, !name.isEmpty { name.removeLast() }
+        return name + ending
+    }
+
     /// Tries names in turn. `create` returns false with errno set when it could not create the item.
     private func firstFree(in folder: URL, baseName: String, suffix: String, create: (URL) throws -> Bool) throws -> URL {
         for number in 1...9999 {
-            let name = number == 1 ? baseName : "\(baseName) \(number)"
-            let url = folder.appendingPathComponent(name + suffix, isDirectory: false)
+            let name = Self.fileName(baseName, ending: (number == 1 ? "" : " \(number)") + suffix)
+            let url = folder.appendingPathComponent(name, isDirectory: false)
             if try create(url) { return url }
             if errno != EEXIST { throw SaveProblem(why: String(cString: strerror(errno))) }
         }

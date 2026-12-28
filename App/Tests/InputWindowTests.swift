@@ -112,4 +112,33 @@ final class InputWindowTests: XCTestCase {
         wait { !limits.isEmpty }
         XCTAssertEqual(limits, [7_500_000])
     }
+
+    func testText() {
+        _ = NSApplication.shared
+        var texts: [String?] = []
+        let window = InputWindow(.text(title: "Add a watermark", placeholder: "Such as Draft", suggested: "Confidential") { $0 == "no" ? "Not that." : nil }) { _, answer in
+            if case .text(let text) = answer { texts.append(text) } else { texts.append(nil) }
+        }
+        func type(_ text: String) {
+            window.line.stringValue = text
+            window.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        }
+        XCTAssertNil(window.first.superview)
+        XCTAssertEqual(window.line.stringValue, "Confidential")
+        XCTAssertTrue(window.action.isEnabled)
+        type("  ")
+        XCTAssertFalse(window.action.isEnabled)
+        XCTAssertEqual(window.problem.stringValue, "")
+        type(String(repeating: "x", count: 201))
+        XCTAssertFalse(window.action.isEnabled)
+        XCTAssertEqual(window.problem.stringValue, "Use at most 200 characters. This is 201.")
+        type("no")
+        window.action.performClick(nil)
+        wait { !window.problem.stringValue.isEmpty }
+        XCTAssertEqual(window.problem.stringValue, "Not that.")
+        type(" Draft 2 ")
+        window.action.performClick(nil)
+        wait { !texts.isEmpty }
+        XCTAssertEqual(texts, ["Draft 2"])
+    }
 }

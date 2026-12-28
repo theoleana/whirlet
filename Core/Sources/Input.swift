@@ -12,8 +12,10 @@ public struct InputRequest: Sendable {
     public let button: String
     /// Says what is wrong with a password, in words for the user, or nil if it is right.
     public let check: @Sendable (Secret) -> String?
-    /// Set if this asks for a size limit; nil if it asks for a password.
+    /// Set if this asks for a size limit.
     public var size: SizeQuestion?
+    /// Set if this asks for a line of text. If neither is set, it asks for a password.
+    public var text: TextQuestion?
 
     /// Asks for a password in a field that hides it. Empty passwords are never accepted.
     ///
@@ -34,6 +36,16 @@ public struct InputRequest: Sendable {
                                  check: @escaping @Sendable (Int) -> String? = { _ in nil }) -> InputRequest {
         InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil },
                      size: SizeQuestion(presets: presets, suggested: suggested, perFile: perFile, check: check))
+    }
+
+    /// Asks for one line of text that isn't secret, such as a watermark. `job.text()` has it, trimmed and never empty.
+    ///
+    /// `placeholder` shows in grey while the field is empty; `suggested` is filled in and ready to be typed over.
+    /// `check` runs in the background with the trimmed text. If it returns a message, the app shows it and lets the user try again.
+    public static func text(title: String, hint: String? = nil, placeholder: String = "Text", suggested: String = "", button: String = "Continue",
+                            check: @escaping @Sendable (String) -> String? = { _ in nil }) -> InputRequest {
+        InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil },
+                     text: TextQuestion(placeholder: placeholder, suggested: suggested, check: check))
     }
 
     /// Whether what is typed so far can be submitted, and a message if it needs one.
@@ -74,11 +86,32 @@ public struct SizeQuestion: Sendable {
     }
 }
 
+public struct TextQuestion: Sendable {
+    /// In characters as people count them, so an emoji is one.
+    public static let longest = 200
+
+    public let placeholder: String
+    public let suggested: String
+    /// Says why this text can't be used, or nil.
+    public let check: @Sendable (String) -> String?
+
+    /// One line without spaces around it. The error is in words for the user, and empty while nothing is typed.
+    public static func text(from typed: String) -> Result<String, ConversionError> {
+        // Pasted line breaks and tabs become spaces.
+        let line = String(String.UnicodeScalarView(typed.unicodeScalars.map { $0.properties.generalCategory == .control || CharacterSet.newlines.contains($0) ? " " : $0 }))
+        let text = line.trimmingCharacters(in: .whitespaces.union(.controlCharacters))
+        if text.isEmpty { return .failure(ConversionError("")) }
+        guard text.count <= longest else { return .failure(ConversionError("Use at most \(longest) characters. This is \(text.count).")) }
+        return .success(text)
+    }
+}
+
 /// What the user answered.
 public enum InputAnswer: Sendable {
     case password(Secret)
     /// In bytes.
     case sizeLimit(Int)
+    case text(String)
 }
 
 /// A password. Printing, logging or dumping it shows only dots.
@@ -100,5 +133,6 @@ public struct Secret: Sendable, CustomStringConvertible, CustomDebugStringConver
 extension ConversionError {
     public static let noPassword = ConversionError("it needs a password")
     public static let noSizeLimit = ConversionError("it needs a size limit")
+    public static let noTextTyped = ConversionError("it needs some text")
     static let differentQuestions = ConversionError("these files need different answers, so drop them separately")
 }

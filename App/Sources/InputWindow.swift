@@ -1,7 +1,7 @@
 import AppKit
 import ConverterCore
 
-/// Asks for a password or a size limit after a drop, in a small ordinary window. Escape, Cancel and the close button all cancel.
+/// Asks for a password, a size limit or a line of text after a drop, in a small ordinary window. Escape, Cancel and the close button all cancel.
 final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     let panel: NSPanel
     let first = NSSecureTextField()
@@ -9,6 +9,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     /// The size limit in MB, and buttons that fill it in.
     let amount = NSTextField()
     let presets = NSSegmentedControl()
+    let line = NSTextField()
     let action: NSButton
     let problem = NSTextField(labelWithString: "")
     private let request: InputRequest
@@ -34,6 +35,15 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         }
         if let size = request.size {
             rows += sizeRows(size)
+        } else if let text = request.text {
+            line.stringValue = text.suggested
+            line.placeholderString = text.placeholder
+            line.delegate = self
+            line.usesSingleLineMode = true
+            line.cell?.isScrollable = true
+            line.setAccessibilityLabel(request.title)
+            line.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            rows.append(line)
         } else {
             first.placeholderString = "Password"
             second.placeholderString = "Same password again"
@@ -77,9 +87,12 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.delegate = self
-        panel.initialFirstResponder = request.size == nil ? first : amount
+        panel.initialFirstResponder = field
         check()
     }
+
+    /// Where typing goes.
+    private var field: NSTextField { request.size != nil ? amount : request.text != nil ? line : first }
 
     func ask(near point: NSPoint) {
         let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main
@@ -87,7 +100,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         previousApp = NSWorkspace.shared.frontmostApplication
         NSApp.activate(ignoringOtherApps: true)  // Typing must go here, not to Finder.
         panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(request.size == nil ? first : amount)
+        panel.makeFirstResponder(field)
     }
 
     func controlTextDidChange(_ notification: Notification) { check() }
@@ -128,6 +141,12 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             case .failure(let error): return (nil, error.message)
             }
         }
+        if request.text != nil {
+            switch TextQuestion.text(from: line.stringValue) {
+            case .success(let text): return (.text(text), nil)
+            case .failure(let error): return (nil, error.message)
+            }
+        }
         let typed = request.typed(first.stringValue, repeated: second.stringValue)
         return (typed.ready ? .password(Secret(first.stringValue)) : nil, typed.message)
     }
@@ -153,19 +172,20 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             switch answer {
             case .password(let secret): trouble = request.check(secret)
             case .sizeLimit(let bytes): trouble = request.size?.check(bytes)
+            case .text(let text): trouble = request.text?.check(text)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.finish != nil else { return }  // Cancelled meanwhile.
                 self.setBusy(false)
                 guard let trouble else { return self.end(answer) }
                 self.problem.stringValue = trouble
-                self.panel.makeFirstResponder(self.request.size == nil ? self.first : self.amount)  // Selects the text, so typing replaces it.
+                self.panel.makeFirstResponder(self.field)  // Selects the text, so typing replaces it.
             }
         }
     }
 
     private func setBusy(_ busy: Bool) {
-        ([action, first, second, amount, presets] as [NSControl]).forEach { $0.isEnabled = !busy }
+        ([action, first, second, amount, presets, line] as [NSControl]).forEach { $0.isEnabled = !busy }
     }
 
     @objc private func cancelled() { end(nil) }
@@ -187,7 +207,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 private final class InputPanel: NSPanel {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
-            let actions = ["v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:)), "a": #selector(NSText.selectAll(_:))]
+            let actions = ["v": #selector(NSText.paste(_:)), "c": #selector(NSText.copy(_:)), "x": #selector(NSText.cut(_:)), "a": #selector(NSText.selectAll(_:))]
             if let action = event.charactersIgnoringModifiers.flatMap({ actions[$0] }), NSApp.sendAction(action, to: nil, from: self) { return true }
         }
         return super.performKeyEquivalent(with: event)
