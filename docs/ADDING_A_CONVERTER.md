@@ -14,6 +14,7 @@
 5. Try it in a development app: `scripts/build.sh`, open the app from `build/`, and hold **Control** while dragging.
 6. Fill in `NOTES.md` and commit on the branch.
 7. `scripts/merge-converter.sh VideoToMP4`, then `scripts/remove-worktree.sh VideoToMP4`.
+   The merge also pushes `main` to GitHub. If it warns that only the push failed, the merge is done: fix the cause and run `git push origin main`.
 8. When the owner should get it: `scripts/release.sh` in the main checkout.
 
 One folder can hold a family (see `PDFToImages`): put several converters in the `converters` list.
