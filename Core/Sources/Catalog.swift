@@ -23,6 +23,15 @@ public struct Catalog {
             .sorted { ($0.order, $0.id) < ($1.order, $1.id) }
     }
 
+    /// One line per wheel group, such as "Pages: Split, Merge", for the help in the menu.
+    public var summary: [String] {
+        var groups: [WheelGroup] = []
+        for option in options where !groups.contains(where: { $0.id == option.group.id }) { groups.append(option.group) }
+        return groups.sorted { ($0.order, $0.id) < ($1.order, $1.id) }.map { group in
+            "\(group.title): " + options.filter { $0.group.id == group.id }.map(\.title).joined(separator: ", ")
+        }
+    }
+
     /// True if the option turns several files into one.
     public func combines(_ option: WheelOption) -> Bool { converters(for: option).contains { $0 is any CombiningConverter } }
 

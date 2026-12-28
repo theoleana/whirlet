@@ -150,6 +150,11 @@ final class CatalogTests: ConverterTestCase {
         }
     }
 
+    func testSummaryListsEveryOptionByGroup() {
+        let catalog = Catalog([Asking(), Fake("a", .text, ["pdf"]), Fake("b", .jpg, ["pdf"])])
+        XCTAssertEqual(catalog.summary, ["Convert: JPG, Text", "Tools: Lock"])
+    }
+
     func testSecretsNeverPrint() {
         let secret = Secret("tiger-42")
         var dumped = ""

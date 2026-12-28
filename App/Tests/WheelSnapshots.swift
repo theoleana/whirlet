@@ -31,6 +31,28 @@ final class WheelSnapshots: XCTestCase {
                 try capture(wheel, over: background, to: "\(folder)/\(name == .aqua ? "lightmode" : "darkmode")-\(background).png")
             }
         }
+        // The real options for one PDF and for two.
+        let catalog = Catalog(ConverterRegistry.allConverters)
+        for (files, names) in [("one", ["a"]), ("two", ["a", "b"])] {
+            let real = catalog.options(for: names.map { URL(fileURLWithPath: "/\($0).pdf") })
+            let slices = WheelMenu(real).slices.count
+            for name in [NSAppearance.Name.aqua, .darkAqua] {
+                for group in 0..<slices {
+                    let wheel = WheelView(segments: real)
+                    wheel.reducesMotion = { true }
+                    wheel.appearance = NSAppearance(named: name)
+                    let direction = Double(group) * 360 / Double(slices)
+                    point(wheel, direction, 70)
+                    point(wheel, direction + 5, 150)
+                    try capture(wheel, over: name == .aqua ? .light : .dark, to: "\(folder)/real-\(files)-\(name == .aqua ? "light" : "dark")-\(group).png")
+                }
+            }
+        }
+        for (name, details) in [("working", []), ("still-working", ["Still working. Large files, or the first use of a tool, can take a minute."])] {
+            let view = MessagePanel.makeView(Feedback(title: "Working on 1 file…", details: details), symbol: nil)
+            view.setFrameSize(view.fittingSize)
+            try capture(view, over: .light, to: "\(folder)/message-\(name).png")
+        }
         // Two levels, with made-up options like those of a PDF.
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let mode = name == .aqua ? "light" : "dark"

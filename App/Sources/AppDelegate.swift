@@ -104,8 +104,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint) {
         let count = files.count == 1 ? "1 file" : "\(files.count) files"
-        message.show(Feedback(title: "Working on \(count)…"), symbol: "arrow.triangle.2.circlepath", near: place, for: nil)
+        message.showWorking("Working on \(count)…", near: place)
         runningJobs += 1
+        showActivity()
         work.async { [catalog] in
             let results = catalog.run(option, on: files, job: job)
             let feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results)
@@ -116,12 +117,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
                     near: place, for: feedback.isFailure ? 8 : (feedback.details.isEmpty ? 2.5 : 4))
                 self.runningJobs -= 1
+                self.showActivity()
                 if self.isQuitting, self.runningJobs == 0 { NSApp.reply(toApplicationShouldTerminate: true) }
             }
         }
     }
 
     // MARK: Menu bar
+
+    /// The icon is filled while something is being converted, also if the message was dismissed.
+    private func showActivity() {
+        let base = Build.isDevelopment ? "hammer.circle" : "arrow.triangle.2.circlepath.circle"
+        statusItem?.button?.image = NSImage(systemSymbolName: runningJobs > 0 ? base + ".fill" : base,
+                                            accessibilityDescription: runningJobs > 0 ? "\(Build.name), working" : Build.name)
+    }
 
     private func showWelcome() {
         guard let area = NSScreen.main?.visibleFrame else { return }
@@ -134,15 +143,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeMenu() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: Build.isDevelopment ? "hammer.circle" : "arrow.triangle.2.circlepath.circle",
-                                     accessibilityDescription: Build.name)
         let menu = NSMenu()
         menu.autoenablesItems = false
-        for line in ["How to convert files", "1. Start dragging one or more files",
+        let help = ["How to convert files", "1. Start dragging one or more files",
                      "2. Hold \(Build.key) to open the wheel", "3. Drop on what you want",
                      "Results appear next to the originals.", "",
-                     "The wheel shows what fits your files.", "With many choices, point at a group to open it.",
-                     "Several photos or PDFs: merge, in name order"] {
+                     "The wheel shows what fits your files.", "With many choices, point at a group to open it.", ""]
+        for line in help + catalog.summary + ["Merging follows the order of the file names."] {
             if line.isEmpty { menu.addItem(.separator()); continue }
             menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false
         }
@@ -150,5 +157,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit \(Build.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
+        showActivity()
     }
 }

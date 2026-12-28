@@ -7,13 +7,14 @@ The wheel shows only what works for the files you are dragging.
 |---|---|
 | Photos: JPG, PNG, HEIC, TIFF, WebP, GIF (first frame), BMP, AVIF | PDF |
 | Documents: Word, PowerPoint, Excel, OpenDocument, RTF, TXT, Markdown, HTML, CSV | PDF |
-| PDFs | Smaller PDF, single pages, JPG or PNG of each page, plain text |
+| PDFs | Word, Markdown, plain text, JPG or PNG of each page; single pages, handouts with 2 or 4 pages per sheet; smaller PDF, searchable scan, password added or removed |
 | Several photos and/or PDFs | One merged PDF, in name order |
 
 Results are saved next to the originals. Several output files go into a new folder. Originals are never changed and
 nothing is ever overwritten: if `photo.pdf` exists, you get `photo 2.pdf`.
 
 - **Open it:** double-click `build/File Converter.app`.
+- **Many choices:** the wheel shows groups first; point at one, still dragging, to open it.
 - **Cancel a drag:** press Escape, or drop on the middle of the wheel.
 - **Quit:** click its icon in the menu bar, then Quit File Converter.
 
