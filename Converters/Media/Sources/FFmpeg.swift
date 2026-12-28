@@ -21,9 +21,11 @@ enum FFmpeg {
         job.report(part.lowerBound > 0 ? part.lowerBound : nil, text)
         // Allows far slower than real time, but never hangs for good.
         let timeout = min(6 * 3600, 600 + (media.duration ?? 1800) * 10)
+        var furthest = 0.0  // FFmpeg sometimes steps back a little at the end.
         let done = try job.run(tool.locate(), ["-hide_banner", "-nostdin", "-y", "-v", "error", "-nostats", "-stats_period", "0.2", "-progress", "pipe:1"] + arguments, timeout: timeout) { line in
             guard let total = media.duration, total > 0, line.hasPrefix("out_time_us="), let done = Double(line.dropFirst(12)), done > 0 else { return }
-            job.report(part.lowerBound + min(done / 1_000_000 / total, 1) * (part.upperBound - part.lowerBound), text)
+            furthest = max(furthest, min(done / 1_000_000 / total, 1))
+            job.report(part.lowerBound + furthest * (part.upperBound - part.lowerBound), text)
         }
         let errors = String(decoding: done.errors, as: UTF8.self)
         if errors.contains("ended prematurely") || errors.contains("partial file") { throw ConversionError.damaged }
