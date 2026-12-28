@@ -34,7 +34,7 @@ PDF to Word, video to MP3 and much more. The converted copy appears next to the 
 
 | You drag | You can make | Tools |
 |---|---|---|
-| **PDFs** | Word, Markdown, Excel (tables), text, JPG, PNG, the pictures inside | Delete, turn and reorder pages, compress, fit a size limit, crop margins, make scans searchable, watermark, add or remove a password, page numbers, split, 2 or 4 pages per sheet |
+| **PDFs** | Word, Markdown, Excel (tables), text, JPG, PNG, the pictures inside, sound (read aloud) | Delete, turn and reorder pages, compress, fit a size limit, crop margins, make scans searchable, watermark, add or remove a password, page numbers, split, 2 or 4 pages per sheet |
 | **Photos**: JPG, PNG, HEIC, TIFF, WebP, AVIF, BMP, GIF | PDF, JPG, PNG, text in the picture | Smaller JPG, HEIC or WebP, fit a size limit, cut out the subject, remove the location |
 | **Videos**: MP4, MOV, MKV, WebM, AVI and more | MP4, GIF, MP3, M4A, WAV, transcript\*, subtitles\* | Compress, fit a size limit, trim, mute, 1.5x and 2x speed |
 | **Sound**: MP3, M4A, WAV, FLAC, OGG and more | MP3, M4A, WAV, transcript\* | Join |
