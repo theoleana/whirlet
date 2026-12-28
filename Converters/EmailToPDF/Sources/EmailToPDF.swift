@@ -60,8 +60,8 @@ struct EmailToPDF: FileConverter {
             <style>
             .fc-head { all: revert; font: 9.5pt/1.5 -apple-system, "Helvetica Neue", sans-serif !important; color: #111; text-align: left; margin: 0 0 14pt; padding: 0 0 8pt; border-bottom: 0.5pt solid #bbb; }
             .fc-head div { all: revert; color: #111 !important; }
-            .fc-title { font-size: 16pt; font-weight: 700; line-height: 1.25; margin: 0 0 6pt; }
-            .fc-row { padding-left: 56pt; position: relative; } .fc-row b { all: revert; position: absolute; left: 0; color: #777 !important; font-weight: 400 !important; }
+            .fc-head .fc-title { font-size: 16pt; font-weight: 700; line-height: 1.25; margin: 0 0 6pt; }
+            .fc-head .fc-row { padding-left: 56pt; position: relative; } .fc-head .fc-row b { all: revert; position: absolute; left: 0; color: #777 !important; font-weight: 400 !important; }
             </style></body></html>
             """, missing)
     }
