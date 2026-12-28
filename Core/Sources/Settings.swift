@@ -25,6 +25,7 @@ public enum FileKind: String, CaseIterable, Sendable {
     private static let others: [String: FileKind] = [
         "mkv": .video, "webm": .video, "flv": .video, "wmv": .video, "avi": .video, "mts": .video, "m2ts": .video,
         "ogg": .sound, "oga": .sound, "opus": .sound, "flac": .sound, "wma": .sound, "amr": .sound, "caf": .sound, "m4b": .sound,
+        "ts": .document,  // TypeScript here; macOS says video.
     ]
 
     public init(type: String) {

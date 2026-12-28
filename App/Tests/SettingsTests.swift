@@ -98,6 +98,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(catalog.choices.map(\.kind).filter { $0 != .other }, FileKind.allCases.filter { $0 != .other })
         let kinds: [FileKind: [String]] = [.photo: ["jpg", "heic", "webp", "avif"], .video: ["mov", "mp4", "mkv", "webm", "avi", "3gp", "m2ts"],
                                            .sound: ["mp3", "wav", "opus", "flac", "wma", "aifc"], .document: ["docx", "md", "csv", "html", "rtf", "odp", "xls"]]
+        XCTAssertEqual(FileKind(type: "ts"), .document)
         for (kind, types) in kinds { for type in types { XCTAssertEqual(FileKind(type: type), kind, type) } }
         // Each option that the wheel offers for one file can be found in the settings under that file's kind.
         for type in Set(ConverterRegistry.allConverters.flatMap(\.info.accepts)) {
