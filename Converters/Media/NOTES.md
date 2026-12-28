@@ -7,7 +7,7 @@
 - **Size limit**: two-pass encoding for a number of bytes; lowers the picture size when there is little room.
 - **Mute**: H.264 and HEVC pictures are kept exactly; others are encoded again.
 - **1.5x speed, 2x speed**: voices keep their pitch. At most 60 pictures a second.
-- **Trim**: keeps one part, exact to the picture, so it is encoded again. Not on the wheel until the app can ask for the times.
+- **Trim**: keeps one part, exact to the picture, so it is encoded again.
 - **Join**: several sound files into one, in Finder's name order. All MP3 stays MP3, all WAV stays WAV, anything else becomes M4A.
 
 Choices and limits:

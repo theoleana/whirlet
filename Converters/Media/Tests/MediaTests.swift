@@ -146,7 +146,7 @@ final class MediaTests: ConverterTestCase {
         return ["red", "green", "blue"][pixel[0..<3].indices.max { pixel[$0] < pixel[$1] }!]
     }
 
-    private func trimmed(_ file: URL, _ start: Double, _ end: Double?) throws -> URL { try TrimVideo().trim(file, to: TimeRange(start: start, end: end), job: Job()).url }
+    private func trimmed(_ file: URL, _ start: Double, _ end: Double?) throws -> URL { try convert(file, option: "trim", timeRange: TimeRange(start: start, end: end)) }
 
     func testTrimIsExact() throws {
         let file = try colours()
@@ -160,7 +160,10 @@ final class MediaTests: ConverterTestCase {
         XCTAssertEqual(try facts(rest).seconds, 1.5, accuracy: 0.08)
         XCTAssertEqual(try colour(rest, at: 0.1), "green")
         XCTAssertEqual(try colour(rest, at: 1), "blue")
-        XCTAssertThrowsError(try trimmed(file, 5, nil)) { XCTAssertEqual($0 as? ConversionError, .trimBeyondEnd) }
+        expectFailure(.trimBeyondEnd, file, option: "trim", timeRange: TimeRange(start: 5))
+        // The shortest video of the drop sets the limit, and a damaged one doesn't stop the others.
+        let long = try sample("long.mp4", seconds: 5, h264), junk = try write("not a video", "junk.mp4")
+        XCTAssertEqual(try XCTUnwrap(question([long, file, junk], option: "trim")?.time?.length), 3, accuracy: 0.1)
     }
 
     func testMuteKeepsThePictureExactly() throws {
@@ -276,6 +279,7 @@ final class MediaTests: ConverterTestCase {
     func testProgressAndStopping() throws {
         let file = try sample("long.mov", seconds: 20, size: "1920x1080", ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv444p", "-c:a", "aac"])
         try checkStoppingLeavesNothing([file], option: "compress")
+        try checkStoppingLeavesNothing([file], option: "trim", timeRange: TimeRange(start: 1))
         try checkStoppingLeavesNothing([file], option: "size-limit", sizeLimit: 1_000_000)
         _ = try convert(file, option: "size-limit", sizeLimit: 1_000_000)
         let fractions = progress.compactMap(\.fraction)

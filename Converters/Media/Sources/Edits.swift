@@ -20,10 +20,14 @@ struct TrimVideo: FileConverter {
         id: "trim-video", option: WheelOption(id: "trim", title: "Trim", symbol: "timeline.selection", order: 250, failureTitle: "Couldn't trim {files}", group: .tools),
         accepts: VideoTypes.all, produces: ["mp4"], tools: [FFmpeg.tool])
 
-    // Not in the list of converters until the app can ask for the times.
-    func convert(_ file: URL, job: Job) throws -> Output { try trim(file, to: TimeRange(start: 0, end: nil), job: job) }
+    /// Asked once per drop, so the shortest video sets the limit. Damaged ones are reported later, by `convert`.
+    func input(for files: [URL]) throws -> InputRequest? {
+        let lengths = files.compactMap { file in (try? Media(file, job: Job()))?.duration }
+        return .timeRange(title: "Trim", hint: files.count > 1 ? "The same part is kept of each video." : nil, length: lengths.min())
+    }
 
-    func trim(_ file: URL, to range: TimeRange, job: Job) throws -> Output {
+    func convert(_ file: URL, job: Job) throws -> Output {
+        let range = try job.timeRange()
         let media = try Media(file, job: job), video = try media.needVideo()
         if let duration = media.duration, range.start >= duration { throw ConversionError.trimBeyondEnd }
         let end = [range.end, media.duration].compactMap { $0 }.min()
