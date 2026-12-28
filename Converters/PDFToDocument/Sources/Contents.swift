@@ -5,8 +5,8 @@ enum Contents {
     static func tidied(_ given: [Line]) -> [Line] {
         guard given.contains(where: hasDots) else { return given }
         var lines = given
-        for dots in given where dots.words.allSatisfy({ $0.run.text.allSatisfy { $0 == "." } }) {
-            // The dots may be a column of their own, too.
+        for dots in given where hasDots(dots) && dots.words[0].run.text.allSatisfy({ $0 == "." }) {
+            // The dots may be apart from the title, with or without the number.
             guard let own = lines.firstIndex(where: { $0.box == dots.box }), let title = lines.firstIndex(where: { line in
                 line.box != dots.box && line.box.maxX <= dots.box.minX + 2 && abs(line.box.minY - dots.box.minY) < dots.size * 0.4
             }) else { continue }
