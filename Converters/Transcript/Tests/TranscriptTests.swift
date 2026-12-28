@@ -1,0 +1,80 @@
+import ConverterCore
+import TestKit
+import XCTest
+@testable import TranscriptConverter
+
+final class TranscriptTests: ConverterTestCase {
+    /// English, whatever language this Mac uses, because the samples are spoken in English.
+    override var converters: [any Converter] { [Transcript(language: "en-GB")] }
+
+    private let words = "The library opens at nine on Monday. Please bring your student card and a bottle of water."
+
+    /// Spoken by the Mac's own voice.
+    private func spoken(_ text: String, _ name: String) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try tool("/usr/bin/say", ["-v", "Daniel", "-o", url.path, text])
+        return url
+    }
+
+    private func ffmpeg(_ arguments: [String]) throws { try tool(Transcript.ffmpeg.locate().path, ["-v", "error", "-y"] + arguments) }
+
+    private func assertHeard(_ file: URL, line: UInt = #line) throws {
+        let result = try convert(file)
+        let text = try String(contentsOf: result, encoding: .utf8).lowercased()
+        XCTAssertEqual(result.pathExtension, "txt")
+        for word in ["library", "monday", "student card", "bottle of water"] { XCTAssertTrue(text.contains(word), "\(word) is missing from: \(text)", line: line) }
+        XCTAssertFalse(text.contains("["), "a short recording needs no times")
+    }
+
+    func testWritesDownSpeechFromSoundAndVideo() throws {
+        let aiff = try spoken(words, "memo.aiff")
+        try assertHeard(aiff)
+        for name in ["memo a.m4a", "memo b.mp3", "memo c.ogg"] {
+            let copy = folder.appendingPathComponent(name)
+            try ffmpeg(["-i", aiff.path, copy.path])
+            try assertHeard(copy)
+        }
+        let video = folder.appendingPathComponent("lecture.mov")
+        try ffmpeg(["-f", "lavfi", "-i", "color=size=320x180:rate=10", "-i", aiff.path, "-shortest", "-pix_fmt", "yuv420p", video.path])
+        try assertHeard(video)
+    }
+
+    func testParagraphsAndTimes() {
+        let short = [Transcript.Passage(start: 0, end: 2, text: "Hello."), .init(start: 2.5, end: 4, text: " How are you?"), .init(start: 9, end: 10, text: " Next topic.")]
+        XCTAssertEqual(Transcript.layOut(short), "Hello. How are you?\n\nNext topic.\n")
+        let long = [Transcript.Passage(start: 0, end: 2, text: "Start."), .init(start: 3725, end: 3730, text: " End.")]
+        XCTAssertEqual(Transcript.layOut(long), "[0:00] Start.\n\n[1:02:05] End.\n")
+        XCTAssertEqual(Transcript.layOut([]), "")
+    }
+
+    func testNoSpeechOrSound() throws {
+        let silence = folder.appendingPathComponent("silence.wav"), mute = folder.appendingPathComponent("mute.mp4")
+        try ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "3", silence.path])
+        try ffmpeg(["-f", "lavfi", "-i", "color=size=64x64:duration=1", "-pix_fmt", "yuv420p", mute.path])
+        expectFailure(.noSpeech, silence)
+        expectFailure(.nothingToHear, mute)
+    }
+
+    func testUnknownLanguageIsExplained() throws {
+        let file = try spoken("Hello there.", "a.aiff")
+        XCTAssertThrowsError(try Transcript(language: "eo").convert(file, job: Job())) { XCTAssertEqual($0 as? ConversionError, .noSpeechModel("Esperanto")) }
+    }
+
+    func testBadFilesFailCleanly() throws {
+        let junk = try write("not a recording", "junk.m4a"), empty = try save(Data(), "empty.m4a")
+        let whole = folder.appendingPathComponent("whole.m4a")
+        try ffmpeg(["-f", "lavfi", "-i", "sine=duration=3", whole.path])
+        let data = try Data(contentsOf: whole), cut = try save(data.prefix(data.count / 2), "cut.m4a")
+        let before = try names
+        expectFailure(.damaged, junk)
+        expectFailure(.damaged, cut)
+        expectFailure(.empty, empty)
+        XCTAssertEqual(try names, before)
+    }
+
+    func testNeverOverwrites() throws {
+        let existing = try write("mine", "memo.txt")
+        XCTAssertEqual(try convert(spoken(words, "memo.aiff")).lastPathComponent, "memo 2.txt")
+        XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "mine")
+    }
+}
