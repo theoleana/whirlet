@@ -35,10 +35,11 @@ final class WheelSnapshots: XCTestCase {
         }
         // The real options for each kind of drop. One ring: one slice highlighted. Groups: each of them opened.
         let catalog = Catalog(ConverterRegistry.allConverters)
-        for (label, names) in [("pdf", ["a.pdf"]), ("pdfs", ["a.pdf", "b.pdf"]), ("photo", ["a.jpg"]), ("heic", ["a.heic"]), ("photovideo", ["a.jpg", "b.mov"]), ("mp4", ["a.mp4"]), ("recordings", ["a.m4a", "b.mp3"]), ("photopdf", ["a.jpg", "b.pdf"]),
+        for (label, names) in [("pdf", ["a.pdf"]), ("pdfs", ["a.pdf", "b.pdf"]), ("photo", ["a.jpg"]), ("heic", ["a.heic"]), ("photovideo", ["a.jpg", "b.mov"]), ("mp4", ["a.mp4"]), ("recordings", ["a.m4a", "b.mp3"]), ("photopdf", ["a.jpg", "b.pdf"]), ("excel", ["a.xlsx"]), ("csv", ["a.csv"]), ("zip", ["a.zip"]),
+                               ("folder", ["Folder/"]), ("unknown", ["a.xyz123"]), ("folderpdf", ["Folder/", "b.pdf"]),
                                ("photos", ["a.jpg", "b.heic", "c.png"]), ("video", ["a.mov"]), ("audio", ["a.wav"]),
                                ("word", ["a.docx"]), ("mixed", ["a.pdf", "b.docx"]), ("eight", ["a.jpg", "b.heic", "c.png"])] {
-            var real = catalog.options(for: names.map { URL(fileURLWithPath: "/\($0)") })
+            var real = catalog.options(for: names.map { URL(fileURLWithPath: "/\($0)", isDirectory: $0.hasSuffix("/")) })
             if label == "eight", !real.contains(.sizeLimit) { real.insert(.sizeLimit, at: 1) }  // What photos get next.
             let slices = WheelMenu(real).slices.count
             for name in [NSAppearance.Name.aqua, .darkAqua] {
