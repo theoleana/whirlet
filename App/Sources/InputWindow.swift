@@ -50,7 +50,10 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         action.target = self
         action.action = #selector(accepted)
         action.keyEquivalent = "\r"
-        let buttons = NSStackView(views: [cancel, action])
+        let space = NSView()
+        space.setContentHuggingPriority(.init(1), for: .horizontal)
+        let buttons = NSStackView(views: [space, cancel, action])
+        buttons.widthAnchor.constraint(equalToConstant: 300).isActive = true
         rows.append(buttons)
 
         let stack = NSStackView(views: rows)
@@ -58,7 +61,6 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         stack.alignment = .leading
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 18, right: 20)
-        buttons.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: -20).isActive = true
         panel.contentView = stack
         panel.setContentSize(stack.fittingSize)
         panel.title = Build.name

@@ -39,6 +39,16 @@ enum GlassBackground {
         return material
     }
 
+    /// Changes the size of a view made by `wrap`; its content follows.
+    static func resize(_ glass: NSView, to frame: NSRect, cornerRadius: CGFloat) {
+        glass.frame = frame
+        if let material = glass as? NSVisualEffectView {
+            material.maskImage = roundedMask(cornerRadius)
+        } else {
+            glass.setValue(cornerRadius, forKey: "cornerRadius")
+        }
+    }
+
     private static func roundedMask(_ radius: CGFloat) -> NSImage {
         let side = radius * 2 + 1
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in

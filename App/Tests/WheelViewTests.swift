@@ -51,6 +51,67 @@ final class WheelViewTests: XCTestCase {
         XCTAssertEqual(panel.wheel.draggingUpdated(drag), [])
     }
 
+    // MARK: Two levels
+
+    private func many(_ count: Int) -> [WheelOption] {
+        let groups: [WheelGroup] = [.convert, .pages, .tools]
+        return (0..<count).map { WheelOption(id: "o\($0)", title: "Option \($0)", symbol: "doc", order: $0, group: groups[$0 % 3]) }
+    }
+
+    private func drag(_ degrees: Double, _ distance: Double) -> FakeDrag {
+        let a = degrees * .pi / 180, size = panel.wheel.wantedSize
+        return FakeDrag(pasteboard, panel, NSPoint(x: size.width / 2 + sin(a) * distance, y: size.height / 2 + cos(a) * distance))
+    }
+
+    func testGroupsOpenAndOnlyTheirOptionsTakeADrop() throws {
+        try fill([URL(fileURLWithPath: "/tmp/a.pdf")])
+        var now = 0.0, dropped: [String] = []
+        panel.wheel.clock = { now }
+        panel.wheel.onDrop = { option, _ in dropped.append(option.id) }
+        panel.offer(many(12))
+        XCTAssertEqual(panel.wheel.draggingEntered(drag(0, 70)), [], "a group must refuse the drop")
+        XCTAssertFalse(panel.wheel.performDragOperation(drag(0, 70)))
+        XCTAssertTrue(dropped.isEmpty)
+        XCTAssertEqual(panel.wheel.draggingUpdated(drag(-20, 150)), .copy)
+        XCTAssertTrue(panel.wheel.performDragOperation(drag(-20, 150)))
+        XCTAssertEqual(dropped, ["o3"])
+        XCTAssertEqual(panel.wheel.draggingUpdated(drag(0, 10)), [], "the centre cancels")
+        XCTAssertFalse(panel.wheel.performDragOperation(drag(0, 10)))
+        now = 5
+        panel.wheel.draggingExited(nil)
+        XCTAssertFalse(panel.wheel.performDragOperation(drag(-20, 150)), "nothing is highlighted after leaving")
+    }
+
+    func testWindowSizeAndScreenEdges() {
+        let area = NSScreen.main?.visibleFrame ?? .zero
+        for (count, side) in [(1, 300), (6, 300), (8, 300), (9, 420), (12, 420), (16, 420), (2, 300)] {
+            panel.offer(many(count))
+            XCTAssertEqual(panel.frame.size, NSSize(width: side, height: side), "\(count) options")
+            let glass = panel.wheel.subviews[0].frame
+            XCTAssertEqual(glass.midX, CGFloat(side) / 2)
+            for corner in [NSPoint(x: area.minX, y: area.minY), NSPoint(x: area.maxX, y: area.maxY), NSPoint(x: area.minX, y: area.maxY)] {
+                let frame = WheelGeometry.frame(size: panel.frame.size, near: corner, inside: area)
+                XCTAssertTrue(area.contains(frame), "\(count) options at \(corner)")
+            }
+        }
+    }
+
+    func testGrowsOnceAndAtOnceWithReduceMotion() {
+        panel.offer(many(12))
+        let glass = panel.wheel.subviews[0]
+        XCTAssertEqual(glass.frame.width, 208)
+        panel.wheel.reducesMotion = { true }
+        _ = panel.wheel.draggingUpdated(drag(0, 70))
+        XCTAssertEqual(glass.frame.width, 380)
+        panel.offer(many(12))
+        XCTAssertEqual(glass.frame.width, 208, "the next drag starts small again")
+        panel.wheel.reducesMotion = { false }
+        _ = panel.wheel.draggingUpdated(drag(0, 70))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(glass.frame.width, 380)
+        XCTAssertEqual(panel.wheel.faceForTesting.bounds.width, 380, "the drawing must follow the glass")
+    }
+
     func testPanelNeverTakesFocus() {
         XCTAssertFalse(panel.canBecomeKey)
         XCTAssertFalse(panel.hidesOnDeactivate)

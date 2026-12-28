@@ -31,7 +31,9 @@ Throw a `ConversionError` in words the owner understands; it is shown as "movie.
 
 ## Wheel groups
 
-When there are more than 8 options, the wheel shows groups first. Say where yours belongs with `group:`; leaving it out means `.convert`.
+The wheel shows only what fits the dragged files. Up to 8 options share one ring. With more, it shows groups first, and pointing at one opens
+its options in an outer ring. Say where yours belongs with `group:`; leaving it out means `.convert`. A group with one option shows that option
+directly, and one with more than 8 continues under "More". Keep titles short: about 10 letters fit.
 
 - `.convert`: makes another type of file (PDF, JPG, Word, text)
 - `.pages`: rearranges pages (split, merge, handouts)
@@ -122,9 +124,3 @@ The scripts download it once into `.tools/`, refuse a wrong checksum, and put it
 ## Files converter branches must not touch
 
 `Package.swift`, `Core/`, `Support/`, `App/`, `TestKit/`, `Tools/`, `scripts/`, `templates/`, `docs/`, `README.md`, `CLAUDE.md`, `.gitignore`, and other folders in `Converters/`.
-
-## When the wheel gets full
-
-It shows only what fits the dragged files, and is meant for up to 8 slices; the build prints a note when a file type goes over. (Today's most is 6.)
-The plan for then: options get a group (such as "Pictures" or "Video"). With more than 8, the wheel first shows groups, and resting on one opens its
-options as a second wheel. That belongs in `App/` and `WheelOption`, on its own branch, before the converter that needs it.

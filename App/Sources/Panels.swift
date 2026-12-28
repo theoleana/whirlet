@@ -48,6 +48,12 @@ final class WheelPanel: FloatingPanel {
         // would land in whatever Finder folder is underneath.
         ignoresMouseEvents = false
     }
+
+    /// Two levels need a larger window, so call this before `show(near:)`.
+    func offer(_ options: [WheelOption]) {
+        wheel.show(options)
+        setContentSize(wheel.wantedSize)
+    }
 }
 
 /// The small message shown after a drop. Click it to dismiss it.

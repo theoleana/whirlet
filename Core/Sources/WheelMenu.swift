@@ -1,0 +1,167 @@
+import CoreGraphics
+import Foundation
+
+/// What the wheel shows: up to 8 options in one ring, or groups that open an outer ring of options.
+public struct WheelMenu {
+    public enum Slice: Equatable {
+        case option(WheelOption)
+        case group(title: String, symbol: String, options: [WheelOption])
+    }
+
+    /// The most options a ring can show legibly.
+    public static let ringLimit = 8
+
+    public let slices: [Slice]
+
+    /// `options` in wheel order.
+    public init(_ options: [WheelOption]) {
+        guard options.count > Self.ringLimit else {
+            slices = options.map(Slice.option)
+            return
+        }
+        var groups: [WheelGroup] = []
+        for option in options where !groups.contains(where: { $0.id == option.group.id }) { groups.append(option.group) }
+        groups.sort { ($0.order, $0.id) < ($1.order, $1.id) }
+        slices = groups.flatMap { group -> [Slice] in
+            let members = options.filter { $0.group.id == group.id }
+            // A group of one would only be an extra step.
+            if members.count == 1 { return [.option(members[0])] }
+            // Too many for one ring: continue in further slices.
+            return stride(from: 0, to: members.count, by: Self.ringLimit).map { start in
+                .group(title: start == 0 ? group.title : "More", symbol: start == 0 ? group.symbol : "ellipsis.circle",
+                       options: Array(members[start..<min(start + Self.ringLimit, members.count)]))
+            }
+        }
+    }
+
+    public var hasGroups: Bool { slices.contains { if case .group = $0 { return true } else { return false } } }
+
+    public func options(inGroup index: Int?) -> [WheelOption] {
+        guard let index, slices.indices.contains(index), case .group(_, _, let options) = slices[index] else { return [] }
+        return options
+    }
+}
+
+/// Follows the pointer over the wheel: what it is on, and which group is open.
+///
+/// An open group stays open until another one replaces it, so moving outwards to an option can't close it. Another
+/// group replaces it only after the pointer rests there briefly, because the way to an option at the end of the
+/// outer ring may cut across a neighbour.
+public struct WheelTracker {
+    public static let hubRadius: CGFloat = 38
+    /// How long the pointer must stay on another group before it opens.
+    public static let switchDelay: TimeInterval = 0.12
+
+    public let menu: WheelMenu
+    public private(set) var openGroup: Int?
+    public private(set) var hit = WheelGeometry.Hit.outside
+    private var waiting: (group: Int, since: TimeInterval)?
+
+    public init(_ menu: WheelMenu) { self.menu = menu }
+
+    /// The groups, or all options if there are no groups.
+    public var ring: WheelGeometry {
+        WheelGeometry(segmentCount: menu.slices.count, hubRadius: Self.hubRadius, outerRadius: menu.hasGroups ? 104 : 130)
+    }
+
+    /// Radius of the whole wheel with a group open.
+    public var fullRadius: CGFloat { menu.hasGroups ? 190 : 130 }
+    /// Radius of what is visible now.
+    public var visibleRadius: CGFloat { openGroup == nil ? ring.outerRadius : fullRadius }
+
+    /// The outer ring of the open group.
+    public var fan: WheelFan? {
+        guard let openGroup else { return nil }
+        return WheelFan(count: menu.options(inGroup: openGroup).count, middle: ring.midAngle(of: openGroup),
+                        atLeast: ring.sweep, innerRadius: ring.outerRadius, outerRadius: fullRadius)
+    }
+
+    /// The option a drop would choose. Nil over a group, the hub or nothing: a drop there does nothing.
+    public var option: WheelOption? {
+        switch hit {
+        case .segment(let index):
+            if menu.slices.indices.contains(index), case .option(let option) = menu.slices[index] { return option }
+            return nil
+        case .outer(let index):
+            let options = menu.options(inGroup: openGroup)
+            return options.indices.contains(index) ? options[index] : nil
+        case .hub, .outside: return nil
+        }
+    }
+
+    /// `offset` is measured from the wheel's centre, y pointing up. Call it repeatedly, also while the pointer rests.
+    public mutating func move(to offset: CGPoint, at time: TimeInterval) {
+        let cameFromHub = hit == .hub
+        hit = target(offset)
+        guard let group = groupUnder(offset), group != openGroup else { return waiting = nil }
+        if openGroup == nil || cameFromHub {
+            open(group)
+        } else if let waiting, waiting.group == group {
+            if time - waiting.since >= Self.switchDelay { open(group) }
+        } else {
+            waiting = (group, time)
+        }
+        hit = target(offset)
+    }
+
+    /// The pointer left the wheel's window. The open group stays, in case it comes back.
+    public mutating func leave() {
+        hit = .outside
+        waiting = nil
+    }
+
+    private mutating func open(_ group: Int) {
+        openGroup = group
+        waiting = nil
+    }
+
+    private func target(_ offset: CGPoint) -> WheelGeometry.Hit {
+        let inner = ring.hit(offset)
+        if inner == .outside, let index = fan?.hit(offset) { return .outer(index) }
+        return inner
+    }
+
+    /// The group in the pointer's direction, on the inner ring or on an unused part of the outer one.
+    private func groupUnder(_ offset: CGPoint) -> Int? {
+        var index: Int?
+        switch target(offset) {
+        case .segment(let direct): index = direct
+        case .outside where openGroup != nil && hypot(offset.x, offset.y) <= fullRadius: index = ring.index(towards: offset)
+        default: break
+        }
+        return menu.options(inGroup: index).isEmpty ? nil : index
+    }
+}
+
+/// Part of an outer ring, centred on the group it belongs to; options run clockwise.
+public struct WheelFan {
+    public let count: Int
+    public let innerRadius: CGFloat
+    public let outerRadius: CGFloat
+    public let sweep: CGFloat
+    /// Where the first option starts, in radians, counter-clockwise from the right.
+    private let start: CGFloat
+
+    /// It spans at least `atLeast`, the group's own width, so going straight out always meets an option.
+    init(count: Int, middle: CGFloat, atLeast: CGFloat, innerRadius: CGFloat, outerRadius: CGFloat) {
+        self.count = count
+        self.innerRadius = innerRadius
+        self.outerRadius = outerRadius
+        let comfortable = CGFloat(count) * 38 * .pi / 180
+        let span = min(max(comfortable, atLeast), 2 * .pi)
+        sweep = span / CGFloat(max(count, 1))
+        start = middle + span / 2
+    }
+
+    /// Middle of an option in radians, counter-clockwise from the right, as drawing code expects.
+    public func midAngle(of index: Int) -> CGFloat { start - (CGFloat(index) + 0.5) * sweep }
+
+    public func hit(_ offset: CGPoint) -> Int? {
+        let distance = hypot(offset.x, offset.y)
+        guard distance >= innerRadius, distance <= outerRadius, count > 0 else { return nil }
+        var clockwise = (start - atan2(offset.y, offset.x)).truncatingRemainder(dividingBy: 2 * .pi)
+        if clockwise < 0 { clockwise += 2 * .pi }
+        let index = Int(clockwise / sweep)
+        return index < count ? index : nil
+    }
+}

@@ -14,7 +14,7 @@ final class WheelSnapshots: XCTestCase {
         for background in Background.allCases {
             for highlight in [WheelGeometry.Hit.outside, .segment(0)] {
                 let wheel = WheelView(segments: segments)
-                wheel.faceForTesting.highlighted = highlight
+                if highlight != .outside { point(wheel, 0, 87) }
                 try capture(wheel, over: background, to: "\(folder)/wheel-\(background)-\(highlight == .outside ? "plain" : "hot").png")
             }
         }
@@ -31,6 +31,40 @@ final class WheelSnapshots: XCTestCase {
                 try capture(wheel, over: background, to: "\(folder)/\(name == .aqua ? "lightmode" : "darkmode")-\(background).png")
             }
         }
+        // Two levels, with made-up options like those of a PDF.
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let mode = name == .aqua ? "light" : "dark"
+            for (label, path) in [("closed", []), ("convert", [(0, 70)]), ("convert-hot", [(0, 70), (-57, 150)]),
+                                  ("pages-hot", [(120, 70), (120, 150)]), ("tools-hot", [(240, 70), (240, 150)])] as [(String, [(Double, Double)])] {
+                for background in label == "convert-hot" ? Background.allCases : [name == .aqua ? .light : .dark] {
+                    let wheel = WheelView(segments: Self.twelve)
+                    wheel.reducesMotion = { true }
+                    wheel.appearance = NSAppearance(named: name)
+                    path.forEach { point(wheel, $0, $1) }
+                    try capture(wheel, over: background, to: "\(folder)/two-\(mode)-\(label)-\(background).png")
+                }
+            }
+        }
+        let solid = WheelView(segments: Self.twelve)
+        solid.reducesMotion = { true }
+        solid.faceForTesting.isOpaqueWanted = { true }
+        point(solid, 0, 70)
+        try capture(solid, over: .stripes, to: "\(folder)/two-reduce-transparency.png")
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let question = InputWindow(.password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
+            question.first.stringValue = "tiger-42"
+            question.second.stringValue = "tiger-4"
+            question.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+            questions.append(question)
+            // Titled windows can't be parked off screen, so show the contents on a plain window background.
+            let content = question.panel.contentView!
+            question.panel.contentView = nil
+            let front = FloatingPanel(size: content.frame.size)
+            front.appearance = NSAppearance(named: name)
+            front.backgroundColor = .windowBackgroundColor
+            front.contentView = content
+            try capture(front, over: .light, to: "\(folder)/password-\(name == .aqua ? "light" : "dark").png")
+        }
         let message = MessagePanel.makeView(
             Feedback(title: "Saved 1 of 2 files", details: ["notes.zip: this type of file isn't supported"], isFailure: true),
             symbol: "exclamationmark.triangle.fill")
@@ -38,6 +72,20 @@ final class WheelSnapshots: XCTestCase {
         try capture(message, over: .stripes, to: "\(folder)/message.png")
         try finish()
     }
+
+    /// Degrees clockwise from the top, and distance from the centre.
+    private func point(_ wheel: WheelView, _ degrees: Double, _ distance: Double) {
+        let a = degrees * .pi / 180
+        wheel.pointForTesting(CGPoint(x: sin(a) * distance, y: cos(a) * distance))
+    }
+
+    private static let twelve: [WheelOption] = ([
+        ("JPG", "photo", .convert), ("PNG", "photo.on.rectangle", .convert), ("Text", "text.alignleft", .convert),
+        ("Word", "doc.richtext", .convert), ("Markdown", "number", .convert),
+        ("Split", "scissors", .pages), ("2 per page", "rectangle.split.1x2", .pages), ("4 per page", "rectangle.split.2x2", .pages),
+        ("Merge", "square.stack.3d.up", .pages),
+        ("Smaller", "arrow.down.right.and.arrow.up.left", .tools), ("Searchable", "text.magnifyingglass", .tools), ("Password", "lock", .tools),
+    ] as [(String, String, WheelGroup)]).enumerated().map { WheelOption(id: "o\($0)", title: $1.0, symbol: $1.1, order: $0, group: $1.2) }
 
     private enum Background: CaseIterable { case light, dark, stripes }
 
@@ -56,16 +104,22 @@ final class WheelSnapshots: XCTestCase {
 
     private var pending: [(front: NSWindow, back: NSWindow, path: String)] = []
 
+    private var questions: [InputWindow] = []
+
     private func capture(_ view: NSView, over background: Background, to path: String) throws {
-        let size = NSSize(width: view.frame.width + 40, height: view.frame.height + 40)
-        let origin = NSPoint(x: -9000 + CGFloat(pending.count % 6) * 400, y: -9000 + CGFloat(pending.count / 6) * 400)
+        let front = FloatingPanel(size: view.frame.size)
+        front.contentView = view
+        try capture(front, over: background, to: path)
+    }
+
+    private func capture(_ front: NSWindow, over background: Background, to path: String) throws {
+        let size = NSSize(width: front.frame.width + 40, height: front.frame.height + 40)
+        let origin = NSPoint(x: -9000 + CGFloat(pending.count % 6) * 480, y: -9000 + CGFloat(pending.count / 6) * 480)
         let back = NSWindow(contentRect: NSRect(origin: origin, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         let backView = BackgroundView(frame: NSRect(origin: .zero, size: size))
         backView.kind = background
         back.contentView = backView
         back.isReleasedWhenClosed = false
-        let front = FloatingPanel(size: view.frame.size)
-        front.contentView = view
         front.setFrameOrigin(NSPoint(x: origin.x + 20, y: origin.y + 20))
         back.orderFrontRegardless()
         front.orderFrontRegardless()

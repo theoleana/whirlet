@@ -61,11 +61,6 @@ default:
             }
         }
     }
-    let types = Set(catalog.converters.flatMap(\.info.accepts))
-    for type in types.sorted() {
-        let count = catalog.options(for: [URL(fileURLWithPath: "/a.\(type)"), URL(fileURLWithPath: "/b.\(type)")]).count
-        if count > 8 { print("  note: .\(type) has \(count) options; the wheel is meant for up to 8. See docs/ADDING_A_CONVERTER.md.") }
-    }
     let problems = catalog.problems()
     problems.forEach { print("ERROR: \($0)") }
     exit(problems.isEmpty ? 0 : 1)

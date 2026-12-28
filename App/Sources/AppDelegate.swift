@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openCount += 1
         message.orderOut(nil)
         let files = WheelView.files(on: NSPasteboard(name: .drag))
-        wheelPanel.wheel.show(catalog.options(for: files))
+        wheelPanel.offer(catalog.options(for: files))
         wheelPanel.show(near: NSEvent.mouseLocation)
         wheelPanel.fadeIn()
     }
@@ -141,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for line in ["How to convert files", "1. Start dragging one or more files",
                      "2. Hold \(Build.key) to open the wheel", "3. Drop on what you want",
                      "Results appear next to the originals.", "",
-                     "Photos and documents: make a PDF", "PDFs: compress, split, JPG, PNG, text",
+                     "The wheel shows what fits your files.", "With many choices, point at a group to open it.",
                      "Several photos or PDFs: merge, in name order"] {
             if line.isEmpty { menu.addItem(.separator()); continue }
             menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false

@@ -2,7 +2,11 @@ import CoreGraphics
 
 /// Shape of the wheel: a hub in the middle and equal segments around it, the first centred at the top, going clockwise.
 public struct WheelGeometry {
-    public enum Hit: Equatable { case segment(Int), hub, outside }
+    public enum Hit: Equatable {
+        case segment(Int), hub, outside
+        /// An option in the outer ring of the open group.
+        case outer(Int)
+    }
 
     public let segmentCount: Int
     public let hubRadius: CGFloat
@@ -21,9 +25,14 @@ public struct WheelGeometry {
         let distance = hypot(offset.x, offset.y)
         if distance > outerRadius || segmentCount == 0 { return .outside }
         if distance < hubRadius { return .hub }
+        return .segment(index(towards: offset))
+    }
+
+    /// The segment in a direction, whatever the distance.
+    func index(towards offset: CGPoint) -> Int {
         var angle = atan2(offset.x, offset.y) + sweep / 2  // Clockwise from the top.
         if angle < 0 { angle += 2 * .pi }
-        return .segment(Int(angle / sweep) % segmentCount)
+        return Int(angle / sweep) % segmentCount
     }
 
     /// Middle of a segment in radians, counter-clockwise from the right, as drawing code expects.
