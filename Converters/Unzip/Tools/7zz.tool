@@ -1,0 +1,9 @@
+name=7zz
+version=26.06
+url=https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz
+sha256=b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd
+licence=LGPL-2.1-or-later with BSD parts; unRAR restriction for RAR code
+licence_url=https://www.7-zip.org/license.txt
+source_url=https://github.com/ip7z/7zip
+archive=tar
+program=7zz
