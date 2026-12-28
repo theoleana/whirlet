@@ -21,8 +21,18 @@ open class ConverterTestCase: XCTestCase {
 
     public var names: [String] { get throws { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() } }
 
+    /// What the app would ask after dropping these files, or nil. Check its `title`, `confirm` and `check(Secret("…"))`.
+    /// Throws what the user would see if the converter refuses the drop.
+    public func question(_ files: [URL], option: String? = nil) throws -> InputRequest? {
+        let catalog = Catalog(converters)
+        let chosen = option.map { id in catalog.options.first { $0.id == id } } ?? catalog.options.first
+        return try catalog.input(for: XCTUnwrap(chosen, "no option \(option ?? "")"), files: files)
+    }
+
+    /// `password` stands in for what the user would type; it must not show up in any name or message.
     /// Runs a wheel option (the first converter's if none is named), in the background as the app does.
-    public func run(_ files: [URL], option: String? = nil, job: Job = Job()) -> [ConversionResult] {
+    public func run(_ files: [URL], option: String? = nil, password: String? = nil, job: Job? = nil) -> [ConversionResult] {
+        let job = job ?? Job(password: password.map(Secret.init))
         let catalog = Catalog(converters)
         guard let chosen = option.map({ id in catalog.options.first { $0.id == id } }) ?? converters.first?.info.option else {
             XCTFail("no such option")
@@ -37,15 +47,25 @@ open class ConverterTestCase: XCTestCase {
         }
         wait(for: [done], timeout: 200)
         XCTAssertEqual(files.map { try? Data(contentsOf: $0) }, before, "an original changed")
+        if let password {  // Use something distinctive in tests, so this can't match by accident.
+            for result in results {
+                let shown: String
+                switch result.outcome {
+                case .success(let output): shown = output.url.path + (output.note ?? "")
+                case .failure(let error): shown = error.message
+                }
+                XCTAssertFalse(shown.contains(password), "the password leaked into: \(shown)")
+            }
+        }
         return results
     }
 
-    public func output(_ file: URL, option: String? = nil) throws -> Output { try run([file], option: option)[0].outcome.get() }
+    public func output(_ file: URL, option: String? = nil, password: String? = nil) throws -> Output { try run([file], option: option, password: password)[0].outcome.get() }
 
-    public func convert(_ file: URL, option: String? = nil) throws -> URL { try output(file, option: option).url }
+    public func convert(_ file: URL, option: String? = nil, password: String? = nil) throws -> URL { try output(file, option: option, password: password).url }
 
-    public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertThrowsError(try output(url, option: option), url.lastPathComponent, file: file, line: line) {
+    public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, password: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try output(url, option: option, password: password), url.lastPathComponent, file: file, line: line) {
             XCTAssertEqual($0 as? ConversionError, expected, url.lastPathComponent, file: file, line: line)
         }
     }
@@ -119,17 +139,17 @@ open class ConverterTestCase: XCTestCase {
     }
 
     /// Every converter that reads PDFs should turn these away.
-    public func checkBadPDFsAreRejected(option: String? = nil) throws {
+    public func checkBadPDFsAreRejected(option: String? = nil, password: String? = nil) throws {
         let locked = try save(makePDF(pages: ["secret", "two"], password: "hunter"), "locked.pdf")
         let whole = makePDF(pages: (1...20).map { "Page \($0)" }, picture: grainyPicture(60))
         let cut = try save(whole.prefix(whole.count / 2), "cut.pdf")
         let junk = try write("not a pdf", "junk.pdf")
         let nothing = try save(Data(), "empty.pdf")
         let before = try names
-        expectFailure(.passwordProtected, locked, option: option)
-        expectFailure(.damaged, cut, option: option)
-        expectFailure(.damaged, junk, option: option)
-        expectFailure(.empty, nothing, option: option)
+        expectFailure(.passwordProtected, locked, option: option, password: password)
+        expectFailure(.damaged, cut, option: option, password: password)
+        expectFailure(.damaged, junk, option: option, password: password)
+        expectFailure(.empty, nothing, option: option, password: password)
         XCTAssertEqual(try names, before)
     }
 }

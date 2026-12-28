@@ -29,6 +29,55 @@ One folder can hold a family (see `PDFToImages`): put several converters in the 
 
 Throw a `ConversionError` in words the owner understands; it is shown as "movie.mov: *your words*". Add your own in your folder.
 
+## Wheel groups
+
+When there are more than 8 options, the wheel shows groups first. Say where yours belongs with `group:`; leaving it out means `.convert`.
+
+- `.convert`: makes another type of file (PDF, JPG, Word, text)
+- `.pages`: rearranges pages (split, merge, handouts)
+- `.tools`: same type of file, improved or protected (compress, passwords)
+
+```swift
+option: WheelOption(id: "handout-2", title: "2 per page", symbol: "rectangle.split.1x2", order: 310, group: .pages)
+```
+
+## Asking for a password
+
+Implement `input(for:)`. The app calls it once per drop, in the background and before any work, with all the dropped files your
+converter would get. You may read them to decide. Return what to ask, nil to ask nothing, or throw to refuse the whole drop.
+Cancel means `convert` is never called. The answer applies to every file of the drop.
+
+```swift
+func input(for files: [URL]) throws -> InputRequest? {
+    let locked = files.filter(isLocked)
+    if locked.isEmpty {
+        return .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")
+    }
+    guard locked.count == files.count else {
+        throw ConversionError("some of these PDFs are locked and some aren't, so drop them separately")
+    }
+    return .password(title: "Remove the password", hint: "Type the current password.", button: "Remove Password") { password in
+        opens(files, with: password.reveal()) ? nil : "That password isn't right."
+    }
+}
+
+func convert(_ file: URL, job: Job) throws -> Output {
+    let password = try job.password()          // a Secret: prints as ••••
+    document.unlock(withPassword: password.reveal())
+```
+
+- `confirm: true` asks twice. Use it when a typing mistake would lock the owner out.
+- The closure is `check:`. A message lets the owner try again; nil accepts. Without it, anything typed is accepted.
+- Don't throw for a single damaged file: return nil or ignore it, and let `convert` report it, so the others still work.
+
+Never put a password in a log, file, file name, error message, or a tool's arguments or environment, because other programs can read those.
+Tools get it through `job.run(tool, arguments, timeout: 60, stdin: Data(password.reveal().utf8))`. Don't show a tool's own output in an error.
+
+In tests, `question([file])` returns what would be asked: check its `title`, `confirm` and `check(Secret("tiger-42"))`. Then pass the answer
+yourself: `try convert(file, password: "tiger-42")`, also on `run`, `output` and `expectFailure`. Those go straight to `convert`, without
+`check`, and fail if the password shows up in a result's name, note or message, so use something distinctive.
+By hand: `CheckConverters --run <option> file.pdf` reads it from standard input.
+
 ## Using open source
 
 Check that the licence allows this use, and that it works without a network connection.

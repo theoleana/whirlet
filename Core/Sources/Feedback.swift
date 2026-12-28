@@ -12,6 +12,16 @@ public struct Feedback: Equatable {
         self.isFailure = isFailure
     }
 
+    /// A whole drop was refused before any work started.
+    public init(_ option: WheelOption, files: Int, refused error: ConversionError) {
+        let words = error.message.prefix(1).uppercased() + error.message.dropFirst()
+        self.init(title: Self.failureTitle(option, files), details: [words + (words.hasSuffix(".") ? "" : ".")], isFailure: true)
+    }
+
+    private static func failureTitle(_ option: WheelOption, _ files: Int) -> String {
+        option.failureTitle.replacingOccurrences(of: "{files}", with: files == 1 ? "this file" : "these \(files) files")
+    }
+
     public init(_ option: WheelOption, combines: Bool = false, files: Int, results: [ConversionResult], maxDetails: Int = 5) {
         var saved: [Output] = []
         var problems: [String] = []
@@ -27,8 +37,7 @@ public struct Feedback: Equatable {
             let count = files - problems.count
             title = problems.isEmpty ? "Merged \(count) files into \(merged.url.lastPathComponent)" : "Merged \(count) of \(files) files into \(merged.url.lastPathComponent)"
         } else if saved.isEmpty {
-            let these = files == 1 ? "this file" : "these \(files) files"
-            title = option.failureTitle.replacingOccurrences(of: "{files}", with: these)
+            title = Self.failureTitle(option, files)
         } else if !problems.isEmpty {
             title = "Converted \(saved.count) of \(files) files"
         } else if saved.count > 1 {

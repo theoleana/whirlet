@@ -1,5 +1,31 @@
 import Foundation
 
+/// Where an option goes when the wheel has too many to show at once. Up to 8 fit in one ring;
+/// with more, the wheel first shows the groups. Use one of these three if you can.
+public struct WheelGroup: Equatable, Sendable {
+    /// Lower-case and stable, such as "pages".
+    public let id: String
+    public let title: String
+    /// An SF Symbols name.
+    public let symbol: String
+    /// Position on the wheel, lowest first, clockwise from the top.
+    public let order: Int
+
+    public init(id: String, title: String, symbol: String, order: Int) {
+        self.id = id
+        self.title = title
+        self.symbol = symbol
+        self.order = order
+    }
+
+    /// Makes another type of file. The default.
+    public static let convert = WheelGroup(id: "convert", title: "Convert", symbol: "arrow.triangle.2.circlepath", order: 100)
+    /// Rearranges pages: split, merge, handouts.
+    public static let pages = WheelGroup(id: "pages", title: "Pages", symbol: "doc.on.doc", order: 200)
+    /// Same type of file, but improved or protected: compress, passwords.
+    public static let tools = WheelGroup(id: "tools", title: "Tools", symbol: "wrench.and.screwdriver", order: 300)
+}
+
 /// One slice of the wheel, such as "PDF". Several converters can share an option: everything that
 /// makes a PDF declares `.pdf`, and the right converter is picked for each file.
 /// Converters that share an option must declare exactly the same one.
@@ -15,15 +41,18 @@ public struct WheelOption: Equatable, Sendable {
     public let makes: String?
     /// Shown when nothing could be converted. "{files}" becomes "this file" or "these 3 files".
     public let failureTitle: String
+    /// Where it goes when the wheel shows groups.
+    public let group: WheelGroup
 
     public init(id: String, title: String, symbol: String, order: Int, makes: String? = nil,
-                failureTitle: String = "Couldn't convert {files}") {
+                failureTitle: String = "Couldn't convert {files}", group: WheelGroup = .convert) {
         self.id = id
         self.title = title
         self.symbol = symbol
         self.order = order
         self.makes = makes
         self.failureTitle = failureTitle
+        self.group = group
     }
 
     // Options that many converters may share. Others belong in the converter's own folder.
@@ -61,9 +90,15 @@ public protocol Converter {
     var info: ConverterInfo { get }
     /// For files whose name says nothing: true if the contents are something this converter reads.
     func recognizes(_ file: URL) -> Bool
+    /// What to ask the user after the drop, before work starts. Nil, the default, asks nothing.
+    /// Called once per drop, off the main thread, with all the dropped files this converter would get, so it
+    /// may read them to decide. Throw a `ConversionError` to refuse the whole drop with that message; nothing
+    /// is saved then. The answer is in `job.password()`.
+    func input(for files: [URL]) throws -> InputRequest?
 }
 
 extension Converter {
+    public func input(for files: [URL]) throws -> InputRequest? { nil }
     public func recognizes(_ file: URL) -> Bool { false }
 }
 

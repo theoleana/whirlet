@@ -26,8 +26,24 @@ case "--run":
         exit(1)
     }
     let files = arguments.dropFirst(2).map { URL(fileURLWithPath: $0) }
-    DispatchQueue.global().async {
-        let results = catalog.run(option, on: files)
+    var job = Job()
+    do {
+        if let request = try catalog.input(for: option, files: files) {
+            // Read from standard input, never from the arguments, which other programs can see.
+            func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
+            say("\(request.title): type the password, then Return")
+            while let line = readLine() {
+                let trouble = line.isEmpty ? "Nothing typed" : request.check(Secret(line))
+                guard let trouble else { job = Job(password: Secret(line)); break }
+                say(trouble)
+            }
+        }
+    } catch let error as ConversionError {
+        print(Feedback(option, files: files.count, refused: error))
+        exit(1)
+    }
+    DispatchQueue.global().async { [job] in
+        let results = catalog.run(option, on: files, job: job)
         let feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results)
         print(feedback.title, feedback.details, feedback.isFailure)
         exit(feedback.isFailure ? 1 : 0)

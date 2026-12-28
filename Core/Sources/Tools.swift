@@ -45,20 +45,30 @@ extension Job {
     }
 
     /// Runs a program and waits for it. Throws `.timedOut` or `.cancelled` after stopping it.
+    /// `stdin` is given to the program as its input: the safe way to pass it a password.
     /// `environment` is added to the app's own. Output beyond what a pipe holds is read as it comes.
     public func run(_ program: URL, _ arguments: [String], in folder: URL? = nil,
-                    environment: [String: String] = [:], timeout: TimeInterval) throws -> ToolResult {
+                    environment: [String: String] = [:], timeout: TimeInterval, stdin: Data? = nil) throws -> ToolResult {
         let process = Process(), done = DispatchSemaphore(value: 0)
         process.executableURL = program
         process.arguments = arguments
         process.currentDirectoryURL = folder
         process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
-        process.standardInput = FileHandle.nullDevice
+        let input = stdin.map { _ in Pipe() }
+        process.standardInput = input ?? FileHandle.nullDevice
         let output = Collector(), errors = Collector()
         process.standardOutput = output.pipe
         process.standardError = errors.pipe
         process.terminationHandler = { _ in done.signal() }
         do { try process.run() } catch { throw ConversionError.unreadable(error.localizedDescription) }
+        if let stdin, let writer = input?.fileHandleForWriting {
+            // If the program stops reading early, writing must fail quietly instead of ending the app.
+            _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+            DispatchQueue.global().async {
+                try? writer.write(contentsOf: stdin)
+                try? writer.close()
+            }
+        }
 
         var timedOut = false
         whileCancellable(stop: { if process.isRunning { process.terminate() } }) {

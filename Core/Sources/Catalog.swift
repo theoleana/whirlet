@@ -26,6 +26,21 @@ public struct Catalog {
     /// True if the option turns several files into one.
     public func combines(_ option: WheelOption) -> Bool { converters(for: option).contains { $0 is any CombiningConverter } }
 
+    /// What to ask before running an option on these files, or nil. Ask once, whatever the number of files.
+    /// Throws if a converter refuses the drop. Converters may read the files: call it off the main thread.
+    public func input(for option: WheelOption, files: [URL]) throws -> InputRequest? {
+        var requests: [InputRequest] = []
+        for converter in converters(for: option) {
+            let own = files.filter { file in
+                converter.info.accepts(file) || (!converters.contains { $0.info.accepts(file) } && converter.recognizes(file))
+            }
+            if !own.isEmpty, let request = try converter.input(for: own) { requests.append(request) }
+        }
+        // One answer can't serve two different questions.
+        if requests.count > 1 { throw ConversionError.differentQuestions }
+        return requests.first
+    }
+
     /// The options that work for all the dragged files that any converter understands.
     public func options(for files: [URL]) -> [WheelOption] {
         let known = files.filter { file in converters.contains { $0.info.accepts(file) } }
@@ -86,6 +101,9 @@ public struct Catalog {
             for (type, both) in Dictionary(grouping: group.flatMap { c in c.info.accepts.map { ($0, c.info.id) } }, by: \.0) where both.count > 1 {
                 problems.append("Two converters turn .\(type) into \"\(id)\": \(both.map(\.1).sorted().joined(separator: ", ")).")
             }
+        }
+        for (id, options) in Dictionary(grouping: converters.map(\.info.option), by: \.group.id) where options.contains(where: { $0.group != options[0].group }) {
+            problems.append("Wheel group \"\(id)\" is described differently by options \(Set(options.map(\.id)).sorted().joined(separator: ", ")).")
         }
         for info in converters.map(\.info) {
             if info.id.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) == nil {

@@ -6,7 +6,16 @@ public final class Job {
     private var cancelled = false
     private var stopActions: [UUID: () -> Void] = [:]
 
-    public init() {}
+    private let secret: Secret?
+
+    /// `password` is the user's answer to the converter's `input` request.
+    public init(password: Secret? = nil) { secret = password }
+
+    /// The password the user typed. Only for converters that declare `input`.
+    public func password() throws -> Secret {
+        guard let secret else { throw ConversionError.noPassword }
+        return secret
+    }
 
     public var isCancelled: Bool { lock.withLock { cancelled } }
 

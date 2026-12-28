@@ -10,7 +10,7 @@ struct CompressPDF: FileConverter {
     let info = ConverterInfo(
         id: "compress-pdf",
         option: WheelOption(id: "compress", title: "Compress", symbol: "arrow.down.right.and.arrow.up.left", order: 200,
-                            failureTitle: "Couldn't make {files} smaller"),
+                            failureTitle: "Couldn't make {files} smaller", group: .tools),
         accepts: ["pdf"], produces: ["pdf"])
 
     /// Re-encodes pictures as JPEG at up to 150 dots per inch. Text, links and drawings stay as they are.

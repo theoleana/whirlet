@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let wheelPanel = WheelPanel(segments: [])
     private let message = MessagePanel()
     private let work = DispatchQueue(label: "conversion", qos: .userInitiated)
+    private var questions: [InputWindow] = []
     private var statusItem: NSStatusItem?
     private var openCount = 0
     private var runningJobs = 0
@@ -75,11 +76,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func convert(_ files: [URL], with option: WheelOption) {
         let place = NSPoint(x: wheelPanel.frame.midX, y: wheelPanel.frame.midY)
         closeWheel()
+        // A converter may look into the files to decide what to ask, so not on the main thread.
+        DispatchQueue.global(qos: .userInitiated).async { [catalog] in
+            let question = Result { try catalog.input(for: option, files: files) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                switch question {
+                case .success(nil): self.start(option, on: files, job: Job(), near: place)
+                case .success(let request?): self.ask(request, then: option, on: files, near: place)
+                case .failure(let error):
+                    let refused = Feedback(option, files: files.count, refused: error as? ConversionError ?? .unreadable(error.localizedDescription))
+                    self.message.show(refused, symbol: "exclamationmark.triangle.fill", near: place, for: 8)
+                }
+            }
+        }
+    }
+
+    private func ask(_ request: InputRequest, then option: WheelOption, on files: [URL], near place: NSPoint) {
+        let window = InputWindow(request) { [weak self] window, answer in
+            self?.questions.removeAll { $0 === window }
+            // No answer means Cancel: nothing starts and nothing is saved.
+            if let answer { self?.start(option, on: files, job: Job(password: answer), near: place) }
+        }
+        questions.append(window)
+        window.ask(near: place)
+    }
+
+    private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint) {
         let count = files.count == 1 ? "1 file" : "\(files.count) files"
         message.show(Feedback(title: "Working on \(count)…"), symbol: "arrow.triangle.2.circlepath", near: place, for: nil)
         runningJobs += 1
         work.async { [catalog] in
-            let results = catalog.run(option, on: files)
+            let results = catalog.run(option, on: files, job: job)
             let feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

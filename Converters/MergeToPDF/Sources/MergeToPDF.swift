@@ -10,7 +10,7 @@ public let converters: [any Converter] = [MergeToPDF()]
 struct MergeToPDF: CombiningConverter {
     let info = ConverterInfo(
         id: "merge-to-pdf",
-        option: WheelOption(id: "merge", title: "Merge", symbol: "square.stack.3d.up", order: 900),
+        option: WheelOption(id: "merge", title: "Merge", symbol: "square.stack.3d.up", order: 900, group: .pages),
         accepts: ["pdf"] + ImagePDF.types, produces: ["pdf"])
     let minimumFiles = 2
 

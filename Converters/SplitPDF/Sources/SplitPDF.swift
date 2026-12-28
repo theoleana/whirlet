@@ -9,7 +9,7 @@ public let converters: [any Converter] = [SplitPDF()]
 struct SplitPDF: FileConverter {
     let info = ConverterInfo(
         id: "split-pdf",
-        option: WheelOption(id: "split", title: "Split", symbol: "scissors", order: 300),
+        option: WheelOption(id: "split", title: "Split", symbol: "scissors", order: 300, group: .pages),
         accepts: ["pdf"], produces: ["pdf"])
 
     func convert(_ file: URL, job: Job) throws -> Output {

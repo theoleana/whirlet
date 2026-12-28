@@ -107,4 +107,66 @@ final class CatalogTests: ConverterTestCase {
             XCTAssertEqual(($0 as? ConversionError)?.message, "nothing, which this needs, is missing from File Converter")
         }
     }
+
+    // MARK: Asking for a password, and groups
+
+    private struct Asking: FileConverter {
+        let info = ConverterInfo(id: "lock", option: WheelOption(id: "lock", title: "Lock", symbol: "l", order: 1, group: .tools), accepts: ["pdf"], produces: ["pdf"])
+        /// Decides from the files: "locked" ones need their password, others a new one, and not both at once.
+        func input(for files: [URL]) throws -> InputRequest? {
+            let locked = try files.filter { try String(contentsOf: $0, encoding: .utf8) == "locked" }
+            if locked.isEmpty { return .password(title: "Add a password", confirm: true, button: "Add") }
+            if locked.count < files.count { throw ConversionError("some are locked and some aren't") }
+            return .password(title: "Remove the password", button: "Remove") { $0.reveal() == "tiger-42" ? nil : "Wrong" }
+        }
+        func convert(_ file: URL, job: Job) throws -> Output {
+            let tool = try job.run(URL(fileURLWithPath: "/usr/bin/wc"), ["-c"], timeout: 5, stdin: Data(job.password().reveal().utf8))
+            return Output(url: file, note: String(decoding: tool.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
+    func testPasswordReachesTheConverterAndIsAskedForOnce() throws {
+        let catalog = Catalog([Asking(), Fake("img", .pdf, ["img"])]), lock = Asking().info.option
+        let files = try [write("x", "a.pdf"), write("x", "b.pdf")]
+        XCTAssertEqual(try catalog.input(for: lock, files: files)?.confirm, true)
+        XCTAssertNil(try catalog.input(for: .pdf, files: files))
+        let results = catalog.run(lock, on: files, job: Job(password: Secret("tiger-42")))
+        XCTAssertEqual(try results.map { try $0.outcome.get().note }, ["8", "8"])
+        XCTAssertThrowsError(try catalog.run(lock, on: files)[0].outcome.get()) { XCTAssertEqual($0 as? ConversionError, .noPassword) }
+    }
+
+    func testQuestionDependsOnTheDroppedFiles() throws {
+        let catalog = Catalog([Asking(), Fake("img", Asking().info.option, ["img"])]), lock = Asking().info.option
+        let open = try write("x", "a.pdf"), locked = try write("locked", "b.pdf"), other = try write("x", "c.img")
+        XCTAssertEqual(try catalog.input(for: lock, files: [open, other])?.title, "Add a password")
+        let remove = try XCTUnwrap(catalog.input(for: lock, files: [locked]))
+        XCTAssertEqual([remove.title, remove.button], ["Remove the password", "Remove"])
+        XCTAssertEqual(remove.check(Secret("no")), "Wrong")
+        XCTAssertNil(remove.check(Secret("tiger-42")))
+        XCTAssertNil(try catalog.input(for: lock, files: [other]))
+        XCTAssertThrowsError(try catalog.input(for: lock, files: [open, locked])) {
+            let feedback = Feedback(lock, files: 2, refused: $0 as! ConversionError)
+            XCTAssertEqual(feedback, Feedback(title: "Couldn't convert these 2 files", details: ["Some are locked and some aren't."], isFailure: true))
+        }
+    }
+
+    func testSecretsNeverPrint() {
+        let secret = Secret("tiger-42")
+        var dumped = ""
+        dump([secret], to: &dumped)
+        dump(Job(password: secret), to: &dumped)
+        for text in ["\(secret)", String(reflecting: secret), String(describing: Optional(secret)), dumped] { XCTAssertFalse(text.contains("tiger"), text) }
+    }
+
+    func testToolThatIgnoresItsInputDoesNoHarm() throws {
+        let result = try Job().run(URL(fileURLWithPath: "/usr/bin/true"), [], timeout: 5, stdin: Data(count: 5_000_000))
+        XCTAssertEqual(result.status, 0)
+    }
+
+    func testGroupsDefaultToConvertAndMustAgree() {
+        XCTAssertEqual(WheelOption.pdf.group, .convert)
+        let other = WheelGroup(id: "tools", title: "Different", symbol: "d", order: 1)
+        let clash = Catalog([Asking(), Fake("y", WheelOption(id: "y", title: "Y", symbol: "y", order: 2, group: other), ["a"])])
+        XCTAssertTrue(clash.problems().contains { $0.contains("Wheel group \"tools\"") })
+    }
 }
