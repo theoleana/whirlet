@@ -58,6 +58,22 @@ different file types, and a mixed drop then sends each file to its own converter
 
 A file that already is what the option makes is left alone if others in the drop can be converted.
 
+## Any file, and folders
+
+For something like Zip, that doesn't care what is inside:
+
+```swift
+ConverterInfo(id: "zip", option: zip, accepts: [], produces: ["zip"], acceptsAnyFile: true, acceptsFolders: true)
+```
+
+The option is then offered beside the usual ones if it works for everything in the drop, also for files that nothing else reads.
+In Settings it appears for every kind of file, and under "Folders and other files".
+
+- A folder's address has `hasDirectoryPath == true`, and `baseName` is its whole name. Apps and some documents are folders too.
+- A `CombiningConverter` calls `Inputs.check(file, allowingFolders: true)` for each item. `minimumFiles` may be 1. Give the option
+  `combinedVerb: "Zipped"` for the message "Zipped 3 items into Photos.zip".
+- Never write into a dropped folder: work in the temporary folder. Tests check that dropped folders stay as they were.
+
 ## Asking for a size limit
 
 ```swift
@@ -103,6 +119,8 @@ func convert(_ file: URL, job: Job) throws -> Output {
 ```
 
 - `confirm: true` asks twice. Use it when a typing mistake would lock the owner out.
+- `optional: true` accepts an empty field, without `check`. Say what that means, such as `hint: "Leave empty for no password."`, and read it
+  with `job.optionalPassword()`, which is nil for none. With `confirm`, the second field counts only if something is typed.
 - The closure is `check:`. A message lets the owner try again; nil accepts. Without it, anything typed is accepted.
 - Don't throw for a single damaged file: return nil or ignore it, and let `convert` report it, so the others still work.
 

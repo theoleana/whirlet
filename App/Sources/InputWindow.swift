@@ -51,7 +51,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             line.widthAnchor.constraint(equalToConstant: 300).isActive = true
             rows.append(line)
         } else {
-            first.placeholderString = "Password"
+            first.placeholderString = request.isOptional ? "Password (optional)" : "Password"
             second.placeholderString = "Same password again"
             for field in request.confirm ? [first, second] : [first] {
                 field.delegate = self
@@ -201,7 +201,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         DispatchQueue.global(qos: .userInitiated).async { [request] in
             let trouble: String?
             switch answer {
-            case .password(let secret): trouble = request.check(secret)
+            case .password(let secret): trouble = secret.reveal().isEmpty ? nil : request.check(secret)
             case .sizeLimit(let bytes): trouble = request.size?.check(bytes)
             case .text(let text): trouble = request.text?.check(text)
             case .timeRange(let range): trouble = request.time?.check(range)

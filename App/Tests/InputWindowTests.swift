@@ -168,4 +168,19 @@ final class InputWindowTests: XCTestCase {
         wait { !ranges.isEmpty }
         XCTAssertEqual(ranges, [TimeRange(start: 0, end: 42.5)])
     }
+
+    func testOptionalPassword() {
+        _ = NSApplication.shared
+        var answers: [String?] = []
+        let window = InputWindow(.password(title: "Zip", confirm: true, button: "Zip", optional: true) { _ in "Wrong" }) { _, answer in
+            if case .password(let secret) = answer { answers.append(secret.reveal()) } else { answers.append(nil) }
+        }
+        XCTAssertTrue(window.action.isEnabled)
+        type("a", "", into: window)
+        XCTAssertFalse(window.action.isEnabled)
+        type("", "", into: window)
+        window.action.performClick(nil)
+        wait { !answers.isEmpty }
+        XCTAssertEqual(answers, [""], "nothing to check")
+    }
 }

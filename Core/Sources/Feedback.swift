@@ -50,9 +50,11 @@ public struct Feedback: Equatable {
         let files = files - alreadyRight.count
 
         let title: String
-        if combines, let merged = saved.first {
-            let count = files - problems.count
-            title = problems.isEmpty ? "Merged \(count) files into \(merged.url.lastPathComponent)" : "Merged \(count) of \(files) files into \(merged.url.lastPathComponent)"
+        if combines, files == 1, problems.isEmpty, let merged = saved.first {
+            title = "Saved \(merged.url.lastPathComponent)"
+        } else if combines, let merged = saved.first {
+            let count = files - problems.count, things = option.combinedVerb == "Merged" ? "files" : "items"
+            title = problems.isEmpty ? "\(option.combinedVerb) \(count) \(things) into \(merged.url.lastPathComponent)" : "\(option.combinedVerb) \(count) of \(files) \(things) into \(merged.url.lastPathComponent)"
         } else if saved.isEmpty {
             title = Self.failureTitle(option, files)
         } else if !problems.isEmpty {

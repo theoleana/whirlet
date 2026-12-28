@@ -12,6 +12,8 @@ public struct InputRequest: Sendable {
     public let button: String
     /// Says what is wrong with a password, in words for the user, or nil if it is right.
     public let check: @Sendable (Secret) -> String?
+    /// True if the user may leave the password empty.
+    public var isOptional = false
     /// Set if this asks for a size limit.
     public var size: SizeQuestion?
     /// Set if this asks for a line of text.
@@ -19,13 +21,14 @@ public struct InputRequest: Sendable {
     /// Set if this asks for a start and an end. If none of these is set, it asks for a password.
     public var time: TimeQuestion?
 
-    /// Asks for a password in a field that hides it. Empty passwords are never accepted.
+    /// Asks for a password in a field that hides it. An empty one is accepted only with `optional: true`; say in the hint
+    /// what that does, such as "Leave empty for no password.", and read it with `job.optionalPassword()`.
     ///
     /// `check` runs in the background when the user presses the button. If it returns a message, the
     /// app shows it and lets the user try again. Never put the password in that message.
-    public static func password(title: String, hint: String? = nil, confirm: Bool = false, button: String = "Continue",
+    public static func password(title: String, hint: String? = nil, confirm: Bool = false, button: String = "Continue", optional: Bool = false,
                                 check: @escaping @Sendable (Secret) -> String? = { _ in nil }) -> InputRequest {
-        InputRequest(title: title, hint: hint, confirm: confirm, button: button, check: check)
+        InputRequest(title: title, hint: hint, confirm: confirm, button: button, check: check, isOptional: optional)
     }
 
     /// Asks how big the result may be. The user picks a preset or types a number of MB; `job.sizeLimit()` has it in bytes.
@@ -62,7 +65,7 @@ public struct InputRequest: Sendable {
 
     /// Whether what is typed so far can be submitted, and a message if it needs one.
     public func typed(_ first: String, repeated second: String) -> (ready: Bool, message: String?) {
-        if first.isEmpty { return (false, nil) }
+        if first.isEmpty { return second.isEmpty || !confirm ? (isOptional, nil) : (false, isOptional ? "The passwords don't match." : nil) }
         if confirm && first != second { return (false, second.isEmpty ? nil : "The passwords don't match.") }
         return (true, nil)
     }

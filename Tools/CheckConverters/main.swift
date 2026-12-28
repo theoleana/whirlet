@@ -52,7 +52,7 @@ case "--run", "--run-and-undo":
                     case .failure(let error): trouble = error.message
                     }
                 } else {
-                    trouble = line.isEmpty ? "Nothing typed" : request.check(Secret(line))
+                    trouble = line.isEmpty ? (request.isOptional ? nil : "Nothing typed") : request.check(Secret(line))
                     job = Job(password: Secret(line))
                 }
                 guard let problem = trouble else { break }

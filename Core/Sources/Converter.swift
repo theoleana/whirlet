@@ -44,8 +44,11 @@ public struct WheelOption: Equatable, Sendable {
     /// Where it goes when the wheel shows groups.
     public let group: WheelGroup
 
+    /// For an option that turns several files into one: "Zipped" makes "Zipped 3 items into Photos.zip".
+    public let combinedVerb: String
+
     public init(id: String, title: String, symbol: String, order: Int, makes: String? = nil,
-                failureTitle: String = "Couldn't convert {files}", group: WheelGroup = .convert) {
+                failureTitle: String = "Couldn't convert {files}", group: WheelGroup = .convert, combinedVerb: String = "Merged") {
         self.id = id
         self.title = title
         self.symbol = symbol
@@ -53,6 +56,7 @@ public struct WheelOption: Equatable, Sendable {
         self.makes = makes
         self.failureTitle = failureTitle
         self.group = group
+        self.combinedVerb = combinedVerb
     }
 
     /// True if the file already is what this option makes.
@@ -81,22 +85,33 @@ public struct ConverterInfo: Sendable {
     /// Unique among all converters, such as "image-to-pdf".
     public let id: String
     public let option: WheelOption
-    /// File name extensions it reads, lower-case, without the dot.
+    /// File name extensions it reads, lower-case, without the dot. May be empty if one of the next two is true.
     public let accepts: [String]
+    /// Works on every file, whatever its type, such as Zip. This doesn't make a type "known" for anyone else.
+    public let acceptsAnyFile: Bool
+    /// Works on dropped folders, including apps and other packages, which are folders too.
+    public let acceptsFolders: Bool
     /// File name extensions it writes.
     public let produces: [String]
     /// Programs it needs on this Mac.
     public let tools: [Tool]
 
-    public init(id: String, option: WheelOption, accepts: [String], produces: [String], tools: [Tool] = []) {
+    public init(id: String, option: WheelOption, accepts: [String], produces: [String], tools: [Tool] = [],
+                acceptsAnyFile: Bool = false, acceptsFolders: Bool = false) {
         self.id = id
         self.option = option
         self.accepts = accepts
         self.produces = produces
         self.tools = tools
+        self.acceptsAnyFile = acceptsAnyFile
+        self.acceptsFolders = acceptsFolders
     }
 
+    /// True if it names this type of file.
     func accepts(_ file: URL) -> Bool { !file.hasDirectoryPath && accepts.contains(file.pathExtension.lowercased()) }
+    /// True if it would work on this, by name or because it takes anything.
+    func takes(_ file: URL) -> Bool { file.hasDirectoryPath ? acceptsFolders : acceptsAnyFile || accepts(file) }
+    var isBroad: Bool { acceptsAnyFile || acceptsFolders }
 }
 
 /// Implement `FileConverter` or `CombiningConverter`, not this directly.

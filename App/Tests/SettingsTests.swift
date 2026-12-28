@@ -95,7 +95,7 @@ final class SettingsTests: XCTestCase {
     }
 
     func testEveryRegisteredTypeHasASensibleKind() {
-        XCTAssertEqual(catalog.choices.map(\.kind), FileKind.allCases)
+        XCTAssertEqual(catalog.choices.map(\.kind).filter { $0 != .other }, FileKind.allCases.filter { $0 != .other })
         let kinds: [FileKind: [String]] = [.photo: ["jpg", "heic", "webp", "avif"], .video: ["mov", "mp4", "mkv", "webm", "avi", "3gp", "m2ts"],
                                            .sound: ["mp3", "wav", "opus", "flac", "wma", "aifc"], .document: ["docx", "md", "csv", "html", "rtf", "odp", "xls"]]
         for (kind, types) in kinds { for type in types { XCTAssertEqual(FileKind(type: type), kind, type) } }

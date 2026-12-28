@@ -40,10 +40,11 @@ public struct Catalog {
     /// What to ask before running an option on these files, or nil. Ask once, whatever the number of files.
     /// Throws if a converter refuses the drop. Converters may read the files: call it off the main thread.
     public func input(for option: WheelOption, files: [URL]) throws -> InputRequest? {
+        let files = files.map(Inputs.marked)
         var requests: [InputRequest] = []
         for converter in converters(for: option) {
             let own = files.filter { file in
-                converter.info.accepts(file) || (!converters.contains { $0.info.accepts(file) } && converter.recognizes(file))
+                converter.info.takes(file) || (!converters.contains { $0.info.accepts(file) } && converter.recognizes(file))
             }
             if !own.isEmpty, let request = try converter.input(for: own) { requests.append(request) }
         }
@@ -62,12 +63,34 @@ public struct Catalog {
 
     /// The options that work for all the dragged files that any converter understands. A file that already is what
     /// the option makes doesn't stand in the way: with a PDF and a Word file, "PDF" converts the Word file.
+    /// Then the options for any file or folder, such as Zip, if they work for everything dragged.
     /// Options hidden for any of the dragged kinds of files are left out.
     public func options(for files: [URL], hiding hidden: HiddenOptions = HiddenOptions()) -> [WheelOption] {
+        func shown(_ files: [URL]) -> [WheelOption] {
+            let kinds = Set(files.map(kind(of:)))
+            return options.filter { option in !kinds.contains { hidden.contains(option, for: $0) } }
+        }
         let known = files.filter { file in converters.contains { $0.info.accepts(file) } }
+        let chosen = Set((specificOptions(for: known, from: shown(known)) + shown(files).filter { isBroad($0, for: files) }).map(\.id))
+        return options.filter { chosen.contains($0.id) }
+    }
+
+    /// What the settings call this file. A type that no converter names is just some other file.
+    func kind(of file: URL) -> FileKind {
+        converters.contains { $0.info.accepts(file) } ? FileKind(type: file.pathExtension) : .other
+    }
+
+    private func isBroad(_ option: WheelOption, for files: [URL]) -> Bool {
+        let candidates = converters(for: option)
+        guard !files.isEmpty, candidates.contains(where: \.info.isBroad) else { return false }
+        if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
+            return files.count >= combining.minimumFiles && files.allSatisfy(combining.info.takes)
+        }
+        return files.allSatisfy { file in candidates.contains { $0.info.takes(file) } }
+    }
+
+    private func specificOptions(for known: [URL], from options: [WheelOption]) -> [WheelOption] {
         guard !known.isEmpty else { return [] }
-        let kinds = Set(known.map { FileKind(type: $0.pathExtension) })
-        let options = options.filter { option in !kinds.contains { hidden.contains(option, for: $0) } }
         let fitting = options.filter { option in
             let candidates = converters(for: option)
             if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
@@ -88,7 +111,7 @@ public struct Catalog {
     /// Runs an option on every file; one failure never stops the others.
     /// Call it off the main thread: some converters draw on the main thread meanwhile.
     public func run(_ option: WheelOption, on files: [URL], job: Job = Job()) -> [ConversionResult] {
-        let candidates = converters(for: option)
+        let candidates = converters(for: option), files = files.map(Inputs.marked)
         if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
             return combining.combine(files, job: job)
         }
@@ -97,8 +120,10 @@ public struct Catalog {
             job.begin(file: index + 1, of: files.count, source: file)
             return ConversionResult(source: file, outcome: ConversionError.catching {
                 if job.isCancelled { throw ConversionError.cancelled }
-                try Inputs.check(file)
-                if let converter = singles.first(where: { $0.info.accepts(file) }) { return try converter.convert(file, job: job) }
+                try Inputs.check(file, allowingFolders: singles.contains { $0.info.acceptsFolders })
+                if let converter = singles.first(where: { $0.info.accepts(file) }) ?? singles.first(where: { $0.info.takes(file) }) {
+                    return try converter.convert(file, job: job)
+                }
                 if option.isAlready(file) { throw ConversionError.already(option.title) }
                 let isUnknown = !converters.contains { $0.info.accepts(file) }
                 if isUnknown, let converter = singles.first(where: { $0.recognizes(file) }) { return try converter.convert(file, job: job) }
@@ -123,6 +148,9 @@ public struct Catalog {
             if group.count > 1, group.contains(where: { $0 is any CombiningConverter }) {
                 problems.append("Option \"\(id)\" combines files, so only one converter can use it, not \(ids).")
             }
+            for (what, broad) in [("any file", group.filter(\.info.acceptsAnyFile)), ("folders", group.filter(\.info.acceptsFolders))] where broad.count > 1 {
+                problems.append("Two converters turn \(what) into \"\(id)\": \(broad.map(\.info.id).sorted().joined(separator: ", ")).")
+            }
             for (type, both) in Dictionary(grouping: group.flatMap { c in c.info.accepts.map { ($0, c.info.id) } }, by: \.0) where both.count > 1 {
                 problems.append("Two converters turn .\(type) into \"\(id)\": \(both.map(\.1).sorted().joined(separator: ", ")).")
             }
@@ -134,7 +162,7 @@ public struct Catalog {
             if info.id.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) == nil {
                 problems.append("Converter ID \"\(info.id)\" should be lower-case words joined by dashes.")
             }
-            if info.accepts.isEmpty || info.produces.isEmpty { problems.append("\(info.id) must say what it accepts and produces.") }
+            if (info.accepts.isEmpty && !info.isBroad) || info.produces.isEmpty { problems.append("\(info.id) must say what it accepts and produces.") }
             for type in info.accepts + info.produces where type != type.lowercased() || type.hasPrefix(".") {
                 problems.append("\(info.id): write the type \"\(type)\" in lower case without a dot.")
             }
@@ -144,16 +172,24 @@ public struct Catalog {
 }
 
 public enum Inputs {
-    /// Checks that a dropped item is a file that can be read.
-    public static func check(_ file: URL) throws {
+    /// Checks that a dropped item is a file that can be read, or a folder if the converter has `acceptsFolders`.
+    /// Converters that combine files must call this for each.
+    public static func check(_ file: URL, allowingFolders: Bool = false) throws {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory) else { throw ConversionError.missing }
-        if isDirectory.boolValue { throw ConversionError.isFolder }
+        if isDirectory.boolValue, !allowingFolders { throw ConversionError.isFolder }
         guard FileManager.default.isReadableFile(atPath: file.path) else { throw ConversionError.unreadable("permission denied") }
+    }
+
+    /// The same address, but with `hasDirectoryPath` telling the truth. Looks at the disk.
+    static func marked(_ file: URL) -> URL {
+        var isDirectory: ObjCBool = false
+        guard !file.hasDirectoryPath, FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory), isDirectory.boolValue else { return file }
+        return URL(fileURLWithPath: file.path, isDirectory: true)
     }
 }
 
 extension URL {
-    /// The file name without its extension.
-    public var baseName: String { deletingPathExtension().lastPathComponent }
+    /// The file name without its extension. A folder's whole name, because "Notes 1.2" has none.
+    public var baseName: String { hasDirectoryPath ? lastPathComponent : deletingPathExtension().lastPathComponent }
 }

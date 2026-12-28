@@ -62,6 +62,16 @@ open class ConverterTestCase: XCTestCase {
         XCTAssertEqual(try names, before, "stopping left something behind", file: file, line: line)
     }
 
+    /// Every byte of a file, or of everything in a folder.
+    private func snapshot(_ item: URL) -> [String: Data] {
+        guard let paths = try? FileManager.default.subpathsOfDirectory(atPath: item.path) else { return ["": (try? Data(contentsOf: item)) ?? Data()] }
+        return Dictionary(uniqueKeysWithValues: paths.map { path in
+            let url = item.appendingPathComponent(path)
+            if let link = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) { return (path, Data("link \(link)".utf8)) }
+            return (path, (try? Data(contentsOf: url)) ?? Data("folder".utf8))
+        })
+    }
+
     /// `password`, `sizeLimit` (in bytes), `text` and `timeRange` stand in for what the user would type. A password must not show up in any name
     /// or message, and no file may be larger than the limit.
     /// Runs a wheel option (the first converter's if none is named), in the background as the app does.
@@ -74,7 +84,7 @@ open class ConverterTestCase: XCTestCase {
             XCTFail("no such option")
             return []
         }
-        let before = files.map { try? Data(contentsOf: $0) }
+        let before = files.map(snapshot)
         let done = expectation(description: "converted")
         var results: [ConversionResult] = []
         DispatchQueue.global().async {
@@ -82,14 +92,14 @@ open class ConverterTestCase: XCTestCase {
             done.fulfill()
         }
         wait(for: [done], timeout: 200)
-        XCTAssertEqual(files.map { try? Data(contentsOf: $0) }, before, "an original changed")
+        XCTAssertEqual(files.map(snapshot), before, "an original changed")
         if let sizeLimit {
             for case .success(let output) in results.map(\.outcome) where output.fileCount == 1 {
                 let size = (try? FileManager.default.attributesOfItem(atPath: output.url.path)[.size] as? Int) ?? 0
                 XCTAssertLessThanOrEqual(size, sizeLimit, "\(output.url.lastPathComponent) is over the limit")
             }
         }
-        if let password {  // Use something distinctive in tests, so this can't match by accident.
+        if let password, !password.isEmpty {  // Use something distinctive in tests, so this can't match by accident.
             for result in results {
                 let shown: String
                 switch result.outcome {

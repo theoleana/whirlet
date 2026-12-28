@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 /// The kinds of files that people tell apart, for the settings.
 public enum FileKind: String, CaseIterable, Sendable {
     case photo, video, sound, pdf, document
+    /// Folders, and types that no converter names.
+    case other
 
     public var title: String {
         switch self {
@@ -12,6 +14,7 @@ public enum FileKind: String, CaseIterable, Sendable {
         case .sound: return "Sound"
         case .pdf: return "PDFs"
         case .document: return "Documents and text"
+        case .other: return "Folders and other files"
         }
     }
 
@@ -69,8 +72,10 @@ public final class AppSettings {
 extension Catalog {
     /// Everything the wheel can offer, for each kind of file, in wheel order.
     public var choices: [(kind: FileKind, options: [WheelOption])] {
-        FileKind.allCases.compactMap { kind in
-            let ids = Set(converters.map(\.info).filter { $0.accepts.contains { FileKind(type: $0) == kind } }.map(\.option.id))
+        let broad = Set(converters.map(\.info).filter(\.isBroad).map(\.option.id)), anyFile = Set(converters.map(\.info).filter(\.acceptsAnyFile).map(\.option.id))
+        return FileKind.allCases.compactMap { kind in
+            let named = Set(converters.map(\.info).filter { $0.accepts.contains { FileKind(type: $0) == kind } }.map(\.option.id))
+            let ids = kind == .other ? broad : named.isEmpty ? [] : named.union(anyFile)
             return ids.isEmpty ? nil : (kind, options.filter { ids.contains($0.id) })
         }
     }
@@ -78,7 +83,7 @@ extension Catalog {
     /// Why the wheel would be empty although there are converters for these files, or nil.
     public func allHidden(for files: [URL], hiding hidden: HiddenOptions) -> Feedback? {
         guard options(for: files, hiding: hidden).isEmpty, !options(for: files).isEmpty else { return nil }
-        let kinds = Set(files.filter { file in converters.contains { $0.info.accepts(file) } }.map { FileKind(type: $0.pathExtension) })
+        let all = Set(files.map(kind(of:))), kinds = all.count > 1 && !choices.contains { $0.kind == .other } ? all.subtracting([.other]) : all
         let what = kinds.count == 1 ? kinds.first!.words : "these files"
         return Feedback(title: "Nothing to choose for \(what)", details: ["All choices are turned off. Turn some on under Settings in the menu bar icon."])
     }

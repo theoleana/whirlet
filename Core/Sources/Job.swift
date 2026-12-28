@@ -115,9 +115,12 @@ public final class Job {
 
     /// The password the user typed. Only for converters that declare `input`.
     public func password() throws -> Secret {
-        guard let secret else { throw ConversionError.noPassword }
+        guard let secret = optionalPassword() else { throw ConversionError.noPassword }
         return secret
     }
+
+    /// For converters that ask with `optional: true`: nil means that the user wants no password.
+    public func optionalPassword() -> Secret? { secret.flatMap { $0.reveal().isEmpty ? nil : $0 } }
 
     public var isCancelled: Bool { lock.withLock { cancelled } }
 
