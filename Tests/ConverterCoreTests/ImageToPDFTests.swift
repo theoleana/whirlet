@@ -5,15 +5,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import ConverterCore
 
-final class ImageToPDFTests: XCTestCase {
-    private var folder: URL!
-
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("FileConverterTests \(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+final class ImageToPDFTests: SampleTestCase {
 
     // MARK: Samples
 
@@ -67,24 +59,15 @@ final class ImageToPDFTests: XCTestCase {
         }
     }
 
-    private func expectFailure(_ expected: ConversionError, _ url: URL, line: UInt = #line) {
-        XCTAssertThrowsError(try ImageToPDF.convert(url), line: line) {
-            XCTAssertEqual($0 as? ConversionError, expected, line: line)
-        }
-    }
-
-    private var names: [String] {
-        get throws { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() }
-    }
-
     // MARK: Tests
 
     func testEachFormatBecomesAValidOnePagePDFAndOriginalIsUntouched() throws {
-        for (name, type) in [("a photo.jpg", UTType.jpeg), ("b.JPEG", .jpeg), ("c.png", .png), ("d.heic", .heic)] {
+        for (name, type) in [("a photo.jpg", UTType.jpeg), ("b.JPEG", .jpeg), ("c.png", .png), ("d.heic", .heic),
+                             ("e.tiff", .tiff), ("f.gif", .gif), ("g.bmp", .bmp), ("h.avif", UTType("public.avif")!)] {
             let source = try sample(name, type)
             let before = try Data(contentsOf: source)
             let datesBefore = try FileManager.default.attributesOfItem(atPath: source.path)[.modificationDate] as? Date
-            let pdf = try ImageToPDF.convert(source)
+            let pdf = try convert(source)
 
             XCTAssertEqual(pdf.lastPathComponent, source.deletingPathExtension().lastPathComponent + ".pdf")
             XCTAssertEqual(pdf.deletingLastPathComponent().path, folder.path)
@@ -106,7 +89,7 @@ final class ImageToPDFTests: XCTestCase {
         ]
         for (index, corners) in expected.enumerated() {
             let source = try sample("o\(index + 1).jpg", .jpeg, orientation: index + 1)
-            let pdf = try ImageToPDF.convert(source)
+            let pdf = try convert(source)
             XCTAssertEqual(try self.corners(of: pdf), corners, "orientation \(index + 1)")
             let box = try XCTUnwrap(CGPDFDocument(pdf as CFURL)?.page(at: 1)).getBoxRect(.mediaBox)
             XCTAssertEqual(box.width > box.height, index < 4, "orientation \(index + 1)")
@@ -114,13 +97,13 @@ final class ImageToPDFTests: XCTestCase {
     }
 
     func testRotatedHEIC() throws {
-        let pdf = try ImageToPDF.convert(sample("r.heic", .heic, orientation: 6))
+        let pdf = try convert(sample("r.heic", .heic, orientation: 6))
         XCTAssertEqual(try corners(of: pdf), [.blue, .red, .white, .green])
     }
 
     func testFullResolutionIsKeptInTheFile() throws {
         for (name, type) in [("big.jpg", UTType.jpeg), ("big.png", .png), ("big.heic", .heic)] {
-            let pdf = try ImageToPDF.convert(sample(name, type, orientation: 6, image: picture(width: 2400, height: 1600)))
+            let pdf = try convert(sample(name, type, orientation: 6, image: picture(width: 2400, height: 1600)))
             let page = try XCTUnwrap(CGPDFDocument(pdf as CFURL)?.page(at: 1))
             var resources: CGPDFDictionaryRef?, objects: CGPDFDictionaryRef?
             XCTAssertTrue(CGPDFDictionaryGetDictionary(page.dictionary!, "Resources", &resources))
@@ -144,8 +127,8 @@ final class ImageToPDFTests: XCTestCase {
         try Data("precious".utf8).write(to: existing)
         let jpg = try sample("photo.jpg", .jpeg), png = try sample("photo.png", .png)
 
-        let results = Batch.run([jpg, png, jpg], using: ImageToPDF.convert)
-        let saved = results.compactMap { try? $0.outcome.get().lastPathComponent }
+        let results = run(.toPDF, [jpg, png, jpg])
+        let saved = results.compactMap { try? $0.outcome.get().url.lastPathComponent }
         XCTAssertEqual(saved, ["photo 2.pdf", "photo 3.pdf", "photo 4.pdf"])
         XCTAssertEqual(try Data(contentsOf: existing), Data("precious".utf8))
     }
@@ -155,9 +138,10 @@ final class ImageToPDFTests: XCTestCase {
         try Data("not an image".utf8).write(to: garbage)
         let empty = folder.appendingPathComponent("empty.png")
         try Data().write(to: empty)
-        let text = folder.appendingPathComponent("notes.txt")
+        let text = folder.appendingPathComponent("archive.zip")
         try Data("hello".utf8).write(to: text)
-        let disguised = try sample("really-a-gif.jpg", .gif)
+        let disguised = folder.appendingPathComponent("really-a-pdf.jpg")
+        try makePDF(pages: ["x"]).write(to: disguised)
         let subfolder = folder.appendingPathComponent("folder.jpg")
         try FileManager.default.createDirectory(at: subfolder, withIntermediateDirectories: true)
         let missing = folder.appendingPathComponent("missing.jpg")
@@ -170,11 +154,11 @@ final class ImageToPDFTests: XCTestCase {
         expectFailure(.isFolder, subfolder)
         expectFailure(.missing, missing)
 
-        let results = Batch.run([garbage, text, good], using: ImageToPDF.convert)
-        let feedback = Feedback(results: results, format: "PDF")
-        XCTAssertEqual(feedback.title, "Saved 1 of 3 files")
+        let results = run(.toPDF, [garbage, text, good])
+        let feedback = Feedback(.toPDF, files: 3, results: results)
+        XCTAssertEqual(feedback.title, "Converted 1 of 3 files")
         XCTAssertEqual(feedback.details, [
-            "garbage.jpg: the image is damaged or incomplete", "notes.txt: not a JPG, PNG or HEIC image",
+            "garbage.jpg: the file is damaged or incomplete", "archive.zip: this type of file isn't supported",
         ])
         XCTAssertEqual(try names.filter { $0.hasSuffix(".pdf") }, ["good.pdf"])
     }
@@ -185,7 +169,8 @@ final class ImageToPDFTests: XCTestCase {
         let noise = CGContext(data: &pixels, width: 400, height: 400, bitsPerComponent: 8, bytesPerRow: 1600,
                               space: CGColorSpaceCreateDeviceRGB(),
                               bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!
-        for (name, type) in [("t.jpg", UTType.jpeg), ("t.png", .png), ("t.heic", .heic)] {
+        for (name, type) in [("t.jpg", UTType.jpeg), ("t.png", .png), ("t.heic", .heic),
+                             ("t.gif", .gif), ("t.bmp", .bmp), ("t.tiff", .tiff), ("t.avif", UTType("public.avif")!)] {
             let url = try sample(name, type, image: noise)
             let whole = try Data(contentsOf: url)
             for fraction in [0.1, 0.5, 0.95] {
@@ -201,5 +186,44 @@ final class ImageToPDFTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
         expectFailure(.cannotWrite("Permission denied"), source)
+    }
+
+    func testWebP() throws {
+        // A 1×1 red lossless WebP; macOS can read this format but not write it.
+        let bytes = try XCTUnwrap(Data(base64Encoded: "UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+ByKi/wEA"))
+        let good = folder.appendingPathComponent("w.webp")
+        try bytes.write(to: good)
+        XCTAssertEqual(PDFDocument(url: try convert(good))?.pageCount, 1)
+        let cut = folder.appendingPathComponent("cut.webp")
+        try bytes.prefix(28).write(to: cut)
+        expectFailure(.damaged, cut)
+    }
+
+    func testEveryPageOfATIFFIsKeptButOnlyTheFirstFrameOfAGIF() throws {
+        for (name, type, pages) in [("scan.tiff", UTType.tiff, 3), ("moving.gif", .gif, 1)] {
+            let url = folder.appendingPathComponent(name)
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 3, nil))
+            for _ in 0..<3 { CGImageDestinationAddImage(destination, picture(), nil) }
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+            XCTAssertEqual(PDFDocument(url: try convert(url))?.pageCount, pages, name)
+        }
+    }
+
+    func testHEICPhotosDoNotBalloon() throws {
+        // Smooth picture with a little grain, like a photo.
+        let side = 1500
+        var pixels = [UInt8](repeating: 255, count: side * side * 4)
+        for y in 0..<side { for x in 0..<side {
+            let i = (y * side + x) * 4, grain = Int.random(in: -6...6)
+            pixels[i] = UInt8(clamping: x * 255 / side + grain)
+            pixels[i + 1] = UInt8(clamping: y * 255 / side + grain)
+            pixels[i + 2] = UInt8(clamping: 128 + grain)
+        } }
+        let photo = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                              space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!
+        let pdf = try Data(contentsOf: convert(sample("photo.heic", .heic, image: photo)))
+        XCTAssertLessThan(pdf.count, side * side * 3 / 3, "should be far below the raw size")
+        XCTAssertNotNil(pdf.range(of: Data("DCTDecode".utf8)), "should hold a JPEG")
     }
 }

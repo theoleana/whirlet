@@ -53,14 +53,45 @@ final class LogicTests: XCTestCase {
         }
     }
 
+    private func urls(_ names: String...) -> [URL] { names.map { URL(fileURLWithPath: "/x/\($0)") } }
+
+    func testWheelOffersOnlyWhatFitsTheFiles() {
+        let pdfTools: [ConverterCore.Operation] = [.compress, .split, .toJPG, .toPNG, .toText]
+        XCTAssertEqual(Operation.available(for: urls("a.JPG")), [.toPDF])
+        XCTAssertEqual(Operation.available(for: urls("a.jpg", "b.heic")), [.toPDF, .merge])
+        XCTAssertEqual(Operation.available(for: urls("a.docx")), [.toPDF])
+        XCTAssertEqual(Operation.available(for: urls("a.docx", "b.md", "c.png")), [.toPDF])
+        XCTAssertEqual(Operation.available(for: urls("a.pdf")), pdfTools)
+        XCTAssertEqual(Operation.available(for: urls("a.pdf", "b.pdf")), pdfTools + [.merge])
+        XCTAssertEqual(Operation.available(for: urls("a.pdf", "b.png")), [.merge])
+        XCTAssertEqual(Operation.available(for: urls("a.pdf", "b.docx")), [.toPDF])
+        XCTAssertEqual(Operation.available(for: urls("a.zip", "b.png")), [.toPDF])
+        XCTAssertEqual(Operation.available(for: urls("a.zip")), [])
+        XCTAssertEqual(Operation.available(for: [URL(fileURLWithPath: "/x/folder.pdf", isDirectory: true)]), [])
+    }
+
+    func testMergeOrderIsByNameLikeFinder() {
+        XCTAssertEqual(Converter.mergeOrder(urls("page 10.pdf", "Page 2.pdf", "page 1.pdf")), urls("page 1.pdf", "Page 2.pdf", "page 10.pdf"))
+    }
+
+    func testCSVParsing() {
+        XCTAssertEqual(TextDocuments.parseCSV("a,b\r\n\"x, \"\"y\"\"\n2\",é\r\n\r\nlast,"), [["a", "b"], ["x, \"y\"\n2", "é"], ["last", ""]])
+        XCTAssertEqual(TextDocuments.parseCSV("a;b\n1,5;2"), [["a", "b"], ["1,5", "2"]])
+    }
+
     func testFeedbackWording() {
-        let a = URL(fileURLWithPath: "/x/a.jpg"), pdf = URL(fileURLWithPath: "/x/a.pdf")
-        let ok = ConversionResult(source: a, outcome: .success(pdf))
+        let a = URL(fileURLWithPath: "/x/a.jpg")
+        func ok(_ name: String, count: Int = 1, note: String? = nil) -> ConversionResult {
+            ConversionResult(source: a, outcome: .success(Output(url: URL(fileURLWithPath: "/x/\(name)"), fileCount: count, note: note)))
+        }
         let bad = ConversionResult(source: a, outcome: .failure(.unsupported))
-        XCTAssertEqual(Feedback(results: [ok], format: "PDF").title, "Saved a.pdf")
-        XCTAssertEqual(Feedback(results: [ok, ok], format: "PDF").title, "Saved 2 PDFs")
-        XCTAssertEqual(Feedback(results: [bad], format: "PDF").title, "Couldn't convert this file")
-        let many = Feedback(results: Array(repeating: bad, count: 9), format: "PDF")
+        XCTAssertEqual(Feedback(.toPDF, files: 1, results: [ok("a.pdf")]).title, "Saved a.pdf")
+        XCTAssertEqual(Feedback(.toPDF, files: 2, results: [ok("a.pdf"), ok("b.pdf")]).title, "Converted 2 files")
+        XCTAssertEqual(Feedback(.toPDF, files: 1, results: [bad]).title, "Couldn't convert this file")
+        XCTAssertEqual(Feedback(.split, files: 1, results: [ok("a pages", count: 4)]).title, "Saved 4 files in the folder “a pages”")
+        XCTAssertEqual(Feedback(.merge, files: 3, results: [ok("Merged.pdf"), bad]).title, "Merged 2 of 3 files into Merged.pdf")
+        XCTAssertEqual(Feedback(.compress, files: 1, results: [ok("s.pdf", note: "4 MB → 1 MB")]).details, ["4 MB → 1 MB"])
+        let many = Feedback(.toPDF, files: 9, results: Array(repeating: bad, count: 9))
         XCTAssertEqual(many.details.count, 5)
         XCTAssertEqual(many.details.last, "…and 5 more")
     }

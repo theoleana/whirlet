@@ -3,11 +3,13 @@ import ConverterCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let watcher = DragWatcher()
-    private let wheelPanel = WheelPanel(segments: Segment.all)
+    private let wheelPanel = WheelPanel(segments: [])
     private let message = MessagePanel()
     private let work = DispatchQueue(label: "conversion", qos: .userInitiated)
     private var statusItem: NSStatusItem?
     private var openCount = 0
+    private var runningJobs = 0
+    private var isQuitting = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         makeMenu()
@@ -25,10 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Let a running conversion finish so no half-written PDF is left behind.
+    /// Let running conversions finish so nothing half-written is left behind.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        work.sync {}
-        return .terminateNow
+        guard runningJobs > 0 else { return .terminateNow }
+        isQuitting = true
+        return .terminateLater
     }
 
     // MARK: Wheel
@@ -36,7 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openWheel() {
         openCount += 1
         message.orderOut(nil)
-        wheelPanel.wheel.show(Segment.all)
+        let files = WheelView.files(on: NSPasteboard(name: .drag))
+        wheelPanel.wheel.show(Operation.available(for: files).map(Segment.init))
         wheelPanel.show(near: NSEvent.mouseLocation)
         wheelPanel.fadeIn()
     }
@@ -59,14 +63,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let place = NSPoint(x: wheelPanel.frame.midX, y: wheelPanel.frame.midY)
         closeWheel()
         let count = files.count == 1 ? "1 file" : "\(files.count) files"
-        message.show(Feedback(title: "Converting \(count)…"), symbol: "arrow.triangle.2.circlepath", near: place, for: nil)
+        message.show(Feedback(title: "Working on \(count)…"), symbol: "arrow.triangle.2.circlepath", near: place, for: nil)
+        runningJobs += 1
         work.async {
-            let feedback = Feedback(results: Batch.run(files, using: segment.convert), format: segment.title)
+            let results = Converter.run(segment.operation, on: files)
+            let feedback = Feedback(segment.operation, files: files.count, results: results)
             DispatchQueue.main.async { [weak self] in
-                self?.message.show(
+                guard let self else { return }
+                self.message.show(
                     feedback,
                     symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
-                    near: place, for: feedback.isFailure ? 8 : 2.5)
+                    near: place, for: feedback.isFailure ? 8 : (feedback.details.isEmpty ? 2.5 : 4))
+                self.runningJobs -= 1
+                if self.isQuitting, self.runningJobs == 0 { NSApp.reply(toApplicationShouldTerminate: true) }
             }
         }
     }
@@ -77,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let area = NSScreen.main?.visibleFrame else { return }
         message.show(
             Feedback(title: "File Converter is running", details: [
-                "Drag a photo, hold Shift, and drop it on PDF. To quit, use the icon in the menu bar.",
+                "Drag a file, hold Shift, and drop it on what you want. To quit, use the icon in the menu bar.",
             ]),
             symbol: "arrow.triangle.2.circlepath.circle.fill", near: NSPoint(x: area.maxX, y: area.maxY), for: 6)
     }
@@ -88,9 +97,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      accessibilityDescription: "File Converter")
         let menu = NSMenu()
         menu.autoenablesItems = false
-        for line in ["How to convert a photo to PDF", "1. Start dragging a JPG, PNG or HEIC file",
-                     "2. Hold Shift to open the wheel", "3. Drop the file on PDF",
-                     "The PDF appears next to the original."] {
+        for line in ["How to convert files", "1. Start dragging one or more files",
+                     "2. Hold Shift to open the wheel", "3. Drop on what you want",
+                     "Results appear next to the originals.", "",
+                     "Photos and documents: make a PDF", "PDFs: compress, split, JPG, PNG, text",
+                     "Several photos or PDFs: merge, in name order"] {
+            if line.isEmpty { menu.addItem(.separator()); continue }
             menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false
         }
         menu.addItem(.separator())

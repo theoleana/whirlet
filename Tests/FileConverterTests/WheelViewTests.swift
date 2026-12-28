@@ -10,7 +10,7 @@ final class WheelViewTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        panel = WheelPanel(segments: Segment.all)
+        panel = WheelPanel(segments: [Segment(.toPDF)])
         pasteboard = NSPasteboard.withUniqueName()
     }
 

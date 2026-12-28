@@ -3,85 +3,79 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-public enum ConversionError: Error, Equatable {
-    case unsupported
-    case isFolder
-    case missing
-    case unreadable(String)
-    case damaged
-    case cannotWrite(String)
-
-    public var message: String {
-        switch self {
-        case .unsupported: return "not a JPG, PNG or HEIC image"
-        case .isFolder: return "folders aren't supported"
-        case .missing: return "the file could not be found"
-        case .unreadable(let why): return "couldn't be opened (\(why))"
-        case .damaged: return "the image is damaged or incomplete"
-        case .cannotWrite(let why): return "couldn't save the PDF (\(why))"
-        }
-    }
-}
-
-/// Turns one image into a one-page PDF next to it. Originals are only ever read.
-public enum ImageToPDF {
-    static let supportedTypes: [UTType] = [.jpeg, .png, .heic, .heif]
+/// Turns an image into a PDF page. Originals are only ever read.
+enum ImageToPDF {
+    private static let supportedTypes: [UTType] =
+        [.jpeg, .png, .heic, .heif, .tiff, .webP, .gif, .bmp] + [UTType("public.avif")].compactMap { $0 }
 
     /// Longest page side in points (A4 height). Only the page is scaled; every pixel is kept.
     static let maxPageSide: CGFloat = 842
 
-    /// Converts `source` and returns the URL of the new PDF.
-    public static func convert(_ source: URL) throws -> URL {
-        let pdf = try pdfData(for: source)
-        return try OutputFile.write(
-            pdf,
-            in: source.deletingLastPathComponent(),
-            baseName: source.deletingPathExtension().lastPathComponent,
-            fileExtension: "pdf"
-        )
+    /// JPEG quality for photos stored in formats PDF can't hold directly (HEIC, AVIF).
+    static let photoQuality = 0.9
+
+    private struct Page {
+        let picture: CGImage
+        let orientation: CGImagePropertyOrientation
+        let dpi: CGFloat
     }
 
     static func pdfData(for source: URL) throws -> Data {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory) else {
-            throw ConversionError.missing
-        }
-        if isDirectory.boolValue { throw ConversionError.isFolder }
-
-        let hasSupportedExtension = UTType(filenameExtension: source.pathExtension)
-            .map { type in supportedTypes.contains { type.conforms(to: $0) } } ?? false
-
-        // Check the header first so a huge unrelated file is never read in full.
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard FileManager.default.isReadableFile(atPath: source.path) else {
-            throw ConversionError.unreadable("permission denied")
-        }
         guard let image = CGImageSourceCreateWithURL(source as CFURL, options),
               let typeID = CGImageSourceGetType(image),
               let type = UTType(typeID as String)
-        else {
-            throw hasSupportedExtension ? ConversionError.damaged : ConversionError.unsupported
-        }
+        else { throw FileKind(source) == .image ? ConversionError.damaged : .unsupported }
         // The real contents decide, not the file name.
-        guard supportedTypes.contains(where: { type.conforms(to: $0) }) else {
-            throw ConversionError.unsupported
-        }
-
-        let index = CGImageSourceGetPrimaryImageIndex(image)
+        guard supportedTypes.contains(where: { type.conforms(to: $0) }) else { throw ConversionError.unsupported }
         guard let bytes = try? Data(contentsOf: source, options: .mappedIfSafe),
               Completeness.isComplete(bytes, type: type),
-              CGImageSourceGetStatus(image) == .statusComplete,
-              CGImageSourceGetStatusAtIndex(image, index) == .statusComplete,
+              CGImageSourceGetStatus(image) == .statusComplete
+        else { throw ConversionError.damaged }
+
+        // A TIFF can be a scan with many pages. For the others, the main picture (a GIF's first frame).
+        let indexes = type.conforms(to: .tiff) ? Array(0..<CGImageSourceGetCount(image)) : [CGImageSourceGetPrimaryImageIndex(image)]
+        guard !indexes.isEmpty else { throw ConversionError.damaged }
+        let isPhotoFormat = type.conforms(to: .heic) || type.conforms(to: .heif) || type.identifier == "public.avif"
+
+        let data = NSMutableData()
+        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: nil, nil)
+        else { throw ConversionError.renderFailed }
+        for index in indexes {
+            try autoreleasepool {
+                var page = try load(image, index, options)
+                if isPhotoFormat, let smaller = asJPEG(page.picture) {
+                    page = Page(picture: smaller, orientation: page.orientation, dpi: page.dpi)
+                }
+                draw(page, in: context)
+            }
+        }
+        context.closePDF()
+        return data as Data
+    }
+
+    private static func load(_ image: CGImageSource, _ index: Int, _ options: CFDictionary) throws -> Page {
+        guard CGImageSourceGetStatusAtIndex(image, index) == .statusComplete,
               let picture = CGImageSourceCreateImageAtIndex(image, index, options),
               picture.width > 0, picture.height > 0,
               picture.dataProvider?.data != nil  // Forces a full decode, so bad data fails here.
         else { throw ConversionError.damaged }
-
         let properties = CGImageSourceCopyPropertiesAtIndex(image, index, options) as? [CFString: Any] ?? [:]
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)
             .flatMap { CGImagePropertyOrientation(rawValue: $0.uint32Value) } ?? .up
+        return Page(picture: picture, orientation: orientation, dpi: dpi(from: properties))
+    }
 
-        return try render(picture, orientation: orientation, dpi: dpi(from: properties))
+    /// The same pixels as a high-quality JPEG, which PDF stores as is. Without this, macOS stores HEIC
+    /// photos uncompressed-lossless, several times bigger than the original.
+    /// Pictures with transparency keep the lossless route, because JPEG has none.
+    private static func asJPEG(_ picture: CGImage) -> CGImage? {
+        guard [.none, .noneSkipFirst, .noneSkipLast].contains(picture.alphaInfo) else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, picture, [kCGImageDestinationLossyCompressionQuality: photoQuality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination), let source = CGImageSourceCreateWithData(data, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
     }
 
     /// The image's own print resolution, ignoring missing or nonsensical values.
@@ -93,28 +87,20 @@ public enum ImageToPDF {
         return CGFloat(x)
     }
 
-    private static func render(
-        _ picture: CGImage, orientation: CGImagePropertyOrientation, dpi: CGFloat
-    ) throws -> Data {
-        var size = CGSize(width: CGFloat(picture.width) * 72 / dpi, height: CGFloat(picture.height) * 72 / dpi)
+    private static func draw(_ page: Page, in context: CGContext) {
+        let picture = page.picture
+        var size = CGSize(width: CGFloat(picture.width) * 72 / page.dpi, height: CGFloat(picture.height) * 72 / page.dpi)
         let shrink = min(1, maxPageSide / max(size.width, size.height))
         size.width *= shrink
         size.height *= shrink
 
-        let (transform, page) = placement(orientation, size: size)
-        var box = CGRect(origin: .zero, size: page)
-        let data = NSMutableData()
-        guard let consumer = CGDataConsumer(data: data),
-              let context = CGContext(consumer: consumer, mediaBox: &box, nil)
-        else { throw ConversionError.cannotWrite("the PDF could not be created") }
-
-        context.beginPDFPage(nil)
+        let (transform, paper) = placement(page.orientation, size: size)
+        var box = CGRect(origin: .zero, size: paper)
+        context.beginPage(mediaBox: &box)
         context.concatenate(transform)
         context.interpolationQuality = .high
         context.draw(picture, in: CGRect(origin: .zero, size: size))
-        context.endPDFPage()
-        context.closePDF()
-        return data as Data
+        context.endPage()
     }
 
     /// Rotates/flips the drawing instead of the pixels, so orientation costs no quality.

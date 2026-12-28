@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ "${1:-}" == "--test" ]]; then swift test; fi
+if [[ "${1:-}" == "--test" ]]; then swift test --parallel --num-workers 6; fi
 swift build -c release --arch arm64
 
 app="build/File Converter.app"

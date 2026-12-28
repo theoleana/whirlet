@@ -1,15 +1,23 @@
 import Foundation
 import UniformTypeIdentifiers
 
-/// ImageIO decodes a cut-off JPG or PNG without complaint, leaving part of the picture blank.
+/// ImageIO decodes many cut-off pictures without complaint, leaving part of the picture blank.
 /// These checks look for the format's own end marker instead. (ImageIO does reject cut-off HEICs.)
 enum Completeness {
     static func isComplete(_ data: Data, type: UTType) -> Bool {
         data.withUnsafeBytes { bytes in
             if type.conforms(to: .jpeg) { return jpeg(bytes) }
             if type.conforms(to: .png) { return png(bytes) }
+            if type.conforms(to: .gif) { return bytes.last { $0 != 0 } == 0x3B }  // The trailer byte.
+            // These two state their own length near the start.
+            if type.conforms(to: .webP) { return bytes.count >= 12 && littleEndian(bytes, at: 4) + 8 <= bytes.count }
+            if type.conforms(to: .bmp) { return bytes.count >= 6 && littleEndian(bytes, at: 2) <= bytes.count }
             return true
         }
+    }
+
+    private static func littleEndian(_ b: UnsafeRawBufferPointer, at i: Int) -> Int {
+        (0..<4).reduce(0) { $0 | Int(b[i + $1]) << (8 * $1) }
     }
 
     /// Steps over the header blocks (which may hold a thumbnail with its own end marker) to the
