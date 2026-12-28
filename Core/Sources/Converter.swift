@@ -140,6 +140,13 @@ public protocol FileConverter: Converter {
 /// Turns several files into one result.
 public protocol CombiningConverter: Converter {
     var minimumFiles: Int { get }
+    /// Leave it out if there is no limit. With more files the option isn't offered.
+    var maximumFiles: Int { get }
     /// The result first, then a failure for each file that had to be left out.
     func combine(_ files: [URL], job: Job) -> [ConversionResult]
+}
+
+extension CombiningConverter {
+    public var maximumFiles: Int { .max }
+    func fits(_ count: Int) -> Bool { count >= minimumFiles && count <= maximumFiles }
 }

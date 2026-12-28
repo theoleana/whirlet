@@ -84,7 +84,7 @@ public struct Catalog {
         let candidates = converters(for: option)
         guard !files.isEmpty, candidates.contains(where: \.info.isBroad) else { return false }
         if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
-            return files.count >= combining.minimumFiles && files.allSatisfy(combining.info.takes)
+            return combining.fits(files.count) && files.allSatisfy(combining.info.takes)
         }
         return files.allSatisfy { file in candidates.contains { $0.info.takes(file) } }
     }
@@ -94,7 +94,7 @@ public struct Catalog {
         let fitting = options.filter { option in
             let candidates = converters(for: option)
             if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
-                return known.count >= combining.minimumFiles && known.allSatisfy(combining.info.accepts)
+                return combining.fits(known.count) && known.allSatisfy(combining.info.accepts)
             }
             func converts(_ file: URL) -> Bool { candidates.contains { $0.info.accepts(file) } }
             return known.contains(where: converts) && known.allSatisfy { converts($0) || option.isAlready($0) }

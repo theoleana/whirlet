@@ -32,7 +32,7 @@ case "--run", "--run-and-undo":
         if let request = try catalog.input(for: option, files: files) {
             // Read from standard input, never from the arguments, which other programs can see.
             func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
-            say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : request.pages != nil ? "the pages to keep in their new order, such as 3, 1r, 2 (r, l, u: turned right, left, upside down)" : request.time != nil ? "a start and an end with a dash between, such as 0:10-0:30" : "the password"), then Return")
+            say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : request.choice.map { "one of \($0.choices.map(\.id).joined(separator: ", "))" } ?? (request.picture != nil ? "width x height, such as 1080x1350, 1080x or 1080x1350 border" : request.pages != nil ? "the pages to keep in their new order, such as 3, 1r, 2 (r, l, u: turned right, left, upside down)" : request.time != nil ? "a start and an end with a dash between, such as 0:10-0:30" : "the password")), then Return")
             while let line = readLine() {
                 var trouble: String?
                 if let size = request.size {
@@ -44,6 +44,14 @@ case "--run", "--run-and-undo":
                     let parts = line.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
                     switch time.range(from: parts.first ?? "", to: parts.count > 1 ? parts[1] : "") {
                     case .success(let range): trouble = time.check(range); job = Job(timeRange: range)
+                    case .failure(let error): trouble = error.message.isEmpty ? "Nothing typed" : error.message
+                    }
+                } else if let choice = request.choice {
+                    if choice.choices.contains(where: { $0.id == line }) { job = Job(choice: line) } else { trouble = "Not one of the choices" }
+                } else if let picture = request.picture {
+                    let border = line.hasSuffix(" border"), sides = line.replacingOccurrences(of: " border", with: "").split(separator: "x", omittingEmptySubsequences: false).map(String.init)
+                    switch PictureSizeQuestion.size(width: sides.first ?? "", height: sides.count > 1 ? sides[1] : "", fit: border ? .border : .crop) {
+                    case .success(let size): trouble = picture.check(size); job = Job(pictureSize: size)
                     case .failure(let error): trouble = error.message.isEmpty ? "Nothing typed" : error.message
                     }
                 } else if request.pages != nil {

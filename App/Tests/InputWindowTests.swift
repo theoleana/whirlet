@@ -169,6 +169,70 @@ final class InputWindowTests: XCTestCase {
         XCTAssertEqual(ranges, [TimeRange(start: 0, end: 42.5)])
     }
 
+    func testChoice() {
+        _ = NSApplication.shared
+        var ids: [String?] = []
+        func window(_ suggested: String?) -> InputWindow {
+            InputWindow(.choice(title: "Join", choices: ["row", "column", "grid"].map { Choice(id: $0, title: $0, symbol: "photo") }, suggested: suggested)) { _, answer in
+                if case .choice(let id) = answer { ids.append(id) } else { ids.append(nil) }
+            }
+        }
+        func arrow(_ key: Int, _ code: UInt16, _ window: InputWindow) {
+            let text = String(UnicodeScalar(key)!)
+            window.panel.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: 0, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+        }
+        let one = window("column")
+        XCTAssertEqual(one.radios.map(\.state), [.off, .on, .off])
+        for _ in 0..<3 { arrow(NSDownArrowFunctionKey, 125, one) }
+        XCTAssertEqual(one.radios.map(\.state), [.off, .off, .on])
+        one.radios[0].performClick(nil)
+        XCTAssertEqual(one.radios.map(\.state), [.on, .off, .off])
+        arrow(NSRightArrowFunctionKey, 124, one)
+        one.action.performClick(nil)
+        wait { !ids.isEmpty }
+        window(nil).action.performClick(nil)
+        let last = window(nil)
+        XCTAssertEqual(last.radios[0].state, .on)
+        last.panel.close()
+        XCTAssertEqual(ids, ["column", nil])
+    }
+
+    func testPictureSize() {
+        _ = NSApplication.shared
+        var sizes: [PictureSize?] = []
+        let presets = [SizePreset(title: "Portrait", width: 1080, height: 1350), SizePreset(title: "Story", width: 1080, height: 1920), SizePreset(title: "Reel", width: 1080, height: 1920)]
+        let window = InputWindow(.pictureSize(presets: presets, original: (4032, 3024)) { $0.width == 13 ? "Not 13." : nil }) { _, answer in
+            if case .pictureSize(let size) = answer { sizes.append(size) } else { sizes.append(nil) }
+        }
+        func type(_ width: String, _ height: String) {
+            (window.width.stringValue, window.height.stringValue) = (width, height)
+            window.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        }
+        XCTAssertFalse(window.action.isEnabled)
+        XCTAssertFalse(window.fit.isEnabled)
+        window.sizes.selectItem(at: 3)
+        _ = window.sizes.target?.perform(window.sizes.action)
+        XCTAssertEqual([window.width.stringValue, window.height.stringValue], ["1080", "1920"])
+        XCTAssertEqual(window.sizes.indexOfSelectedItem, 3, "not the other one of the same size")
+        XCTAssertTrue(window.fit.isEnabled)
+        type("1080", "1350")
+        XCTAssertEqual(window.sizes.indexOfSelectedItem, 1)
+        type("20001", "")
+        XCTAssertEqual(window.problem.stringValue, "Use 1 to 20000 pixels.")
+        XCTAssertFalse(window.action.isEnabled)
+        type("13", "")
+        XCTAssertEqual(window.sizes.indexOfSelectedItem, 0)
+        window.action.performClick(nil)
+        wait { !window.problem.stringValue.isEmpty }
+        XCTAssertFalse(window.fit.isEnabled, "one side keeps the shape")
+        type("500", "400")
+        window.fit.selectedSegment = 1
+        window.action.performClick(nil)
+        wait { !sizes.isEmpty }
+        XCTAssertEqual(sizes, [PictureSize(width: 500, height: 400, fit: .border)])
+    }
+
     func testOptionalPassword() {
         _ = NSApplication.shared
         var answers: [String?] = []

@@ -20,8 +20,12 @@ public struct InputRequest: Sendable {
     public var text: TextQuestion?
     /// Set if this asks for a start and an end.
     public var time: TimeQuestion?
-    /// Set if this shows the pages of a PDF. If none of these is set, it asks for a password.
+    /// Set if this shows the pages of a PDF.
     public var pages: PageQuestion?
+    /// Set if this asks to pick one of several choices.
+    public var choice: ChoiceQuestion?
+    /// Set if this asks for a width and height. If none of these is set, it asks for a password.
+    public var picture: PictureSizeQuestion?
 
     /// Asks for a password in a field that hides it. An empty one is accepted only with `optional: true`; say in the hint
     /// what that does, such as "Leave empty for no password.", and read it with `job.optionalPassword()`.
@@ -70,6 +74,19 @@ public struct InputRequest: Sendable {
     /// Refuse several, locked and damaged PDFs in `input(for:)`, before the window opens.
     public static func pages(of file: URL, title: String, hint: String? = nil, button: String = "Save a Copy") -> InputRequest {
         InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil }, pages: PageQuestion(file: file))
+    }
+
+    /// Asks to pick one of a few choices. `job.choice()` has its id. `suggested` is an id; nil means the first.
+    public static func choice(title: String, hint: String? = nil, choices: [Choice], suggested: String? = nil, button: String = "Continue") -> InputRequest {
+        InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil }, choice: ChoiceQuestion(choices: choices, suggested: suggested))
+    }
+
+    /// Asks for a width and a height in pixels. Either may stay empty, which keeps the picture's shape. `job.pictureSize()` has the answer.
+    ///
+    /// `original` is only shown, so leave it out for several pictures. `check` runs in the background, as for the others.
+    public static func pictureSize(title: String = "Resize", hint: String? = nil, presets: [SizePreset] = [], original: (width: Int, height: Int)? = nil, button: String = "Resize",
+                                   check: @escaping @Sendable (PictureSize) -> String? = { _ in nil }) -> InputRequest {
+        InputRequest(title: title, hint: hint, confirm: false, button: button, check: { _ in nil }, picture: PictureSizeQuestion(presets: presets, original: original, check: check))
     }
 
     /// Whether what is typed so far can be submitted, and a message if it needs one.
@@ -224,6 +241,82 @@ public struct PageQuestion: Sendable {
     }
 }
 
+public struct Choice: Equatable, Sendable {
+    /// What the converter gets, such as "grid".
+    public let id: String
+    public let title: String
+    /// An SF Symbols name.
+    public let symbol: String?
+
+    public init(id: String, title: String, symbol: String? = nil) {
+        self.id = id
+        self.title = title
+        self.symbol = symbol
+    }
+}
+
+public struct ChoiceQuestion: Sendable {
+    public let choices: [Choice]
+    public let suggested: String?
+
+    /// Where to start.
+    public var firstIndex: Int { choices.firstIndex { $0.id == suggested } ?? 0 }
+}
+
+public struct SizePreset: Equatable, Sendable {
+    public let title: String
+    public let width: Int
+    public let height: Int
+
+    public init(title: String, width: Int, height: Int) {
+        self.title = title
+        self.width = width
+        self.height = height
+    }
+}
+
+/// How large a picture should become, in pixels. A side that is nil follows from the picture's shape; never both.
+public struct PictureSize: Equatable, Sendable {
+    /// What to do if the picture has another shape. Only matters when both sides are set.
+    public enum Fit: String, Sendable { case crop, border }
+
+    public let width: Int?
+    public let height: Int?
+    public let fit: Fit
+
+    public init(width: Int? = nil, height: Int? = nil, fit: Fit = .crop) {
+        self.width = width
+        self.height = height
+        self.fit = fit
+    }
+
+    /// At least one side, and each within 1 to 20000.
+    public var isValid: Bool { (width != nil || height != nil) && [width, height].allSatisfy { $0.map((1...PictureSizeQuestion.longest).contains) ?? true } }
+}
+
+public struct PictureSizeQuestion: Sendable {
+    public static let longest = 20_000
+
+    public let presets: [SizePreset]
+    public let original: (width: Int, height: Int)?
+    /// Says why this size can't be used, or nil.
+    public let check: @Sendable (PictureSize) -> String?
+
+    /// The error is in words for the user, and empty while nothing is typed.
+    public static func size(width: String, height: String, fit: PictureSize.Fit = .crop) -> Result<PictureSize, ConversionError> {
+        var sides: [Int?] = []
+        for typed in [width, height] {
+            let text = typed.trimmingCharacters(in: .whitespaces)
+            if text.isEmpty { sides.append(nil); continue }
+            guard text.allSatisfy({ $0.isASCII && $0.isNumber }) else { return .failure(ConversionError("Type whole numbers of pixels, such as 1080.")) }
+            guard let side = Int(text), (1...longest).contains(side) else { return .failure(ConversionError("Use 1 to \(longest) pixels.")) }
+            sides.append(side)
+        }
+        let size = PictureSize(width: sides[0], height: sides[1], fit: fit)
+        return size.isValid ? .success(size) : .failure(ConversionError(""))
+    }
+}
+
 /// What the user answered.
 public enum InputAnswer: Sendable {
     case password(Secret)
@@ -232,6 +325,8 @@ public enum InputAnswer: Sendable {
     case text(String)
     case timeRange(TimeRange)
     case pages([PageChoice])
+    case choice(String)
+    case pictureSize(PictureSize)
 }
 
 /// A password. Printing, logging or dumping it shows only dots.
@@ -256,5 +351,7 @@ extension ConversionError {
     public static let noTextTyped = ConversionError("it needs some text")
     public static let noTimeRange = ConversionError("it needs a start or an end")
     public static let noPages = ConversionError("it needs to know which pages to keep")
+    public static let noChoice = ConversionError("it needs you to pick one of the choices")
+    public static let noPictureSize = ConversionError("it needs a width or a height")
     static let differentQuestions = ConversionError("these files need different answers, so drop them separately")
 }

@@ -63,6 +63,21 @@ final class WheelSnapshots: XCTestCase {
                 try capture(glass, over: mode == .aqua ? .light : .dark, to: "\(folder)/message-\(name)-\(mode == .aqua ? "light" : "dark").png")
             }
         }
+        // The fullest wheels that are planned.
+        func planned(_ groups: [(WheelGroup, String)]) -> [WheelOption] {
+            groups.flatMap { group, titles in titles.split(separator: ",").map { WheelOption(id: "\(group.id)-\($0)", title: String($0), symbol: "doc", order: 0, group: group) } }
+        }
+        for (label, options) in [("photo", planned([(.convert, "PDF,JPG,PNG,Text,App icon,Small JPG,Small HEIC,Small WebP"), (.tools, "Size limit,Cut out,No location,Resize,Enlarge,Join photos,Zip")])),
+                                 ("pdf", planned([(.convert, "Word,JPG,PNG,Text,Markdown,Pictures,Audio,Excel"), (.pages, "Edit pages,Split,Merge,2 per page,4 per page,Booklet,Compare,Extract"),
+                                                  (.tools, "Compress,Size limit,Searchable,Crop,Watermark,Password,Sign,Black out")]))] {
+            for group in WheelMenu(options).slices.indices {
+                let wheel = WheelView(segments: options), direction = Double(group) * 360 / Double(WheelMenu(options).slices.count)
+                wheel.reducesMotion = { true }
+                point(wheel, direction, 70)
+                point(wheel, direction + 5, 150)
+                try capture(wheel, over: .light, to: "\(folder)/planned-\(label)-\(group).png")
+            }
+        }
         // Two levels, with made-up options like those of a PDF.
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let mode = name == .aqua ? "light" : "dark"
@@ -83,12 +98,14 @@ final class WheelSnapshots: XCTestCase {
         point(solid, 0, 70)
         try capture(solid, over: .stripes, to: "\(folder)/two-reduce-transparency.png")
         for name in [NSAppearance.Name.aqua, .darkAqua] {
-          for kind in ["password", "size", "text", "time"] {
-            let question = InputWindow(kind == "time" ? .timeRange(title: "Trim", hint: "The same part is kept of each video.", length: 75.46) : kind == "text" ? .text(title: "Add a watermark", hint: "It goes across every page.", suggested: "Confidential", button: "Add Watermark") : kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
+          for kind in ["password", "size", "text", "time", "choice", "picture"] {
+            let question = InputWindow(kind == "choice" ? .choice(title: "Join photos", hint: "How should they be arranged?", choices: [Choice(id: "tall", title: "One long picture", symbol: "rectangle.split.1x2"), Choice(id: "grid", title: "A grid", symbol: "square.grid.2x2")], suggested: "grid") : kind == "picture" ? .pictureSize(presets: [SizePreset(title: "Instagram portrait", width: 1080, height: 1350)], original: (4032, 3024)) : kind == "time" ? .timeRange(title: "Trim", hint: "The same part is kept of each video.", length: 75.46) : kind == "text" ? .text(title: "Add a watermark", hint: "It goes across every page.", suggested: "Confidential", button: "Add Watermark") : kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
             question.first.stringValue = "tiger-42"
             question.second.stringValue = "tiger-4"
             question.from.stringValue = "0:12"
             question.to.stringValue = name == .aqua ? "0:42,5" : "1:75"
+            question.width.stringValue = "1080"
+            question.height.stringValue = "1350"
             question.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
             questions.append(question)
             // Titled windows can't be parked off screen, so show the contents on a plain window background.

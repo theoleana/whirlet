@@ -70,7 +70,7 @@ The option is then offered beside the usual ones if it works for everything in t
 In Settings it appears for every kind of file, and under "Folders and other files".
 
 - A folder's address has `hasDirectoryPath == true`, and `baseName` is its whole name. Apps and some documents are folders too.
-- A `CombiningConverter` calls `Inputs.check(file, allowingFolders: true)` for each item. `minimumFiles` may be 1. Give the option
+- A `CombiningConverter` calls `Inputs.check(file, allowingFolders: true)` for each item. `minimumFiles` may be 1. Set `maximumFiles` too if the option makes sense only up to some number. Give the option
   `combinedVerb: "Zipped"` for the message "Zipped 3 items into Photos.zip".
 - Never write into a dropped folder: work in the temporary folder. Tests check that dropped folders stay as they were.
 
@@ -181,6 +181,28 @@ The list is the finished document: its order is the new order, and pages that ar
 same as the original, and has no page twice. `turn` comes on top of the page's own rotation.
 In tests: `try convert(file, pages: [PageChoice(index: 2), PageChoice(index: 0, turn: 90)])`, also on `run`, `output`, `expectFailure` and
 `checkStoppingLeavesNothing`; pages that don't exist and other turns fail the test.
+
+## Asking to pick one
+
+```swift
+return .choice(title: "Join photos", choices: [Choice(id: "tall", title: "One long picture", symbol: "rectangle.split.1x2"),
+                                               Choice(id: "grid", title: "A grid", symbol: "square.grid.2x2")], suggested: "grid")
+let layout = try job.choice()           // the id
+```
+
+In tests: `choice: "grid"` on `convert`, `run` and the others; an id that isn't offered fails the test.
+
+## Asking for a picture size
+
+```swift
+return .pictureSize(presets: [SizePreset(title: "Instagram portrait", width: 1080, height: 1350)], original: (4032, 3024)) { size in
+    size.width == 13 ? "Not that one." : nil      // optional
+}
+let size = try job.pictureSize()        // width and height in pixels, 1 to 20000; one may be nil: keep the shape
+```
+
+If both sides are set, `size.fit` says what to do with another shape: `.crop` to fill, or `.border`. `original` is only shown; leave it out for
+several pictures. In tests: `pictureSize: PictureSize(width: 1080, height: 1350, fit: .border)`; `question([file])?.picture?.check(…)` tries your check.
 
 ## Long jobs: progress and Cancel
 

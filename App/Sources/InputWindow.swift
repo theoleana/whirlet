@@ -1,7 +1,7 @@
 import AppKit
 import ConverterCore
 
-/// Asks for a password, a size limit, a line of text or a start and end after a drop, in a small ordinary window. Escape, Cancel and the close button all cancel.
+/// Asks for a password, a size limit, a line of text, a start and end, one of several choices or a picture size after a drop, in a small ordinary window. Escape, Cancel and the close button all cancel.
 final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     let panel: NSPanel
     let first = NSSecureTextField()
@@ -14,6 +14,12 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     let to = NSTextField()
     /// Under From and To: how long it is, and how long the kept part.
     let lengths = NSTextField(labelWithString: "")
+    /// One for each choice.
+    private(set) var radios: [NSButton] = []
+    let sizes = NSPopUpButton()
+    let width = NSTextField()
+    let height = NSTextField()
+    let fit = NSSegmentedControl(labels: ["Crop to fill", "Add borders"], trackingMode: .selectOne, target: nil, action: nil)
     let action: NSButton
     let problem = NSTextField(labelWithString: "")
     private let request: InputRequest
@@ -41,6 +47,10 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             rows += sizeRows(size)
         } else if request.time != nil {
             rows += timeRows()
+        } else if let choice = request.choice {
+            rows.append(choiceRows(choice))
+        } else if let picture = request.picture {
+            rows += pictureRows(picture)
         } else if let text = request.text {
             line.stringValue = text.suggested
             line.placeholderString = text.placeholder
@@ -94,11 +104,12 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.delegate = self
         panel.initialFirstResponder = field
+        (panel as? InputPanel)?.onArrow = { [weak self] in self?.moveChoice(by: $0) ?? false }
         check()
     }
 
     /// Where typing goes.
-    private var field: NSTextField { request.size != nil ? amount : request.time != nil ? from : request.text != nil ? line : first }
+    private var field: NSTextField? { request.choice != nil ? nil : request.picture != nil ? width : request.size != nil ? amount : request.time != nil ? from : request.text != nil ? line : first }
 
     func ask(near point: NSPoint) {
         let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main
@@ -151,6 +162,64 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         lengths.stringValue = words.joined(separator: " ")
     }
 
+    private func choiceRows(_ question: ChoiceQuestion) -> NSView {
+        radios = question.choices.map { NSButton(radioButtonWithTitle: $0.title, target: self, action: #selector(radioChosen)) }
+        if radios.indices.contains(question.firstIndex) { radios[question.firstIndex].state = .on }
+        let rows = zip(question.choices, radios).map { choice, radio -> [NSView] in
+            let icon = NSImageView()
+            icon.image = choice.symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+            icon.contentTintColor = .secondaryLabelColor
+            icon.setAccessibilityElement(false)
+            return question.choices.contains { $0.symbol != nil } ? [icon, radio] : [radio]
+        }
+        let grid = NSGridView(views: rows)
+        grid.rowSpacing = 8
+        grid.columnSpacing = 8
+        grid.rowAlignment = .firstBaseline
+        return grid
+    }
+
+    /// The buttons are in separate cells, so they don't switch each other off by themselves.
+    @objc private func radioChosen(_ sender: NSButton) { radios.forEach { $0.state = $0 === sender ? .on : .off } }
+
+    private func moveChoice(by steps: Int) -> Bool {
+        guard action.isEnabled, let now = radios.firstIndex(where: { $0.state == .on }) else { return false }
+        let next = min(max(now + steps, 0), radios.count - 1)
+        radioChosen(radios[next])
+        NSAccessibility.post(element: radios[next], notification: .focusedUIElementChanged)
+        return true
+    }
+
+    private func pictureRows(_ question: PictureSizeQuestion) -> [NSView] {
+        sizes.addItem(withTitle: "Own size")
+        // Added by hand: a menu made from titles drops the second of two equal ones.
+        for preset in question.presets { sizes.menu?.addItem(withTitle: "\(preset.title) (\(preset.width) × \(preset.height))", action: nil, keyEquivalent: "") }
+        sizes.target = self
+        sizes.action = #selector(sizeChosen)
+        sizes.setAccessibilityLabel("Common sizes")
+        for (field, label) in [(width, "Width"), (height, "Height")] {
+            field.placeholderString = "Auto"
+            field.alignment = .right
+            field.delegate = self
+            field.setAccessibilityLabel("\(label) in pixels")
+            field.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        }
+        fit.selectedSegment = 0
+        fit.setAccessibilityLabel("If the shape is different")
+        let words = NSTextField(labelWithString: "Leave one empty to keep the shape." + (question.original.map { " Now: \($0.width) × \($0.height)." } ?? ""))
+        words.font = .systemFont(ofSize: 11)
+        words.textColor = .secondaryLabelColor
+        let sides = NSStackView(views: [NSTextField(labelWithString: "Width:"), width, NSTextField(labelWithString: "Height:"), height, NSTextField(labelWithString: "pixels")])
+        return (question.presets.isEmpty ? [] : [sizes]) + [sides, words, fit]
+    }
+
+    @objc private func sizeChosen() {
+        guard let presets = request.picture?.presets, presets.indices.contains(sizes.indexOfSelectedItem - 1) else { return }
+        let preset = presets[sizes.indexOfSelectedItem - 1]
+        (width.stringValue, height.stringValue) = (String(preset.width), String(preset.height))
+        check()
+    }
+
     @objc private func presetChosen() {
         guard let size = request.size, size.presets.indices.contains(presets.selectedSegment) else { return }
         amount.stringValue = Self.words(size.presets[presets.selectedSegment])
@@ -162,6 +231,15 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         if request.size != nil {
             switch SizeQuestion.bytes(from: amount.stringValue) {
             case .success(let bytes): return (.sizeLimit(bytes), nil)
+            case .failure(let error): return (nil, error.message)
+            }
+        }
+        if let choice = request.choice {
+            return (radios.firstIndex { $0.state == .on }.map { .choice(choice.choices[$0].id) }, nil)
+        }
+        if request.picture != nil {
+            switch PictureSizeQuestion.size(width: width.stringValue, height: height.stringValue, fit: fit.selectedSegment == 1 ? .border : .crop) {
+            case .success(let size): return (.pictureSize(size), nil)
             case .failure(let error): return (nil, error.message)
             }
         }
@@ -186,6 +264,16 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         action.isEnabled = typed.answer != nil
         problem.stringValue = typed.message ?? ""
         if let time = request.time { showLengths(time, typed.answer) }
+        if let picture = request.picture {
+            var size: PictureSize?
+            if case .pictureSize(let typed) = typed.answer { size = typed }
+            fit.isEnabled = size?.width != nil && size?.height != nil
+            func matches(_ index: Int) -> Bool {
+                picture.presets.indices.contains(index) && picture.presets[index].width == size?.width && picture.presets[index].height == size?.height
+            }
+            // Two presets may have the same size, so keep the chosen one if it still fits.
+            if !matches(sizes.indexOfSelectedItem - 1) { sizes.selectItem(at: (picture.presets.indices.first(where: matches) ?? -1) + 1) }
+        }
         if let size = request.size {
             var chosen = -1
             if case .sizeLimit(let bytes) = typed.answer {
@@ -205,7 +293,8 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             case .sizeLimit(let bytes): trouble = request.size?.check(bytes)
             case .text(let text): trouble = request.text?.check(text)
             case .timeRange(let range): trouble = request.time?.check(range)
-            case .pages: trouble = nil  // PagesWindow asks for these.
+            case .pictureSize(let size): trouble = request.picture?.check(size)
+            case .choice, .pages: trouble = nil  // PagesWindow asks for pages.
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.finish != nil else { return }  // Cancelled meanwhile.
@@ -218,7 +307,8 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     private func setBusy(_ busy: Bool) {
-        ([action, first, second, amount, presets, line, from, to] as [NSControl]).forEach { $0.isEnabled = !busy }
+        ([action, first, second, amount, presets, line, from, to, sizes, width, height, fit] + radios as [NSControl]).forEach { $0.isEnabled = !busy }
+        if !busy, request.picture != nil { check() }
     }
 
     @objc private func cancelled() { end(nil) }
@@ -238,6 +328,15 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
 /// This app has no Edit menu, so the usual shortcuts, Paste above all, need help to reach the field.
 private final class InputPanel: NSPanel {
+    /// Gets 1 for down or right and -1 for up or left. False if it has no use for them.
+    var onArrow: ((Int) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        let steps = [NSEvent.SpecialKey.downArrow: 1, .rightArrow: 1, .upArrow: -1, .leftArrow: -1]
+        if let step = event.specialKey.flatMap({ steps[$0] }), onArrow?(step) == true { return }
+        super.keyDown(with: event)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
             let actions = ["v": #selector(NSText.paste(_:)), "c": #selector(NSText.copy(_:)), "x": #selector(NSText.cut(_:)), "a": #selector(NSText.selectAll(_:))]
