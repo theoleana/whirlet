@@ -83,6 +83,8 @@ and opens it. To update, run `git pull` and `scripts/release.sh` again. macOS ma
 2. Hold **Shift**. The wheel opens.
 3. Drop the files on a slice. With many choices, point at a group first and its choices open around it.
 
+You can also right-click files in Finder and choose **Convert with Whirlet…**. In Settings, star the options you use most to see them first.
+
 To cancel, press Escape or drop on the middle. The menu bar icon has **Undo** for the last drop, and **Settings** for where results go, what
 the wheel shows and whether the app opens when you log in.
 

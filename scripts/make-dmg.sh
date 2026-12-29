@@ -8,7 +8,8 @@ version="$(plutil -extract CFBundleShortVersionString raw App/Resources/Info.pli
 out="$ROOT/build/release" sources="$MAIN/.tools/sources"
 mkdir -p "$out" "$sources/rav1e-crates"
 
-# The source code of FFmpeg, its libraries and 7-Zip, which their licences ask to offer with the app.
+# The source code of FFmpeg, its libraries and 7-Zip, which their licences ask to offer with the app. tar would write the
+# name of whoever runs this next to every file, so it gets a neutral one.
 get() {
   IFS=$'\t' read -r file sha url <<< "$1"
   if [[ ! -s "$2/$file" ]]; then curl -fsSL --retry 2 --max-time 600 -o "$2/$file.part" "$url" && mv "$2/$file.part" "$2/$file"; fi
@@ -23,7 +24,7 @@ FFmpeg 9.1 was built by Martin Riedl (https://ffmpeg.martin-riedl.de) with the s
 The other archives hold FFmpeg, the libraries built into it, and 7-Zip. rav1e-crates has the Rust libraries that rav1e uses.
 Whirlet's own source code, with libmobi, is at https://github.com/theoleana/whirlet, under the tag v$version.
 EOF
-(cd "$sources" && { echo README.txt; grep -v '^#' "$ROOT/scripts/ffmpeg-sources.tsv" | cut -f1; } | tar -c -f "$out/Whirlet-$version-sources.tar" -T -)
+(cd "$sources" && { echo README.txt; grep -v '^#' "$ROOT/scripts/ffmpeg-sources.tsv" | cut -f1; } | tar -c --uid 0 --gid 0 --uname root --gname wheel -f "$out/Whirlet-$version-sources.tar" -T -)
 
 FC_RELEASE=1 scripts/build.sh --release
 work="$(mktemp -d "$ROOT/.build/dmg.XXXXXX")"
