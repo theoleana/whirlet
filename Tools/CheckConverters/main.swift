@@ -41,6 +41,7 @@ case "--run", "--run-and-undo":
     do {
         if let request = try catalog.input(for: option, files: files) {
             if request.signature != nil { throw ConversionError("it needs the app's signature window") }
+            if request.filling != nil { throw ConversionError("it needs the app's window for filling in") }
             // Read from standard input, never from the arguments, which other programs can see.
             func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
             say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : request.choice.map { "one of \($0.choices.map(\.id).joined(separator: ", "))" } ?? (request.areas != nil ? "areas as page x y width height, in percent from the top left and separated by commas, such as 1 10 20 50 5" : request.picture != nil ? "width x height, such as 1080x1350, 1080x or 1080x1350 border" : request.pages != nil ? "the pages to keep in their new order, such as 3, 1r, 2 (r, l, u: turned right, left, upside down)" : request.time != nil ? "a start and an end with a dash between, such as 0:10-0:30" : "the password")), then Return")

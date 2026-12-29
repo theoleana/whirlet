@@ -6,6 +6,8 @@ struct MarkList {
     struct Mark: Equatable {
         let id: Int
         var area: PageArea
+        /// For words typed on the page.
+        var text: String?
     }
 
     private(set) var marks: [Mark] = []
@@ -52,13 +54,19 @@ struct MarkList {
         return count
     }
 
-    mutating func replace(_ id: Int, with area: PageArea) { change(marks.map { $0.id == id ? Mark(id: id, area: area) : $0 }) }
+    mutating func add(_ area: PageArea, text: String) {
+        change(marks + [Mark(id: nextID, area: area, text: text)])
+        selected = nextID
+        nextID += 1
+    }
+
+    mutating func replace(_ id: Int, with area: PageArea, text: String? = nil) { change(marks.map { $0.id == id ? Mark(id: id, area: area, text: text ?? $0.text) : $0 }) }
 
     mutating func removeSelected() { change(marks.filter { $0.id != selected }) }
 
     /// Changes every box, without a way back: the old ones wouldn't fit any more.
     mutating func reshape(_ change: (PageArea) -> PageArea) {
-        marks = marks.map { Mark(id: $0.id, area: change($0.area)) }
+        marks = marks.map { Mark(id: $0.id, area: change($0.area), text: $0.text) }
         (done, undone) = ([], [])
     }
 

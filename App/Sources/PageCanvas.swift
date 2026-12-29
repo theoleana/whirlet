@@ -8,11 +8,20 @@ final class PageCanvas: NSView {
         case boxes
         /// A click on a page places this picture, which keeps its shape.
         case stamp(NSImage)
+        /// A click on a page is where words go.
+        case typed
     }
 
     var style = Style.boxes { didSet { needsDisplay = true } }
     private(set) var list = MarkList()
     var onChange: () -> Void = {}
+    /// For typed words: a click on an empty place, and a double click on words.
+    var onWrite: (CGPoint, Int) -> Void = { _, _ in }
+    var onRewrite: (MarkList.Mark) -> Void = { _ in }
+    var onLayOut: () -> Void = {}
+    /// Being typed right now, so a field is shown in its place.
+    var covered: Int? { didSet { needsDisplay = true } }
+    var isWriting = false
     /// VoiceOver's words for one box.
     var markName = "Black box"
 
@@ -86,6 +95,7 @@ final class PageCanvas: NSView {
         let longest = visiblePages.map { max(frames[$0].width, frames[$0].height) }.max() ?? 600
         // In steps, so a small change of size doesn't draw everything again. Beyond 3000 it would only cost memory.
         pictures.side = min((longest * 2 / 500).rounded(.up) * 500, 3000)
+        onLayOut()
         needsDisplay = true
     }
 
@@ -153,12 +163,15 @@ final class PageCanvas: NSView {
             edge.lineWidth = isStrong ? 3 : 1
             edge.stroke()
         }
-        for mark in list.marks where visible.contains(mark.area.index) && mark.id != list.selected { drawMark(mark.area, isSelected: false) }
-        if let mark = list.selectedMark, visible.contains(mark.area.index), draft == nil { drawMark(mark.area, isSelected: true) }
-        if let draft { drawMark(draft, isSelected: true) }
+        for mark in list.marks where visible.contains(mark.area.index) && mark.id != list.selected && mark.id != covered { drawMark(mark, mark.area, isSelected: false) }
+        if let mark = list.selectedMark, visible.contains(mark.area.index), draft == nil, mark.id != covered { drawMark(mark, mark.area, isSelected: true) }
+        if let draft { drawMark(list.selectedMark, draft, isSelected: true) }
     }
 
-    private func drawMark(_ area: PageArea, isSelected: Bool) {
+    /// Points on the screen for each point of this page.
+    func scale(of page: Int) -> CGFloat { frames[page].width / max(sizes[page].width, 0.01) }
+
+    private func drawMark(_ mark: MarkList.Mark?, _ area: PageArea, isSelected: Bool) {
         let rect = frame(of: area)
         switch style {
         case .boxes:
@@ -167,6 +180,13 @@ final class PageCanvas: NSView {
             rect.fill()
         case .stamp(let picture):
             picture.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        case .typed:
+            guard let text = mark?.text, let context = NSGraphicsContext.current?.cgContext else { return }
+            context.saveGState()
+            context.translateBy(x: rect.minX, y: rect.maxY)
+            context.scaleBy(x: 1, y: -1)
+            TypedText.draw(text, in: CGRect(origin: .zero, size: rect.size), context)
+            context.restoreGState()
         }
         guard isSelected else { return }
         Look.accent.setStroke()
@@ -235,6 +255,7 @@ final class PageCanvas: NSView {
         guard let page = currentPage else { return }
         let seen = frames[page].intersection(visibleRect)
         if case .stamp = style { return place(at: CGPoint(x: seen.midX, y: seen.midY), on: page) }
+        if case .typed = style { return onWrite(CGPoint(x: seen.midX, y: seen.midY), page) }
         if let area = area(CGRect(x: seen.midX - seen.width * 0.15, y: seen.midY - 12, width: seen.width * 0.3, height: 24), on: page) { add([area]) }
     }
 
@@ -243,6 +264,26 @@ final class PageCanvas: NSView {
         let frame = frames[page], shape = picture.size.height / picture.size.width
         let width = min(frame.width * 0.3, frame.height * 0.3 / shape)
         add([PageArea(index: page, rect: inside(CGRect(x: point.x - width / 2, y: point.y - width * shape / 2, width: width, height: width * shape), page))])
+    }
+
+    /// Words with their left end at `point`, in letters of this many points. Moved onto the page, and made smaller if they don't fit.
+    func write(_ text: String, letters: CGFloat, at point: CGPoint, on page: Int, instead id: Int? = nil) {
+        let frame = frames[page], natural = TypedText.size(text, letters: letters * scale(of: page))
+        let fit = min(1, frame.width / natural.width, frame.height / natural.height), size = CGSize(width: natural.width * fit, height: natural.height * fit)
+        guard let area = PageArea(index: page, rect: inside(CGRect(x: point.x, y: point.y - size.height / 2, width: size.width, height: size.height), page)).onPage else { return }
+        if let id { list.replace(id, with: area, text: text) } else { list.add(area, text: text) }
+        changed()
+    }
+
+    func remove(_ id: Int) { list.select(id); removeSelected() }
+
+    /// Height for each width, for what keeps its shape.
+    private func shape(_ area: PageArea) -> CGFloat? {
+        switch style {
+        case .boxes: return nil
+        case .stamp(let picture): return picture.size.height / picture.size.width
+        case .typed: let rect = frame(of: area); return rect.height / max(rect.width, 0.01)
+        }
     }
 
     /// Moved onto the page without changing its shape, in fractions.
@@ -255,8 +296,8 @@ final class PageCanvas: NSView {
     private func resized(_ area: PageArea, fixed: CGPoint, to point: CGPoint) -> PageArea? {
         let frame = frames[area.index]
         var point = CGPoint(x: min(max(point.x, frame.minX), frame.maxX), y: min(max(point.y, frame.minY), frame.maxY))
-        if case .stamp(let picture) = style {
-            let shape = picture.size.height / picture.size.width, right = point.x >= fixed.x, down = point.y >= fixed.y
+        if let shape = shape(area) {
+            let right = point.x >= fixed.x, down = point.y >= fixed.y
             let room = min(right ? frame.maxX - fixed.x : fixed.x - frame.minX, (down ? frame.maxY - fixed.y : fixed.y - frame.minY) / shape)
             let width = min(max(abs(point.x - fixed.x), 12), room)
             point = CGPoint(x: fixed.x + (right ? width : -width), y: fixed.y + (down ? width : -width) * shape)
@@ -267,6 +308,7 @@ final class PageCanvas: NSView {
     // MARK: Mouse
 
     override func mouseDown(with event: NSEvent) {
+        let wasWriting = isWriting
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
         if let mark = list.selectedMark {
@@ -278,13 +320,18 @@ final class PageCanvas: NSView {
         if let mark = list.marks.last(where: { frame(of: $0.area).insetBy(dx: -2, dy: -2).contains(point) }) {
             let rect = frame(of: mark.area)
             list.select(mark.id)
+            if case .typed = style, event.clickCount == 2 { changed(); return onRewrite(mark) }
             gesture = .move(id: mark.id, grip: CGPoint(x: point.x - rect.minX, y: point.y - rect.minY))
             return changed()
         }
         list.select(nil)
         changed()
         guard let page = frames.firstIndex(where: { $0.contains(point) }) else { return }
-        if case .stamp = style { place(at: point, on: page) } else { gesture = .draw(page: page, from: point) }
+        switch style {
+        case .stamp: place(at: point, on: page)
+        case .typed: if !wasWriting { onWrite(point, page) }  // Otherwise the click only ends the typing.
+        case .boxes: gesture = .draw(page: page, from: point)
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -326,6 +373,8 @@ final class PageCanvas: NSView {
         let flags = event.modifierFlags.intersection([.shift, .option, .command, .control])
         switch event.specialKey {
         case .delete, .deleteForward, .backspace: list.selected == nil ? NSSound.beep() : removeSelected()
+        case .carriageReturn, .enter:
+            if case .typed = style, let mark = list.selectedMark { onRewrite(mark) } else { super.keyDown(with: event) }
         case .tab where list.selectNext(1), .backTab where list.selectNext(-1): showSelected()
         case .tab: window?.selectNextKeyView(self)
         case .backTab: window?.selectPreviousKeyView(self)
@@ -344,7 +393,7 @@ final class PageCanvas: NSView {
         let step: CGFloat = flags.contains(.shift) ? 20 : 2, rect = frame(of: mark.area)
         if flags.contains(.option) {
             var corner = CGPoint(x: rect.maxX + x * step, y: rect.maxY + y * step)
-            if case .stamp = style { corner.x = rect.maxX + (x + y) * step }
+            if shape(mark.area) != nil { corner.x = rect.maxX + (x + y) * step }
             corner = CGPoint(x: max(corner.x, rect.minX + 4), y: max(corner.y, rect.minY + 4))
             if let area = resized(mark.area, fixed: rect.origin, to: corner) { list.replace(mark.id, with: area) }
         } else {
@@ -368,11 +417,12 @@ final class PageCanvas: NSView {
     // MARK: VoiceOver
 
     override func accessibilityChildren() -> [Any]? {
-        list.marks.enumerated().map { place, mark in
+        NSAccessibility.unignoredChildren(from: subviews) + list.marks.enumerated().map { place, mark in
             let element = NSAccessibilityElement()
             element.setAccessibilityRole(.image)
             element.setAccessibilityParent(self)
             element.setAccessibilityLabel("\(markName) \(place + 1) of \(list.marks.count), on page \(mark.area.index + 1)")
+            if let text = mark.text { element.setAccessibilityValue(text) }
             element.setAccessibilityFrame(window?.convertToScreen(convert(frame(of: mark.area), to: nil)) ?? .zero)
             element.setAccessibilitySelected(mark.id == list.selected)
             element.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "Select") { [weak self] in

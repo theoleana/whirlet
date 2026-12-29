@@ -220,6 +220,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = SignatureWindow(request, signature, store: .own, finish: finish)
             questions.append(window)
             window.ask(near: place)
+        } else if let filling = request.filling {
+            let window = FillWindow(request, filling, finish: finish)
+            questions.append(window)
+            window.ask(near: place)
         } else {
             let window = InputWindow(request, finish: finish)
             questions.append(window)

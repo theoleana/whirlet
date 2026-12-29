@@ -209,6 +209,15 @@ The window lets people draw boxes and cover every match of a word. The list is n
 In tests: `areas: [PageArea(index: 0, rect: CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.05))]`; areas outside a page fail the test.
 `PageArea(index:pageRect:box:rotation:)` goes the other way, for example from a PDFKit selection.
 
+## Asking to fill in a PDF
+
+```swift
+return .filling(of: files[0], hint: "Your original stays as it is.")      // one PDF, checked as for pages
+let filling = try job.filling()         // filling.fields: changed form fields; filling.texts: words typed elsewhere, for TypedText.draw
+```
+
+It may be private: keep it out of names, notes and errors. In tests: `filling: Filling(texts: [TypedText(area: …, text: "Yes")])`.
+
 ## Asking for a signature
 
 ```swift

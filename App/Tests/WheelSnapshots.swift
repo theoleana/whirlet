@@ -190,6 +190,7 @@ final class WheelSnapshots: XCTestCase {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             try captureSuggestions(name, to: "\(folder)/suggestions-\(name == .aqua ? "light" : "dark").png")
             try captureAreas(name, to: "\(folder)/areas-\(name == .aqua ? "light" : "dark").png")
+            try captureFilling(name, to: "\(folder)/fill-\(name == .aqua ? "light" : "dark").png")
         }
         try finish()
     }
@@ -340,6 +341,25 @@ final class WheelSnapshots: XCTestCase {
             areas.suggestChosen()
             self.wait { !areas.isSearching }
             areas.suggestions.table.selectRowIndexes([0], byExtendingSelection: false)
+        }
+    }
+
+    private func captureFilling(_ name: NSAppearance.Name, to path: String) throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try FillWindowTests.form().write(to: file)
+        let request = InputRequest.filling(of: file, hint: "Your original stays as it is.")
+        let fill = FillWindow(request, request.filling!) { _, _ in }
+        pageWindows.append(fill)
+        try show(fill, name, path) {
+            self.wait { !fill.form.fields.isEmpty }
+            (fill.form.controls[0] as! NSTextField).stringValue = "Sarah Johnson"
+            for index in [2, 4] { (fill.form.controls[index] as! NSButton).performClick(nil) }
+            let page = fill.canvas.frames[0]
+            (fill.form.controls[6] as! NSTextField).stringValue = "Sarah Johnson"
+            fill.canvas.write("Typed anywhere", letters: 14, at: CGPoint(x: page.midX, y: page.minY + page.height * 0.6), on: 0)
+            fill.canvas.onWrite(CGPoint(x: page.midX, y: page.minY + page.height * 0.75), 0)
+            fill.writing?.field.stringValue = "Being typed"
         }
     }
 

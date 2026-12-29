@@ -31,6 +31,8 @@ public struct InputRequest: Sendable {
     public var areas: AreaQuestion?
     /// Set if this asks for a signature and its places.
     public var signature: SignatureQuestion?
+    /// Set if this shows a PDF to fill in.
+    public var filling: FillQuestion?
     /// Set if this asks for a width and height. If none of these is set, it asks for a password.
     public var picture: PictureSizeQuestion?
 
@@ -362,6 +364,7 @@ public enum InputAnswer: Sendable {
     case pictureSize(PictureSize)
     case areas([PageArea])
     case signature(Signature)
+    case filling(Filling)
     case agreed
 }
 

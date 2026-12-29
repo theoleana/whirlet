@@ -15,6 +15,7 @@ public final class Job {
     private let picture: PictureSize?
     private let boxes: [PageArea]?
     private let signed: Signature?
+    private let filled: Filling?
 
     private var handler: ((JobProgress) -> Void)?
     private var file = 1, files = 1
@@ -27,7 +28,7 @@ public final class Job {
 
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
     public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil,
-                choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil) {
+                choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil) {
         secret = password
         limit = sizeLimit
         times = timeRange
@@ -36,6 +37,7 @@ public final class Job {
         picture = pictureSize
         boxes = areas
         signed = signature
+        filled = filling
         words = text.flatMap { try? TextQuestion.text(from: $0).get() }
     }
 
@@ -50,6 +52,7 @@ public final class Job {
         case .pictureSize(let size): self.init(pictureSize: size)
         case .areas(let areas): self.init(areas: areas)
         case .signature(let signature): self.init(signature: signature)
+        case .filling(let filling): self.init(filling: filling)
         case .agreed: self.init()
         }
     }
@@ -106,6 +109,13 @@ public final class Job {
     public func signature() throws -> Signature {
         guard let signed, signed.problem() == nil else { throw ConversionError.noSignature }
         return signed
+    }
+
+    /// What was typed into the form fields and on the pages. Never empty, and it may be private, so keep it out of names, notes and errors.
+    /// Only for converters whose `input` asks for it. If the file may have changed since, check the pages and places against it.
+    public func filling() throws -> Filling {
+        guard let filled, filled.problem() == nil else { throw ConversionError.noFilling }
+        return filled
     }
 
     // MARK: What was saved

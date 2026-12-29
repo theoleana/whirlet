@@ -43,9 +43,13 @@ go through the list and choose. Suggestions can miss things, so check the pages 
 ### Sign
 
 Draw your signature, put it where it goes, and resize it. It becomes part of the page. It's a picture of your signature, not a digital
-certificate.
+certificate. If you tick a box, Whirlet remembers it on your Mac for the next time, and you can delete it again.
 
 <img src="docs/images/window-sign.jpg" width="640" alt="The Sign window with a signature placed above a line in a PDF">
+
+### Fill in
+
+Fill in a PDF form, or type, tick and cross anywhere on a PDF that has no form fields. To sign it as well, drop the result on Sign.
 
 ### Compare
 

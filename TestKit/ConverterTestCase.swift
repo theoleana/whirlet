@@ -37,9 +37,9 @@ open class ConverterTestCase: XCTestCase {
 
     /// Stops a conversion at its first progress report with a fraction, or after `seconds`, and checks that nothing is
     /// left in the test's folder and that it ended soon. Use a sample that takes a few seconds.
-    public func checkStoppingLeavesNothing(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil,
+    public func checkStoppingLeavesNothing(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil,
                                            after seconds: TimeInterval = 1, file: StaticString = #filePath, line: UInt = #line) throws {
-        let before = try names, job = Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature), catalog = Catalog(converters)
+        let before = try names, job = Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature, filling: filling), catalog = Catalog(converters)
         let chosen = try XCTUnwrap(option.map { id in catalog.options.first { $0.id == id } } ?? converters.first?.info.option)
         let done = expectation(description: "stopped")
         var results: [ConversionResult] = [], stopped: Date?
@@ -72,11 +72,11 @@ open class ConverterTestCase: XCTestCase {
         })
     }
 
-    /// `password`, `sizeLimit` (in bytes), `text`, `timeRange`, `pages`, `choice`, `pictureSize`, `areas` and `signature` stand in for what the user would answer. A password must not show up in any name
+    /// `password`, `sizeLimit` (in bytes), `text`, `timeRange`, `pages`, `choice`, `pictureSize`, `areas`, `signature` and `filling` stand in for what the user would answer. A password must not show up in any name
     /// or message, and no file may be larger than the limit.
     /// Runs a wheel option (the first converter's if none is named), in the background as the app does.
-    public func run(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, job: Job? = nil) -> [ConversionResult] {
-        let job = job ?? Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature)
+    public func run(_ files: [URL], option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil, job: Job? = nil) -> [ConversionResult] {
+        let job = job ?? Job(password: password.map(Secret.init), sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature, filling: filling)
         progressLock.withLock { reports = [] }
         job.onProgress { [weak self] progress in self?.progressLock.withLock { self?.reports.append(progress) } }
         let catalog = Catalog(converters)
@@ -91,6 +91,10 @@ open class ConverterTestCase: XCTestCase {
         if let areas {
             let trouble = PageArea.problem(areas, pageCount: files.first.flatMap { PDFDocument(url: $0) }?.pageCount)
             XCTAssertNil(trouble, "the window never gives these areas: \(trouble ?? "")")
+        }
+        if let filling {
+            let trouble = filling.problem(pageCount: files.first.flatMap { PDFDocument(url: $0) }?.pageCount)
+            XCTAssertNil(trouble, "the window never gives this: \(trouble ?? "")")
         }
         if let signature {
             let trouble = signature.problem(pageCount: files.first.flatMap { PDFDocument(url: $0) }?.pageCount)
@@ -129,12 +133,12 @@ open class ConverterTestCase: XCTestCase {
         return results
     }
 
-    public func output(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil) throws -> Output { try run([file], option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature)[0].outcome.get() }
+    public func output(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil) throws -> Output { try run([file], option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature, filling: filling)[0].outcome.get() }
 
-    public func convert(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil) throws -> URL { try output(file, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature).url }
+    public func convert(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil) throws -> URL { try output(file, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature, filling: filling).url }
 
-    public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertThrowsError(try output(url, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature), url.lastPathComponent, file: file, line: line) {
+    public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try output(url, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature, filling: filling), url.lastPathComponent, file: file, line: line) {
             XCTAssertEqual($0 as? ConversionError, expected, url.lastPathComponent, file: file, line: line)
         }
     }

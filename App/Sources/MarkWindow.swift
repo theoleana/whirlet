@@ -167,6 +167,7 @@ class MarkWindow: NSObject, NSWindowDelegate {
         }) { [weak self] sizes in
             self?.isUsable = true
             self?.canvas.open(sizes)
+            self?.pagesAreReady()
             self?.refresh()
         }
     }
@@ -206,6 +207,9 @@ class MarkWindow: NSObject, NSWindowDelegate {
         action.isEnabled = isUsable && answer != nil
         status.stringValue = isUsable ? summary : problem.stringValue.isEmpty ? "Opening…" : ""
     }
+
+    /// Called once, when the pages have their places on the canvas.
+    func pagesAreReady() {}
 
     /// Return in a field of its own must not finish the work.
     func handlesReturn() -> Bool { false }
