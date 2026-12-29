@@ -28,6 +28,8 @@ public struct WheelGroup: Equatable, Sendable {
     public static let privacy = WheelGroup(id: "privacy", title: "Private", symbol: "lock.shield", order: 250)
     /// Same type of file, but improved: compress, sign.
     public static let tools = WheelGroup(id: "tools", title: "Tools", symbol: "wrench.and.screwdriver", order: 300)
+    /// Only the app's own Share, so that it stays outside the groups.
+    static let share = WheelGroup(id: "share", title: "Share", symbol: "square.and.arrow.up", order: 900)
 }
 
 /// One slice of the wheel, such as "PDF". Several converters can share an option: everything that
@@ -81,6 +83,8 @@ public struct WheelOption: Equatable, Sendable {
     public static let csv = WheelOption(id: "csv", title: "CSV", symbol: "tablecells.badge.ellipsis", order: 375, makes: "csv")
     public static let jpg = WheelOption(id: "jpg", title: "JPG", symbol: "photo", order: 400, makes: "jpg")
     public static let png = WheelOption(id: "png", title: "PNG", symbol: "photo", order: 500, makes: "png")
+    /// Hands the files themselves to macOS's sharing. The app does it; no converter makes anything.
+    public static let share = WheelOption(id: "share", title: "Share", symbol: "square.and.arrow.up", order: 9000, group: .share)
     public static let text = WheelOption(id: "text", title: "Text", symbol: "text.alignleft", order: 600, makes: "txt")
 }
 

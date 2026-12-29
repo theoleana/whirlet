@@ -148,7 +148,7 @@ extension Catalog {
         return FileKind.allCases.compactMap { kind in
             let named = Set(converters.map(\.info).filter { $0.accepts.contains { FileKind(type: $0) == kind } }.map(\.option.id))
             let ids = kind == .other ? broad : named.isEmpty ? [] : named.union(anyFile)
-            return ids.isEmpty ? nil : (kind, options.filter { ids.contains($0.id) })
+            return ids.isEmpty ? nil : (kind, options.filter { ids.contains($0.id) || extras.contains($0) })
         }
     }
 
@@ -164,7 +164,7 @@ extension Catalog {
             context.closePDF()
         }
         return choices.filter { $0.kind != .other }.compactMap { kind, options in
-            let quiet = options.filter { option in
+            let quiet = options.filter { !extras.contains($0) }.filter { option in
                 converters.filter { $0.info.option.id == option.id }.allSatisfy { converter in
                     if let combining = converter as? any CombiningConverter, !combining.fits(1) { return false }
                     // Otherwise asked about files that aren't there: what wants an answer, or must look into the file first, is left out.

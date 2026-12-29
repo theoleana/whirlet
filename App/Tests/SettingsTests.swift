@@ -199,6 +199,13 @@ final class SettingsTests: XCTestCase {
         menu.contents = { .init(undo: "photo.pdf") }
         menu.menuNeedsUpdate(menu)
         XCTAssertEqual(item("Undo")?.title, "Undo: photo.pdf")
+        XCTAssertEqual(item("Share")?.isEnabled, false)
+        var shared = 0
+        menu.onShare = { shared += 1 }
+        menu.contents = { .init(undo: "photo.pdf", share: "photo.pdf") }
+        menu.menuNeedsUpdate(menu)
+        _ = item("Share").flatMap { $0.target?.perform($0.action!, with: $0) }
+        XCTAssertEqual(shared, 1)
         _ = item("Undo").flatMap { $0.target?.perform($0.action!, with: $0) }
         XCTAssertEqual(undone, 1)
         menu.contents = { .init(undo: "photo.pdf", isWorking: true) }

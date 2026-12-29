@@ -130,22 +130,63 @@ final class MessagePanel: FloatingPanel {
 
     init() { super.init(size: NSSize(width: 100, height: 40)) }
 
-    func show(_ feedback: Feedback, symbol: String, near point: NSPoint, for seconds: TimeInterval?) {
+    private var offer: ShareOffer?
+    private(set) var shareButton: NSButton?
+    private var seconds: TimeInterval?
+    private var isSharing = false
+
+    /// With `share`, there is a Share button. The message then stays while the pointer is on it or the list of ways to share is open.
+    func show(_ feedback: Feedback, symbol: String, near point: NSPoint, for seconds: TimeInterval?, share: ShareOffer? = nil) {
         hideTimer?.invalidate()
+        isSharing = false
+        offer = share
+        shareButton = share.map { $0.isSuggested ? PanelButton("Share…", .main, target: self, action: #selector(sharePressed)) : PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(sharePressed)) }
+        shareButton?.setAccessibilityLabel(share.map { "Share \(ShareOffer.name($0.files))" })
+        shareButton?.toolTip = shareButton?.accessibilityLabel()
+        self.seconds = seconds.map { share == nil ? $0 : max($0, share?.isSuggested == true ? 15 : 5) }
         working = nil
         isMovableByWindowBackground = false
-        let content = Self.makeView(feedback, symbol: symbol)
+        let content = Self.makeView(feedback, symbol: symbol, button: shareButton)
         contentView = content
+        if share != nil { content.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)) }
         setContentSize(content.fittingSize)
         show(near: point)
         invalidateShadow()
+        hide(after: self.seconds)
+    }
+
+    var isStaying: Bool { hideTimer?.isValid != true }
+
+    private func hide(after seconds: TimeInterval?) {
+        hideTimer?.invalidate()
         hideTimer = seconds.map { seconds in
             Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self?.orderOut(nil) }
         }
     }
 
+    override func mouseEntered(with event: NSEvent) { if offer != nil, working == nil { hideTimer?.invalidate() } }
+    override func mouseExited(with event: NSEvent) { if offer != nil, working == nil, !isSharing { hide(after: seconds.map { min($0, 2.5) }) } }
+
+    @objc func sharePressed() {
+        guard let offer, let shareButton, !isSharing else { return }
+        let files = offer.present
+        guard !files.isEmpty else {
+            return show(Feedback(title: "Nothing to share", details: ["\(ShareOffer.name(offer.files)) isn't there any more."], isFailure: true), symbol: "questionmark", near: NSPoint(x: frame.midX, y: frame.midY), for: 5)
+        }
+        hideTimer?.invalidate()
+        isSharing = true
+        let previous = NSWorkspace.shared.frontmostApplication
+        offer.sheet.show(files, from: shareButton) { [weak self] isChosen in
+            guard let self, self.isSharing, self.shareButton === shareButton else { return }
+            self.isSharing = false
+            self.orderOut(nil)
+            // The list made this app the active one.
+            if !isChosen, NSApp?.isActive == true, let previous, previous.processIdentifier != getpid() { previous.activate() }
+        }
+    }
+
     /// Click a finished message to dismiss it. A working one has buttons for that.
-    override func mouseDown(with event: NSEvent) { if working == nil { orderOut(nil) } else { super.mouseDown(with: event) } }
+    override func mouseDown(with event: NSEvent) { if isSharing { return } else if working == nil { orderOut(nil) } else { super.mouseDown(with: event) } }
 
     /// Set while this shows work in progress.
     private(set) var working: WorkingView?
@@ -154,6 +195,7 @@ final class MessagePanel: FloatingPanel {
     /// If nothing was reported after `patience` seconds, it adds that this can take a while.
     func showWorking(_ title: String, near point: NSPoint, patience: TimeInterval = 6, onStop: @escaping () -> Void = {}) {
         hideTimer?.invalidate()
+        (offer, shareButton, isSharing) = (nil, nil, false)
         let view = WorkingView(title: title)
         view.onStop = onStop
         view.onHide = { [weak self] in self?.orderOut(nil) }
@@ -167,7 +209,7 @@ final class MessagePanel: FloatingPanel {
         hideTimer = Timer.scheduledTimer(withTimeInterval: patience, repeats: false) { [weak view] _ in view?.becomePatient() }
     }
 
-    static func makeView(_ feedback: Feedback, symbol: String) -> NSView {
+    static func makeView(_ feedback: Feedback, symbol: String, button: NSButton? = nil) -> NSView {
         let icon = Badge(symbol, isFailure: feedback.isFailure)
         icon.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -201,13 +243,23 @@ final class MessagePanel: FloatingPanel {
             icon.topAnchor.constraint(equalTo: background.topAnchor, constant: 15),
             icon.bottomAnchor.constraint(lessThanOrEqualTo: background.bottomAnchor, constant: -15),
             text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 13),
-            text.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -18),
             text.topAnchor.constraint(greaterThanOrEqualTo: background.topAnchor, constant: 14),
             text.bottomAnchor.constraint(lessThanOrEqualTo: background.bottomAnchor, constant: -14),
             text.centerYAnchor.constraint(equalTo: background.centerYAnchor),
             shrink,
             title.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
         ])
+        if let button {
+            button.translatesAutoresizingMaskIntoConstraints = false
+            background.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.leadingAnchor.constraint(equalTo: text.trailingAnchor, constant: 12), button.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -14),
+                button.centerYAnchor.constraint(equalTo: background.centerYAnchor), button.topAnchor.constraint(greaterThanOrEqualTo: background.topAnchor, constant: 10),
+                button.widthAnchor.constraint(equalToConstant: button.intrinsicContentSize.width), button.heightAnchor.constraint(equalToConstant: button.intrinsicContentSize.height),
+            ])
+        } else {
+            text.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -18).isActive = true
+        }
         background.setFrameSize(background.fittingSize)
         return GlassBackground.wrap(background, cornerRadius: WashView.radius)
     }

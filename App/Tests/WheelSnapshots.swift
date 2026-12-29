@@ -194,6 +194,55 @@ final class WheelSnapshots: XCTestCase {
         try finish()
     }
 
+    /// The fullest wheel, for one PDF and for several, in every theme. Runs only with SNAPSHOT_DIR and FULL set.
+    func testFullWheel() throws {
+        let given = ProcessInfo.processInfo.environment
+        guard let folder = given["SNAPSHOT_DIR"], given["FULL"] != nil else { throw XCTSkip("no FULL") }
+        _ = NSApplication.shared
+        defer { Look.theme = .indigo }
+        let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
+        for (label, names) in [("one", ["a"]), ("several", ["a", "b", "c"])] {
+            let options = catalog.options(for: names.map { URL(fileURLWithPath: "/\($0).pdf") })
+            let starred = Set(options.filter { ["compress", "word", "sign"].contains($0.id) }.map(\.id)), menu = WheelMenu(options, favourites: starred)
+            for slice in menu.slices {
+                if case .group(let title, _, let inside) = slice { print("WHEEL \(label) \(title) \(inside.count): \(inside.map(\.title).joined(separator: ", "))") } else { print("WHEEL \(label) \(slice)".prefix(90)) }
+            }
+            for theme in Theme.all {
+                Look.theme = theme
+                for name in [NSAppearance.Name.aqua, .darkAqua] {
+                    let mode = name == .aqua ? "light" : "dark"
+                    for place in theme.id == Theme.indigo.id ? Array(menu.slices.indices) : [menu.slices.count - 2] {
+                        let wheel = WheelView(segments: options, favourites: starred)
+                        wheel.reducesMotion = { true }
+                        wheel.appearance = NSAppearance(named: name)
+                        wheel.isChoosing = true
+                        wheel.stepForTesting(to: menu.options(inGroup: place).isEmpty ? [.segment(place)] : [.segment(place), .outer(0)])
+                        try capture(wheel, over: name == .aqua ? .desk : .night, to: "\(folder)/full-\(label)-\(theme.id)-\(place)-\(mode).png")
+                    }
+                }
+                try finish()  // Drawn now, while this theme is on.
+            }
+        }
+    }
+
+    /// The finished message with Share. Runs only with SNAPSHOT_DIR and FULL set.
+    func testShareMessages() throws {
+        let given = ProcessInfo.processInfo.environment
+        guard let folder = given["SNAPSHOT_DIR"], given["FULL"] != nil else { throw XCTSkip("no FULL") }
+        _ = NSApplication.shared
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            for (label, feedback, button) in [("plain", Feedback(title: "Saved Report.pdf"), PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(NSObject.description))),
+                                              ("long", Feedback(title: "Converted 12 files", details: ["Holiday photo from the beach.heic was left alone: already JPG.", "Saved in “Results”."]), PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(NSObject.description))),
+                                              ("suggested", Feedback(title: "Saved Report clean.pdf", details: ["Removed the author, the title and 3 comments"]), PanelButton("Share…", .main))] {
+                let message = MessagePanel.makeView(feedback, symbol: "checkmark.circle.fill", button: button)
+                message.setFrameSize(message.fittingSize)
+                message.appearance = NSAppearance(named: name)
+                try capture(message, over: name == .aqua ? .desk : .night, to: "\(folder)/share-\(label)-\(name == .aqua ? "light" : "dark").png")
+            }
+        }
+        try finish()
+    }
+
     /// One theme in light and dark. Runs only with SNAPSHOT_DIR and THEME set.
     func testTheme() throws {
         let given = ProcessInfo.processInfo.environment
@@ -388,7 +437,10 @@ final class WheelSnapshots: XCTestCase {
 
     /// All windows settle together, then each pair is captured.
     private func finish() throws {
-        defer { pending.forEach { $0.front.orderOut(nil); $0.back.orderOut(nil) } }
+        defer {
+            pending.forEach { $0.front.orderOut(nil); $0.back.orderOut(nil) }
+            pending = []
+        }
         RunLoop.main.run(until: Date().addingTimeInterval(1.5))
         // Newer SDKs hide this function from Swift, but the system still provides it.
         typealias Capture = @convention(c) (CGRect, CFArray, CGWindowImageOption) -> Unmanaged<CGImage>?

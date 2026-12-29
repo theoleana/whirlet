@@ -3,7 +3,7 @@ import ConverterCore
 import ConverterRegistry
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let catalog = Catalog(ConverterRegistry.allConverters)
+    private let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
     private let watcher = DragWatcher()
     private let wheelPanel = WheelPanel(segments: [])
     private let message = MessagePanel()
@@ -31,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindow?
     /// The most recent drop that saved something. Forgotten when the app quits.
     private var lastDrop: UndoRecord?
+    /// What the most recent drop made, for sharing. Never from the watched folder.
+    private var lastResult: [URL] = []
+    private let shareSheet: ShareSheet = SystemShareSheet()
     private var isUndoing = false
     private var quitWhenDone = false
     private var isQuitting = false
@@ -159,6 +162,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `agreed`: programs that the owner said may be downloaded for this.
     private func convert(_ files: [URL], with option: WheelOption, near place: NSPoint, agreed: [Download] = []) {
+        if option == .share {
+            settings.countUse(of: option)
+            return share(files, near: place)
+        }
         // A converter may look into the files to decide what to ask, so not on the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [catalog] in
             let missing = catalog.missing(for: option, files: files)
@@ -187,6 +194,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    /// Opens macOS's list of ways to share. Whatever happens there, the files stay as they are, and Undo has nothing to do with it.
+    private func share(_ files: [URL], near place: NSPoint) {
+        let offer = ShareOffer(files: files, sheet: shareSheet)
+        message.show(Feedback(title: "Share \(ShareOffer.name(files))"), symbol: "square.and.arrow.up", near: place, for: nil, share: offer)
+        message.sharePressed()
     }
 
     private func ask(_ request: InputRequest, near place: NSPoint, then use: @escaping (InputAnswer?) -> Void) {
@@ -262,6 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showActivity()
         // Keeps macOS from slowing the app down while no window is open.
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Converting files")
+        let suggestsSharing = catalog.suggestsSharing(option)
         let work = { [catalog] (problem: ConversionError?) -> Void in
             // A failed download is one message, however many files wait for it.
             let results = problem.map { error in files.map { ConversionResult(source: $0, outcome: .failure(error)) } } ?? catalog.run(option, on: files, job: job)
@@ -276,7 +291,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 entry.message.show(
                     feedback,
                     symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : job.isCancelled ? "xmark.circle.fill" : "checkmark.circle.fill",
-                    near: NSPoint(x: frame.midX, y: frame.midY), for: feedback.isFailure || job.missedFolder ? 8 : (feedback.details.isEmpty ? 2.5 : 4))
+                    near: NSPoint(x: frame.midX, y: frame.midY), for: feedback.isFailure || job.missedFolder ? 8 : (feedback.details.isEmpty ? 2.5 : 4),
+                    share: isWatched || job.isCancelled || job.saved.isEmpty ? nil : ShareOffer(files: job.saved.map(\.url), isSuggested: suggestsSharing, sheet: self.shareSheet))
+                if !isWatched, !job.saved.isEmpty { self.lastResult = job.saved.map(\.url) }
                 self.running.removeAll { $0 === entry }
                 if self.folderWatcher != nil { self.watched.made(job.saved) }
                 if isWatched, !job.isCancelled { results.filter { (try? $0.outcome.get()) == nil }.forEach { self.folderWatcher?.couldNotUse($0.source) } }
@@ -330,9 +347,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeMenu() {
         menu.contents = { [weak self] in
             guard let self else { return StatusMenu.Contents() }
-            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, isWorking: !self.running.isEmpty, shortcut: FinderShortcut.current)
+            let result = self.lastResult.filter { FileManager.default.fileExists(atPath: $0.path) }
+            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, isWorking: !self.running.isEmpty, share: result.isEmpty ? nil : ShareOffer.name(result), shortcut: FinderShortcut.current)
         }
         menu.onUndo = { [weak self] in self?.undo() }
+        menu.onShare = { [weak self] in
+            guard let self else { return }
+            self.share(self.lastResult.filter { FileManager.default.fileExists(atPath: $0.path) }, near: Self.corner)
+        }
         menu.onShowRunning = { [weak self] in self?.showRunning() }
         if let updates { menu.onUpdate = { updates.check() } }
         menu.onSettings = { [weak self] in self?.openSettings() }

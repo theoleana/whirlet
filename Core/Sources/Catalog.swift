@@ -14,12 +14,18 @@ public struct ConversionResult {
 public struct Catalog {
     public let converters: [any Converter]
 
-    public init(_ converters: [any Converter]) { self.converters = converters }
+    /// Offered for any file, and carried out by the app instead of a converter, such as Share.
+    public let extras: [WheelOption]
+
+    public init(_ converters: [any Converter], extras: [WheelOption] = []) {
+        self.converters = converters
+        self.extras = extras
+    }
 
     /// Every option, in wheel order.
     public var options: [WheelOption] {
         var seen: Set<String> = []
-        return converters.map(\.info.option).filter { seen.insert($0.id).inserted }
+        return (converters.map(\.info.option) + extras).filter { seen.insert($0.id).inserted }
             .sorted { ($0.order, $0.id) < ($1.order, $1.id) }
     }
 
@@ -88,7 +94,7 @@ public struct Catalog {
             return options.filter { option in !kinds.contains { hidden.contains(option, for: $0) } }
         }
         let known = files.filter { file in converters.contains { $0.info.accepts(file) } }
-        let chosen = Set((specificOptions(for: known, from: shown(known)) + shown(files).filter { isBroad($0, for: files) }).map(\.id))
+        let chosen = Set((specificOptions(for: known, from: shown(known)) + shown(files).filter { isBroad($0, for: files) || (!files.isEmpty && extras.contains($0)) }).map(\.id))
         return options.filter { chosen.contains($0.id) }
     }
 

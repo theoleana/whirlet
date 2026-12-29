@@ -7,6 +7,8 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
         /// What Undo would take back, such as "photo.pdf".
         var undo: String?
         var isWorking = false
+        /// What the last drop made, if it is still there, such as "photo.pdf".
+        var share: String?
         /// Opens the wheel for files selected in Finder.
         var shortcut: String?
     }
@@ -14,7 +16,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
     var contents: () -> Contents = { Contents() }
     /// Nil if this copy can't be updated.
     var onUpdate: (() -> Void)?
-    var onUndo = {}, onSettings = {}, onShowRunning = {}
+    var onUndo = {}, onShare = {}, onSettings = {}, onShowRunning = {}
 
     init() {
         super.init(title: "")
@@ -31,6 +33,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
         removeAllItems()
         let undo = add(now.undo.map { "Undo: \(Self.short($0))" } ?? "Undo", #selector(undoChosen), "z", enabled: now.undo != nil && !now.isWorking)
         undo.toolTip = now.isWorking ? "Available when nothing is being converted." : now.undo == nil ? "Nothing to undo." : "Moves what the last drop made to the Trash. Your originals stay."
+        add("Share Last Result…", #selector(shareChosen), "", enabled: now.share != nil).toolTip = now.share.map { "Share \($0)" } ?? "Nothing to share yet."
         add("Show Running Conversions", #selector(showChosen), "", enabled: now.isWorking)
         addItem(.separator())
         addItem(withTitle: "Drag a file and hold \(Build.key)", action: nil, keyEquivalent: "").isEnabled = false
@@ -52,6 +55,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
     private static func short(_ name: String) -> String { name.count <= 28 ? name : "\(name.prefix(14))…\(name.suffix(13))" }
 
     @objc private func undoChosen() { onUndo() }
+    @objc private func shareChosen() { onShare() }
     @objc private func showChosen() { onShowRunning() }
     @objc private func updateChosen() { onUpdate?() }
     @objc private func settingsChosen() { onSettings() }
