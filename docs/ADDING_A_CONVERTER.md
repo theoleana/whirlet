@@ -74,6 +74,17 @@ In Settings it appears for every kind of file, and under "Folders and other file
   `combinedVerb: "Zipped"` for the message "Zipped 3 items into Photos.zip".
 - Never write into a dropped folder: work in the temporary folder. Tests check that dropped folders stay as they were.
 
+## Results made to be shared
+
+If people make the result to pass it on, such as a copy without hidden details, say so:
+
+```swift
+ConverterInfo(id: "clean", option: clean, accepts: ["pdf"], produces: ["pdf"], suggestsSharing: true)
+```
+
+The finished message then offers Share more clearly and stays longer. That's all: the converter does nothing else, macOS asks where to send it, and
+nothing is sent by itself. If several converters share an option, one is enough. It never shows for the watched folder or when nothing was saved.
+
 ## Asking for a size limit
 
 ```swift

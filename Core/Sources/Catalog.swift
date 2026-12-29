@@ -37,6 +37,9 @@ public struct Catalog {
     /// True if the option turns several files into one.
     public func combines(_ option: WheelOption) -> Bool { converters(for: option).contains { $0 is any CombiningConverter } }
 
+    /// True if the finished message should lead straight to sharing.
+    public func suggestsSharing(_ option: WheelOption) -> Bool { converters(for: option).contains { $0.info.suggestsSharing } }
+
     /// What to ask before running an option on these files, or nil. Ask once, whatever the number of files.
     /// Throws if a converter refuses the drop. Converters may read the files: call it off the main thread.
     public func input(for option: WheelOption, files: [URL]) throws -> InputRequest? {

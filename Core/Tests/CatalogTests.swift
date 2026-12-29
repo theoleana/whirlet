@@ -291,4 +291,17 @@ final class CatalogTests: ConverterTestCase {
         XCTAssertEqual(feedback, Feedback(title: "Stopped", details: ["quick.mp4 was already finished."]))
         XCTAssertThrowsError(try job.save(Data(), in: folder, name: "late", type: "x"), "nothing is saved after stopping")
     }
+
+    func testSuggestingToShare() {
+        struct Plain: FileConverter {
+            var info: ConverterInfo
+            func convert(_ file: URL, job: Job) throws -> Output { throw ConversionError.unsupported }
+        }
+        let clean = WheelOption(id: "clean", title: "Clean", symbol: "c", order: 1, group: .tools)
+        let catalog = Catalog([Plain(info: ConverterInfo(id: "clean-a", option: clean, accepts: ["a"], produces: ["a"], suggestsSharing: true)),
+                               Plain(info: ConverterInfo(id: "clean-b", option: clean, accepts: ["b"], produces: ["b"])),
+                               Plain(info: ConverterInfo(id: "jpg", option: .jpg, accepts: ["a"], produces: ["jpg"]))])
+        XCTAssertTrue(catalog.suggestsSharing(clean), "one converter of the option is enough")
+        XCTAssertFalse(catalog.suggestsSharing(.jpg))
+    }
 }

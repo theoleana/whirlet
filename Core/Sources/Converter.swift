@@ -97,9 +97,11 @@ public struct ConverterInfo: Sendable {
     public let produces: [String]
     /// Programs it needs on this Mac.
     public let tools: [Tool]
+    /// The result is made to be passed on, so the finished message offers Share more clearly. Nothing is ever sent by itself.
+    public let suggestsSharing: Bool
 
     public init(id: String, option: WheelOption, accepts: [String], produces: [String], tools: [Tool] = [],
-                acceptsAnyFile: Bool = false, acceptsFolders: Bool = false) {
+                acceptsAnyFile: Bool = false, acceptsFolders: Bool = false, suggestsSharing: Bool = false) {
         self.id = id
         self.option = option
         self.accepts = accepts
@@ -107,6 +109,7 @@ public struct ConverterInfo: Sendable {
         self.tools = tools
         self.acceptsAnyFile = acceptsAnyFile
         self.acceptsFolders = acceptsFolders
+        self.suggestsSharing = suggestsSharing
     }
 
     /// True if it names this type of file.
