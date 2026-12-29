@@ -449,7 +449,7 @@ final class WheelFace: NSView {
             }
             let isChosen = tracker.option != nil && tracker.hit == .segment(index)
             drawLabel(title, symbol: symbol, at: point(ring.midAngle(of: index), middle), symbolSize: 19, textSize: 13, width: room(ring.sweep, middle),
-                      color: isChosen ? Look.theme.letters : labels)
+                      edge: ring.outerRadius, color: isChosen ? Look.theme.letters : labels)
         }
         drawLabel("Cancel", symbol: "xmark", at: center, symbolSize: 12, textSize: 11, width: 66, color: isCancelling ? .white : .labelColor)
     }
@@ -467,7 +467,7 @@ final class WheelFace: NSView {
         let middle = (fan.innerRadius + fan.outerRadius) / 2
         for (index, option) in tracker.menu.options(inGroup: tracker.openGroup).enumerated() {
             drawLabel(option.title, symbol: option.symbol, at: point(fan.midAngle(of: index), middle), symbolSize: 20, textSize: 13,
-                      width: room(fan.sweep, middle), color: tracker.hit == .outer(index) ? Look.theme.letters : labels)
+                      width: room(fan.sweep, middle), edge: fan.outerRadius, color: tracker.hit == .outer(index) ? Look.theme.letters : labels)
         }
     }
 
@@ -517,9 +517,12 @@ final class WheelFace: NSView {
         NSBezierPath(ovalIn: NSRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
     }
 
+    /// How far a label's middle may be from the wheel's middle, sideways, so that its lower corners stay inside the round edge.
+    static func reach(edge: CGFloat, below: CGFloat, width: CGFloat) -> CGFloat { max(0, (max(0, edge * edge - below * below)).squareRoot() - 4 - width / 2) }
+
     /// A long title gets smaller letters rather than running into its neighbour.
     private func drawLabel(_ text: String, symbol: String, at point: CGPoint,
-                           symbolSize: CGFloat, textSize: CGFloat, width: CGFloat, color: NSColor) {
+                           symbolSize: CGFloat, textSize: CGFloat, width: CGFloat, edge: CGFloat = .infinity, color: NSColor) {
         func styled(_ size: CGFloat) -> NSAttributedString {
             NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .medium), .foregroundColor: color])
         }
@@ -528,10 +531,19 @@ final class WheelFace: NSView {
         let configuration = NSImage.SymbolConfiguration(pointSize: symbolSize, weight: .regular)
             .applying(.init(paletteColors: [color]))
         let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: text)?.withSymbolConfiguration(configuration)
-        let iconSize = icon?.size ?? .zero, textBox = label.size()
-        let bottom = point.y - (iconSize.height + 2 + textBox.height) / 2
-        label.draw(at: CGPoint(x: point.x - textBox.width / 2, y: bottom))
-        icon?.draw(in: NSRect(x: point.x - iconSize.width / 2, y: bottom + textBox.height + 2,
+        let iconSize = icon?.size ?? .zero, aside = point.x - center.x
+        func place() -> (box: CGSize, bottom: CGFloat, reach: CGFloat) {
+            let box = label.size(), bottom = point.y - (iconSize.height + 2 + box.height) / 2
+            return (box, bottom, edge.isFinite ? Self.reach(edge: edge, below: max(abs(bottom - center.y), abs(bottom + box.height - center.y)), width: box.width) : .infinity)
+        }
+        var (textBox, bottom, reach) = place()
+        if abs(aside) > reach {  // Smaller first, so that moving it inwards doesn't take it out of its slice.
+            label = styled(min(11, textSize))
+            (textBox, bottom, reach) = place()
+        }
+        let x = center.x + min(max(aside, -reach), reach)
+        label.draw(at: CGPoint(x: x - textBox.width / 2, y: bottom))
+        icon?.draw(in: NSRect(x: x - iconSize.width / 2, y: bottom + textBox.height + 2,
                               width: iconSize.width, height: iconSize.height))
     }
 }

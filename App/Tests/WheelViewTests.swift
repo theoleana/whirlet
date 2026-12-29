@@ -21,6 +21,13 @@ final class WheelViewTests: XCTestCase {
 
     private let onSegment = NSPoint(x: 150, y: 230), onHub = NSPoint(x: 150, y: 150), inCorner = NSPoint(x: 3, y: 3)
 
+    func testNamesStayInsideTheRoundEdge() {
+        for below in stride(from: CGFloat(0), through: 90, by: 10) {
+            let width: CGFloat = 40, corner = WheelFace.reach(edge: 104, below: below, width: width) + width / 2
+            if corner > width / 2 { XCTAssertLessThan(hypot(corner, below), 104) }
+        }
+    }
+
     func testDropOnSegmentHandsOverEveryFile() throws {
         let files = ["/tmp/one photo.jpg", "/tmp/two.png"].map { URL(fileURLWithPath: $0) }
         try fill(files)

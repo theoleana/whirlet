@@ -195,7 +195,7 @@ final class WheelSnapshots: XCTestCase {
         try finish()
     }
 
-    /// The real wheel for each kind of file, in every theme. Runs only with SNAPSHOT_DIR and FULL set.
+    /// The real wheel for each kind of file, in every theme. Runs only with SNAPSHOT_DIR and FULL set, to one kind such as "mixed" or to "all".
     func testFullWheel() throws {
         let given = ProcessInfo.processInfo.environment
         guard let folder = given["SNAPSHOT_DIR"], given["FULL"] != nil else { throw XCTSkip("no FULL") }
@@ -203,7 +203,7 @@ final class WheelSnapshots: XCTestCase {
         defer { Look.theme = .indigo }
         let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
         for (label, names) in [("one", ["a.pdf"]), ("several", ["a.pdf", "b.pdf", "c.pdf"]), ("photo", ["a.jpg"]), ("photos", ["a.jpg", "b.heic"]),
-                               ("mixed", ["a.jpg", "a.pdf"]), ("video", ["a.mov"]), ("recording", ["a.m4a"]), ("word", ["a.docx"]), ("folder", [""])] {
+                               ("mixed", ["a.jpg", "a.pdf"]), ("video", ["a.mov"]), ("recording", ["a.m4a"]), ("word", ["a.docx"]), ("folder", [""])] where ["all", label].contains(given["FULL"]) {
             let options = catalog.options(for: names.map { $0.isEmpty ? FileManager.default.temporaryDirectory : URL(fileURLWithPath: "/\($0)") })
             let starred = Set(options.filter { ["compress", "word", "sign"].contains($0.id) }.map(\.id)), menu = WheelMenu(options, favourites: starred)
             for slice in menu.slices {
