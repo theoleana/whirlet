@@ -18,11 +18,29 @@ final class FinderService: NSObject {
 
 /// The keyboard shortcut of the Service. Only macOS can change it, in System Settings; this reads what is set there.
 enum FinderShortcut {
-    /// Such as "⌃⌘W"; nil if it was switched off.
+    /// Such as "⌃⌘W"; nil if it was switched off, or if macOS doesn't know it (see `isMissing`).
     static var current: String? {
-        guard let service = (Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])?.first else { return nil }
+        guard var service = declared else { return nil }
+        if isMissing { service["NSKeyEquivalent"] = nil }  // One that was set in System Settings works all the same.
         let all = CFPreferencesCopyAppValue("NSServicesStatus" as CFString, "pbs" as CFString) as? [String: Any] ?? [:]
         return words(service, status: all["\(Bundle.main.bundleIdentifier ?? "") - \(title(service)) - \(service["NSMessage"] as? String ?? "")"] as? [String: Any])
+    }
+
+    private static var declared: [String: Any]? { (Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])?.first }
+
+    /// When an app is updated in place, macOS can keep its old entry for it. Whirlet 1.4 had no shortcut, so 1.5's never worked after that update.
+    static var isMissing: Bool {
+        guard let declared, let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("com.apple.nsservicescache.plist"),
+              let list = (try? Data(contentsOf: file)).flatMap({ try? PropertyListSerialization.propertyList(from: $0, format: nil) }) as? [String: Any] else { return false }
+        return isMissing(declared, in: list, app: Bundle.main.bundlePath)
+    }
+
+    /// `list` is macOS's own list of Services. If it looks different one day, nothing is claimed to be missing.
+    static func isMissing(_ service: [String: Any], in list: [String: Any], app: String) -> Bool {
+        func key(_ service: [String: Any]) -> String { (service["NSKeyEquivalent"] as? [String: String])?["default"] ?? "" }
+        guard let entry = (list["ServicesCache"] as? [String: Any])?[app] as? [String: Any], let known = entry["service_dicts"] as? [[String: Any]],
+              let same = known.first(where: { $0["NSMessage"] as? String == service["NSMessage"] as? String }) else { return false }
+        return key(same) != key(service)
     }
 
     private static func title(_ service: [String: Any]) -> String { (service["NSMenuItem"] as? [String: String])?["default"] ?? "" }

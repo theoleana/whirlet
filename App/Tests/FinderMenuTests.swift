@@ -129,4 +129,22 @@ final class FinderMenuTests: XCTestCase {
         XCTAssertNil(FinderShortcut.words(service, status: ["enabled_services_menu": 0]))
         XCTAssertNil(FinderShortcut.words([:], status: nil))
     }
+
+    /// What macOS really had after the update from 1.4 to 1.5.
+    func testShortcutThatMacOSDidNotPickUp() throws {
+        let plist = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Resources/Info.plist")
+        let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String: Any])
+        let service = try XCTUnwrap((info["NSServices"] as? [[String: Any]])?.first), app = "/Applications/Whirlet.app"
+        var old = service
+        old["NSKeyEquivalent"] = nil
+        func list(_ services: [[String: Any]]) -> [String: Any] { ["ServicesCache": [app: ["vers": "5", "service_dicts": services]]] }
+        XCTAssertTrue(FinderShortcut.isMissing(service, in: list([old]), app: app))
+        XCTAssertFalse(FinderShortcut.isMissing(service, in: list([service]), app: app))
+        XCTAssertFalse(FinderShortcut.isMissing(service, in: list([]), app: app))
+        XCTAssertFalse(FinderShortcut.isMissing(service, in: list([old]), app: "/elsewhere"))
+        XCTAssertFalse(FinderShortcut.isMissing(service, in: [:], app: app))
+        // Set by hand in System Settings: that one works.
+        XCTAssertEqual(FinderShortcut.words(old, status: ["key_equivalent": "^@w"]), "⌃⌘W")
+        XCTAssertNil(FinderShortcut.words(old, status: nil))
+    }
 }

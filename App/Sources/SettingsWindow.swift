@@ -39,6 +39,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var loginProblem: String?
     /// Replaced in tests.
     var readShortcut = { FinderShortcut.current }
+    var isShortcutMissing = { FinderShortcut.isMissing }
     var pickFolder: () -> URL? = { SettingsModel.askForFolder("Choose where Whirlet saves its results.") }
     var pickWatchedFolder: () -> URL? = { SettingsModel.askForFolder("Choose a folder. Whirlet converts new files in it by itself.") }
 
@@ -389,11 +390,13 @@ struct SettingsView: View {
     @ViewBuilder private var wheel: some View {
         card("Without dragging") {
             row("Keyboard shortcut", "Select files in Finder and press it, or right-click them and choose Convert with \(Build.name)….") {
-                Text(model.shortcut ?? "Off").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
+                Text(model.shortcut ?? (model.isShortcutMissing() ? "Not set" : "Off")).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: Look.pill)))
                 Button("Change…") { FinderShortcut.openSystemSettings() }.accessibilityLabel("Change the keyboard shortcut in System Settings")
             }
-            caption("macOS keeps this shortcut. In the window that opens, choose Services, then Files and Folders. Untick it there to turn it off.")
+            caption(model.shortcut == nil && model.isShortcutMissing()
+                ? "macOS hasn't picked up the shortcut. To set it, press Change…, choose Services, then Files and Folders, and double-click the end of the line Convert with \(Build.name)…."
+                : "macOS keeps this shortcut. In the window that opens, choose Services, then Files and Folders. Untick it there to turn it off.")
         }
         card("Order on the wheel") {
             row("Starred choices come first", "With many choices, they get their own Favourites group.") {}
