@@ -40,7 +40,7 @@ class MarkWindow: NSObject, NSWindowDelegate {
         stamp = FileStamp(file)
         pictures = PageThumbnails(file, memory: 120_000_000)
         canvas = PageCanvas(pictures)
-        action = NSButton(title: request.button, target: nil, action: nil)
+        action = LookButton(request.button, .main)
         window = MarkNSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 680), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         super.init()
         build(request)
@@ -58,20 +58,19 @@ class MarkWindow: NSObject, NSWindowDelegate {
 
     private func build(_ request: InputRequest) {
         for command in Command.allCases {
-            let button = NSButton(image: NSImage(systemSymbolName: command.look.symbol, accessibilityDescription: command.rawValue) ?? NSImage(), target: self, action: #selector(pressed))
+            let button = LookButton(symbol: command.look.symbol, command.rawValue, target: self, action: #selector(pressed))
             button.identifier = NSUserInterfaceItemIdentifier(command.rawValue)
-            button.bezelStyle = .rounded
             button.toolTip = "\(command.rawValue) (\(command.look.keys))"
             button.setAccessibilityLabel(command.rawValue)
             buttons[command] = button
         }
-        let title = NSTextField(labelWithString: request.title)
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        let title = Look.title(request.title)
         scroll.documentView = canvas
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
         scroll.setContentHuggingPriority(.init(1), for: .vertical)
         scroll.contentView.postsFrameChangedNotifications = true
         observer = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak canvas] _ in canvas?.layOut() }
@@ -79,15 +78,16 @@ class MarkWindow: NSObject, NSWindowDelegate {
         problem.textColor = .systemRed
         problem.lineBreakMode = .byTruncatingTail
         problem.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelled))
+        let cancel = LookButton("Cancel", target: self, action: #selector(cancelled))
         cancel.keyEquivalent = "\u{1b}"
         action.target = self
         action.action = #selector(accepted)
         action.keyEquivalent = "\r"
-        let bottom = NSStackView(views: [status, problem, Self.space(), cancel, action])
+        let bottom = Panel.bar([status, problem, Self.space(), cancel, action], spacing: 8, inset: 10, height: 48)
         var rows: [NSView] = [title]
         if let hint = request.hint { rows.append(Self.words(hint)) }
-        rows += rowsAbove
+        let above = rowsAbove
+        rows += above
         rows.append(scroll)
         rows += rowsBelow
         rows.append(bottom)
@@ -95,9 +95,10 @@ class MarkWindow: NSObject, NSWindowDelegate {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 20, bottom: 16, right: 20)
+        stack.edgeInsets = NSEdgeInsets(top: 38, left: 20, bottom: 16, right: 20)
+        for row in above.isEmpty ? [] : [rows[rows.firstIndex(of: above[0])! - 1]] + above.dropLast() { stack.setCustomSpacing(16, after: row) }  // Room for the edge of the darker part.
         for row in rows.dropFirst() { row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40).isActive = true }
-        window.contentView = stack
+        Look.dress(window, Self.shaded(stack, from: above.last ?? scroll))
         window.setContentSize(NSSize(width: 760, height: 680))
         window.contentMinSize = NSSize(width: 560, height: 420)
         window.title = file.lastPathComponent
@@ -108,6 +109,21 @@ class MarkWindow: NSObject, NSWindowDelegate {
         window.initialFirstResponder = canvas
         (window as? MarkNSWindow)?.owner = self
         refresh()
+    }
+
+    /// Everything from this row down is a little darker, so that the pages stand out.
+    static func shaded(_ stack: NSStackView, from row: NSView) -> NSView {
+        let content = NSView(frame: stack.frame), shade = Panel(Look.bodyShade, radius: 0)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(shade)
+        content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor), stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: content.topAnchor), stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            shade.leadingAnchor.constraint(equalTo: content.leadingAnchor), shade.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            shade.topAnchor.constraint(equalTo: row.topAnchor, constant: -8), shade.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        ])
+        return content
     }
 
     static func space() -> NSView {
@@ -123,11 +139,7 @@ class MarkWindow: NSObject, NSWindowDelegate {
         return label
     }
 
-    func group(_ commands: [Command]) -> NSStackView {
-        let stack = NSStackView(views: commands.compactMap { buttons[$0] })
-        stack.spacing = 6
-        return stack
-    }
+    func group(_ commands: [Command]) -> NSView { Panel.bar(commands.compactMap { buttons[$0] }, spacing: 0, inset: 4, height: 36) }
 
     func ask(near point: NSPoint) {
         let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main

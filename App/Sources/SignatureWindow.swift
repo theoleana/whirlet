@@ -5,8 +5,8 @@ import ConverterCore
 final class SignatureWindow: MarkWindow {
     let pad = SignaturePad()
     let remember = NSButton(checkboxWithTitle: "Remember my signature on this Mac", target: nil, action: nil)
-    let replace = NSButton(title: "Replace…", target: nil, action: nil)
-    let forget = NSButton(title: "Delete Saved Signature", target: nil, action: nil)
+    let replace = LookButton("Replace…")
+    let forget = LookButton("Delete Saved Signature")
     private(set) var picture: Data?
     private let store: SignatureStore
     /// The remembered one, so that the disk isn't read again and again.

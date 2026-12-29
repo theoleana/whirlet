@@ -14,6 +14,9 @@ final class WheelView: NSView {
 
     private let face = WheelFace()
     private let glass: NSView
+    /// The groups, on a smaller sheet of glass of their own that never moves. Hidden if there are no groups.
+    private let groupFace = WheelFace()
+    private let groupGlass: NSView
     private var growth: Timer?
     private var radius: CGFloat
     private(set) var tracker: WheelTracker
@@ -26,9 +29,21 @@ final class WheelView: NSView {
         face.tracker = tracker
         face.frame = NSRect(x: 0, y: 0, width: 2 * radius, height: 2 * radius)
         glass = GlassBackground.wrap(face, cornerRadius: radius)
+        let inner = tracker.ring.outerRadius
+        groupFace.sheet = .groups
+        groupFace.frame = NSRect(x: 0, y: 0, width: 2 * inner, height: 2 * inner)
+        groupGlass = GlassBackground.wrap(groupFace, cornerRadius: inner)
         super.init(frame: .zero)
+        let shadow = NSShadow()
+        shadow.shadowColor = .black.withAlphaComponent(0.22)
+        shadow.shadowBlurRadius = 9
+        shadow.shadowOffset = NSSize(width: 0, height: -2)
+        groupGlass.wantsLayer = true
+        groupGlass.shadow = shadow
         setFrameSize(wantedSize)
         addSubview(glass)
+        addSubview(groupGlass)
+        updateFaces()
         layOutGlass()
         registerForDraggedTypes([.fileURL])
     }
@@ -44,7 +59,7 @@ final class WheelView: NSView {
     func show(_ segments: [WheelOption], favourites: Set<String> = []) {
         growth?.invalidate()
         tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
-        face.tracker = tracker
+        updateFaces()
         radius = tracker.visibleRadius
         setFrameSize(wantedSize)
         layOutGlass()
@@ -58,6 +73,33 @@ final class WheelView: NSView {
     private func layOutGlass() {
         let frame = NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: 2 * radius, height: 2 * radius)
         GlassBackground.resize(glass, to: frame, cornerRadius: radius)
+        let inner = tracker.ring.outerRadius, hasGroups = tracker.menu.hasGroups
+        GlassBackground.resize(groupGlass, to: NSRect(x: bounds.midX - inner, y: bounds.midY - inner, width: 2 * inner, height: 2 * inner), cornerRadius: inner)
+        groupGlass.isHidden = !hasGroups
+        glass.isHidden = hasGroups && radius <= inner  // Nothing of it could be seen.
+        needsDisplay = true
+    }
+
+    private func updateFaces() {
+        face.sheet = tracker.menu.hasGroups ? .options : .all
+        face.tracker = tracker
+        if tracker.menu.hasGroups { groupFace.tracker = tracker }
+    }
+
+    /// The wheel's own shadow, only around the glass and never under it.
+    override func draw(_ dirtyRect: NSRect) {
+        let circle = NSBezierPath(ovalIn: NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: 2 * radius, height: 2 * radius))
+        let around = NSBezierPath(rect: bounds)
+        around.append(circle)
+        around.windingRule = .evenOdd
+        around.addClip()
+        let shadow = NSShadow()
+        shadow.shadowColor = .black.withAlphaComponent(0.36)
+        shadow.shadowBlurRadius = 15
+        shadow.shadowOffset = NSSize(width: 0, height: -4)
+        shadow.set()
+        NSColor.black.setFill()
+        circle.fill()
     }
 
     /// Makes room for the outer ring the first time a group opens: a quick growth, or at once with Reduce Motion.
@@ -90,7 +132,7 @@ final class WheelView: NSView {
 
     private func move(to offset: CGPoint) {
         tracker.move(to: offset, at: clock())
-        face.tracker = tracker
+        updateFaces()
         grow()
     }
 
@@ -109,7 +151,7 @@ final class WheelView: NSView {
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         tracker.leave()
-        face.tracker = tracker
+        updateFaces()
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
@@ -151,84 +193,103 @@ final class WheelFace: NSView {
         needsDisplay = true  // Glass switches between light and dark depending on what is behind it.
     }
 
+    /// Which sheet of glass this is drawn on. A wheel with groups has two: the groups lie on top of the options.
+    enum Sheet { case all, options, groups }
+    var sheet = Sheet.all { didSet { needsDisplay = true } }
+
     override func draw(_ dirtyRect: NSRect) {
-        let ring = tracker.ring, slices = tracker.menu.slices
+        let ring = tracker.ring, slices = tracker.menu.slices, isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         // A faint wash keeps labels readable over busy backgrounds; solid with Reduce Transparency.
-        NSColor.windowBackgroundColor.withAlphaComponent(isOpaqueWanted() ? 1 : 0.35).setFill()
+        let wash: CGFloat = sheet == .options ? (isDark ? 0.16 : 0.14) : (isDark ? 0.26 : 0.40)
+        NSColor.windowBackgroundColor.withAlphaComponent(isOpaqueWanted() ? 1 : wash).setFill()
         let edge = circle(bounds.width / 2)
         edge.fill()
         edge.addClip()  // While the wheel grows, the outer ring appears from the inside out.
+        if sheet != .options { drawRing(ring, slices) }
+        if sheet != .groups, let fan = tracker.fan { drawFan(fan) }
+        if slices.isEmpty {
+            drawLabel("Can't convert this", symbol: "nosign", at: CGPoint(x: center.x, y: center.y + (ring.hubRadius + ring.outerRadius) / 2 + 3),
+                      symbolSize: 20, textSize: 13, width: 200, color: .labelColor)
+        }
+        drawEdge(isDark)
+    }
 
-        // Solid colour means "a drop here does this". An open group is only tinted, as a drop on it does nothing.
+    /// Solid colour means "a drop here does this". An open group is only shaded, as a drop on it does nothing.
+    private func drawRing(_ ring: WheelGeometry, _ slices: [WheelMenu.Slice]) {
         if let open = tracker.openGroup {
-            NSColor.controlAccentColor.withAlphaComponent(0.28).setFill()
-            wedge(ring.midAngle(of: open), ring.sweep, ring.hubRadius, ring.outerRadius).fill()
+            NSColor.labelColor.withAlphaComponent(isOpaqueWanted() ? 0.14 : 0.10).setFill()
+            petal(ring.midAngle(of: open), ring.sweep, ring.hubRadius + 5, ring.outerRadius - 6).fill()
         }
         if case .segment(let index) = tracker.hit, tracker.option != nil {
-            NSColor.controlAccentColor.setFill()
-            wedge(ring.midAngle(of: index), ring.sweep, ring.hubRadius, ring.outerRadius).fill()
+            Look.accent.setFill()
+            petal(ring.midAngle(of: index), ring.sweep, ring.hubRadius + 5, ring.outerRadius - 6).fill()
         }
-        if case .outer(let index) = tracker.hit, let fan = tracker.fan {
-            NSColor.controlAccentColor.setFill()
-            wedge(fan.midAngle(of: index), fan.sweep, fan.innerRadius, fan.outerRadius).fill()
-        }
-
-        NSColor.labelColor.withAlphaComponent(0.18).setStroke()
-        if slices.count > 1 {
+        if Look.isContrastWanted, slices.count > 1 {
+            NSColor.labelColor.withAlphaComponent(0.5).setStroke()
             for index in slices.indices { spoke(ring.midAngle(of: index) - ring.sweep / 2, ring.hubRadius, ring.outerRadius) }
         }
-        circle(ring.hubRadius).stroke()
-        if let fan = tracker.fan {
-            circle(ring.outerRadius).stroke()
+        NSColor.labelColor.withAlphaComponent(tracker.hit == .hub ? 0.18 : 0.07).setFill()
+        circle(ring.hubRadius).fill()
+        let middle = (ring.hubRadius + ring.outerRadius) / 2 + (ring.segmentCount > 6 ? 14 : ring.segmentCount > 3 ? 3 : 0)  // Narrow slices have more room further out.
+        for (index, slice) in slices.enumerated() {
+            let title: String, symbol: String
+            switch slice {
+            case .option(let option): (title, symbol) = (option.title, option.symbol)
+            case .group(let name, let picture, _): (title, symbol) = (name, picture)
+            }
+            let isChosen = tracker.option != nil && tracker.hit == .segment(index)
+            drawLabel(title, symbol: symbol, at: point(ring.midAngle(of: index), middle), symbolSize: 19, textSize: 13, width: room(ring.sweep, middle),
+                      color: isChosen ? .white : .labelColor)
+        }
+        drawLabel("Cancel", symbol: "xmark", at: center, symbolSize: 12, textSize: 11, width: 66, color: .labelColor)
+    }
+
+    private func drawFan(_ fan: WheelFan) {
+        if case .outer(let index) = tracker.hit {
+            Look.accent.setFill()
+            petal(fan.midAngle(of: index), fan.sweep, fan.innerRadius + 6, fan.outerRadius - 6).fill()
+        }
+        if Look.isContrastWanted {
+            NSColor.labelColor.withAlphaComponent(0.5).setStroke()
             for index in 0..<fan.count { spoke(fan.midAngle(of: index) + fan.sweep / 2, fan.innerRadius, fan.outerRadius) }
             spoke(fan.midAngle(of: fan.count - 1) - fan.sweep / 2, fan.innerRadius, fan.outerRadius)
         }
+        let middle = (fan.innerRadius + fan.outerRadius) / 2
+        for (index, option) in tracker.menu.options(inGroup: tracker.openGroup).enumerated() {
+            drawLabel(option.title, symbol: option.symbol, at: point(fan.midAngle(of: index), middle), symbolSize: 20, textSize: 13,
+                      width: room(fan.sweep, middle), color: tracker.hit == .outer(index) ? .white : .labelColor)
+        }
+    }
 
-        if tracker.hit == .hub {
-            NSColor.labelColor.withAlphaComponent(0.12).setFill()
-            circle(ring.hubRadius).fill()
+    /// A thin line of light along the edge, strongest at the top, as on real glass.
+    private func drawEdge(_ isDark: Bool) {
+        let line = NSBezierPath(cgPath: circle(bounds.width / 2 - 0.5).cgPath.copy(strokingWithWidth: 1, lineCap: .butt, lineJoin: .round, miterLimit: 1))
+        if Look.isContrastWanted {
+            NSColor.labelColor.setFill()
+            return line.fill()
         }
-        let middle = (ring.hubRadius + ring.outerRadius) / 2 + (ring.segmentCount > 6 ? 16 : 3)  // Narrow slices have more room further out.
-        for (index, slice) in slices.enumerated() {
-            let place = point(ring.midAngle(of: index), middle), width = room(ring.sweep, middle)
-            switch slice {
-            case .option(let option):
-                drawLabel(option.title, symbol: option.symbol, at: place, symbolSize: 21, textSize: 13, width: width,
-                          color: tracker.hit == .segment(index) ? .white : .labelColor)
-            case .group(let title, let symbol, _):
-                drawLabel(title, symbol: symbol, at: place, symbolSize: 19, textSize: 13, width: width, color: .labelColor)
-            }
-        }
-        if let fan = tracker.fan {
-            let middle = (fan.innerRadius + fan.outerRadius) / 2
-            for (index, option) in tracker.menu.options(inGroup: tracker.openGroup).enumerated() {
-                drawLabel(option.title, symbol: option.symbol, at: point(fan.midAngle(of: index), middle), symbolSize: 21, textSize: 13,
-                          width: room(fan.sweep, middle), color: tracker.hit == .outer(index) ? .white : .labelColor)
-            }
-        }
-        drawLabel("Cancel", symbol: "xmark", at: center, symbolSize: 13, textSize: 11, width: 70, color: .labelColor)
-        if slices.isEmpty {
-            drawLabel("Can't convert this", symbol: "nosign", at: CGPoint(x: center.x, y: center.y + middle),
-                      symbolSize: 21, textSize: 13, width: 200, color: .labelColor)
-        }
+        let colors = (isDark ? [0.55, 0.08, 0.22] : [0.95, 0.2, 0.5]).map { NSColor(white: 1, alpha: $0) }
+        NSGradient(colors: colors, atLocations: [0, 0.55, 1], colorSpace: .sRGB)?.draw(in: line, angle: -65)
     }
 
     /// Width a label may take without touching its neighbours.
     private func room(_ sweep: CGFloat, _ radius: CGFloat) -> CGFloat { sweep >= .pi ? 200 : 2 * radius * sin(sweep / 2) - 4 }
 
-    private func wedge(_ middle: CGFloat, _ sweep: CGFloat, _ inner: CGFloat, _ outer: CGFloat) -> NSBezierPath {
-        let path = NSBezierPath()
-        if sweep >= 2 * .pi - 0.001 {
-            path.append(circle(outer))
+    /// A slice with round corners, a little smaller than its place.
+    private func petal(_ middle: CGFloat, _ sweep: CGFloat, _ inner: CGFloat, _ outer: CGFloat) -> NSBezierPath {
+        guard sweep < 2 * .pi - 0.001 else {
+            let path = circle(outer)
             path.append(circle(inner))
             path.windingRule = .evenOdd
-        } else {
-            let start = (middle - sweep / 2) * 180 / .pi, end = (middle + sweep / 2) * 180 / .pi
-            path.appendArc(withCenter: center, radius: outer, startAngle: start, endAngle: end)
-            path.appendArc(withCenter: center, radius: inner, startAngle: end, endAngle: start, clockwise: true)
-            path.close()
+            return path
         }
-        return path
+        // The shape without its corners, then thickened by their radius.
+        let corner: CGFloat = 9, low = inner + corner, high = outer - corner, gap = corner + 0.5
+        let near = min(asin(gap / low), sweep / 2 - 0.01), far = min(asin(gap / high), sweep / 2 - 0.01), core = CGMutablePath()
+        core.addArc(center: center, radius: high, startAngle: middle - sweep / 2 + far, endAngle: middle + sweep / 2 - far, clockwise: false)
+        core.addArc(center: center, radius: low, startAngle: middle + sweep / 2 - near, endAngle: middle - sweep / 2 + near, clockwise: true)
+        core.closeSubpath()
+        return NSBezierPath(cgPath: core.union(core.copy(strokingWithWidth: 2 * corner, lineCap: .round, lineJoin: .round, miterLimit: 1)))
     }
 
     private func spoke(_ angle: CGFloat, _ inner: CGFloat, _ outer: CGFloat) {
@@ -250,11 +311,11 @@ final class WheelFace: NSView {
     private func drawLabel(_ text: String, symbol: String, at point: CGPoint,
                            symbolSize: CGFloat, textSize: CGFloat, width: CGFloat, color: NSColor) {
         func styled(_ size: CGFloat) -> NSAttributedString {
-            NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: color])
+            NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .medium), .foregroundColor: color])
         }
         var label = styled(textSize)
         if label.size().width > width { label = styled(max(10, textSize * width / label.size().width)) }
-        let configuration = NSImage.SymbolConfiguration(pointSize: symbolSize, weight: .medium)
+        let configuration = NSImage.SymbolConfiguration(pointSize: symbolSize, weight: .regular)
             .applying(.init(paletteColors: [color]))
         let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: text)?.withSymbolConfiguration(configuration)
         let iconSize = icon?.size ?? .zero, textBox = label.size()

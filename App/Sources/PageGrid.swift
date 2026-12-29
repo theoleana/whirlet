@@ -20,7 +20,7 @@ final class PageGrid: NSCollectionView {
         collectionViewLayout = layout
         isSelectable = true
         allowsMultipleSelection = true
-        backgroundColors = [.underPageBackgroundColor]
+        backgroundColors = [.clear]
         register(PageItem.self, forItemWithIdentifier: PageItem.id)
         registerForDraggedTypes([Self.dragType])
         setDraggingSourceOperationMask(.move, forLocal: true)
@@ -212,7 +212,7 @@ final class PageView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let area = NSRect(x: 6, y: 30, width: bounds.width - 12, height: bounds.height - 36)
         if isPicked {
-            NSColor.controlAccentColor.withAlphaComponent(0.25).setFill()
+            Look.accent.withAlphaComponent(0.25).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
         }
         // Until the picture is there, an empty sheet of paper.
@@ -240,7 +240,7 @@ final class PageView: NSView {
             picture.draw(in: NSRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
             NSGraphicsContext.restoreGraphicsState()
         }
-        (isPicked ? NSColor.controlAccentColor : NSColor.separatorColor).setStroke()
+        (isPicked ? Look.accent : NSColor.separatorColor).setStroke()
         let frame = NSBezierPath(rect: sheet)
         frame.lineWidth = isPicked ? 2 : 1
         frame.stroke()

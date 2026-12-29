@@ -91,7 +91,7 @@ final class MessagePanel: FloatingPanel {
         view.onHide = { [weak self] in self?.orderOut(nil) }
         working = view
         isMovableByWindowBackground = true
-        let glass = GlassBackground.wrap(view, cornerRadius: 16)
+        let glass = GlassBackground.wrap(view, cornerRadius: WashView.radius)
         contentView = glass
         setContentSize(view.frame.size)
         show(near: point)
@@ -100,9 +100,7 @@ final class MessagePanel: FloatingPanel {
     }
 
     static func makeView(_ feedback: Feedback, symbol: String) -> NSView {
-        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-        icon.symbolConfiguration = .init(pointSize: 20, weight: .semibold)
-        icon.contentTintColor = feedback.isFailure ? .systemOrange : .controlAccentColor
+        let icon = Badge(symbol, isFailure: feedback.isFailure)
         icon.setContentHuggingPriority(.required, for: .horizontal)
 
         let title = NSTextField(labelWithString: feedback.title)
@@ -126,29 +124,35 @@ final class MessagePanel: FloatingPanel {
         text.translatesAutoresizingMaskIntoConstraints = false
 
         let background = WashView()
+        let shrink = background.heightAnchor.constraint(equalToConstant: 0)
+        shrink.priority = .fittingSizeCompression
         background.addSubview(icon)
         background.addSubview(text)
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 16),
-            icon.topAnchor.constraint(equalTo: background.topAnchor, constant: 12),
-            icon.bottomAnchor.constraint(lessThanOrEqualTo: background.bottomAnchor, constant: -12),
-            text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
+            icon.topAnchor.constraint(equalTo: background.topAnchor, constant: 15),
+            icon.bottomAnchor.constraint(lessThanOrEqualTo: background.bottomAnchor, constant: -15),
+            text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 13),
             text.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -18),
-            text.topAnchor.constraint(equalTo: background.topAnchor, constant: 14),
-            text.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -14),
+            text.topAnchor.constraint(greaterThanOrEqualTo: background.topAnchor, constant: 14),
+            text.bottomAnchor.constraint(lessThanOrEqualTo: background.bottomAnchor, constant: -14),
+            text.centerYAnchor.constraint(equalTo: background.centerYAnchor),
+            shrink,
             title.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
         ])
         background.setFrameSize(background.fittingSize)
-        return GlassBackground.wrap(background, cornerRadius: 16)
+        return GlassBackground.wrap(background, cornerRadius: WashView.radius)
     }
 }
 
 /// A faint wash that keeps text readable on glass; solid with Reduce Transparency.
 class WashView: NSView {
+    static let radius: CGFloat = 24
+
     override func draw(_ dirtyRect: NSRect) {
         let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        NSColor.windowBackgroundColor.withAlphaComponent(opaque ? 1 : 0.45).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 16, yRadius: 16).fill()
+        NSColor.windowBackgroundColor.withAlphaComponent(opaque ? 1 : 0.4).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
     }
 
     override func viewDidChangeEffectiveAppearance() {

@@ -30,12 +30,11 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     init(_ request: InputRequest, finish: @escaping (InputWindow, InputAnswer?) -> Void) {
         self.request = request
         self.finish = finish
-        action = NSButton(title: request.button, target: nil, action: nil)
+        action = LookButton(request.button, .main)
         panel = InputPanel(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
 
-        let title = NSTextField(labelWithString: request.title)
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        let title = Look.title(request.title)
         var rows: [NSView] = [title]
         if let hint = request.hint {
             let label = NSTextField(wrappingLabelWithString: hint)
@@ -78,7 +77,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         problem.heightAnchor.constraint(equalToConstant: 28).isActive = true
         rows.append(problem)
 
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelled))
+        let cancel = LookButton("Cancel", target: self, action: #selector(cancelled))
         cancel.keyEquivalent = "\u{1b}"
         action.target = self
         action.action = #selector(accepted)
@@ -93,10 +92,11 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 18, right: 20)
+        stack.edgeInsets = NSEdgeInsets(top: 38, left: 20, bottom: 18, right: 20)
         stack.widthAnchor.constraint(equalToConstant: 340).isActive = true
-        panel.contentView = stack
-        panel.setContentSize(stack.fittingSize)
+        let size = stack.fittingSize
+        Look.dress(panel, stack)
+        panel.setContentSize(size)
         panel.title = Build.name
         panel.level = .floating
         panel.isReleasedWhenClosed = false
@@ -129,6 +129,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private func sizeRows(_ size: SizeQuestion) -> [NSView] {
         presets.segmentCount = size.presets.count
         presets.trackingMode = .selectOne
+        presets.selectedSegmentBezelColor = Look.accent
         presets.target = self
         presets.action = #selector(presetChosen)
         for (index, preset) in size.presets.enumerated() { presets.setLabel("\(Self.words(preset)) MB", forSegment: index) }
@@ -205,6 +206,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             field.widthAnchor.constraint(equalToConstant: 64).isActive = true
         }
         fit.selectedSegment = 0
+        fit.selectedSegmentBezelColor = Look.accent
         fit.setAccessibilityLabel("If the shape is different")
         let words = NSTextField(labelWithString: "Leave one empty to keep the shape." + (question.original.map { " Now: \($0.width) × \($0.height)." } ?? ""))
         words.font = .systemFont(ofSize: 11)

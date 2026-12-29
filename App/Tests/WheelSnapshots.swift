@@ -148,13 +148,14 @@ final class WheelSnapshots: XCTestCase {
                     settings.watchedOptions = [.photo: "small-jpg", .pdf: "compress"]
                 }
                 let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(service: service, defaults: defaults, isAllowed: true, build: "x"))
-                let view = NSHostingView(rootView: SettingsView(model: model).frame(height: 1800))
-                view.setFrameSize(NSSize(width: 520, height: 1800))
-                let front = FloatingPanel(size: view.frame.size)
-                front.appearance = NSAppearance(named: name)
-                front.backgroundColor = .windowBackgroundColor
-                front.contentView = view
-                try capture(front, over: name == .aqua ? .light : .dark, to: "\(folder)/settings-\(kind)-\(name == .aqua ? "light" : "dark").png")
+                for (tab, height) in [(SettingsView.Tab.general, 480.0), (.wheel, 1800), (.folders, 680)] {
+                    let view = NSHostingView(rootView: SettingsView(model: model, tab: tab))
+                    view.setFrameSize(NSSize(width: SettingsWindow.width, height: height))
+                    let front = FloatingPanel(size: view.frame.size)
+                    front.appearance = NSAppearance(named: name)
+                    front.contentView = Backdrop(view)
+                    try capture(front, over: name == .aqua ? .light : .dark, to: "\(folder)/settings-\(kind)-\(tab.rawValue)-\(name == .aqua ? "light" : "dark").png")
+                }
             }
         }
         let message = MessagePanel.makeView(
@@ -278,6 +279,7 @@ final class WheelSnapshots: XCTestCase {
     private func capture(_ view: NSView, over background: Background, to path: String) throws {
         let front = FloatingPanel(size: view.frame.size)
         front.contentView = view
+        front.hasShadow = !(view is WheelView)  // As in WheelPanel.
         try capture(front, over: background, to: path)
     }
 

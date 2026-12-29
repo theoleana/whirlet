@@ -124,18 +124,21 @@ final class PageCanvas: NSView {
     // MARK: Drawing
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.underPageBackgroundColor.setFill()
-        dirtyRect.fill()
         let visible = visiblePages
         shown = shown.filter { visible.contains($0.key) }
         for page in visible {
             let frame = frames[page]
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowColor = .black.withAlphaComponent(0.28)
+            shadow.shadowBlurRadius = 7
+            shadow.shadowOffset = NSSize(width: 0, height: -2)
+            shadow.set()
             NSColor.white.setFill()
             frame.fill()
+            NSGraphicsContext.restoreGraphicsState()
             if let picture = pictures.picture(of: page) { shown[page] = picture }
             shown[page]?.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-            NSColor.separatorColor.setStroke()
-            NSBezierPath(rect: frame).stroke()
         }
         for mark in list.marks where visible.contains(mark.area.index) && mark.id != list.selected { drawMark(mark.area, isSelected: false) }
         if let mark = list.selectedMark, visible.contains(mark.area.index), draft == nil { drawMark(mark.area, isSelected: true) }
@@ -153,7 +156,7 @@ final class PageCanvas: NSView {
             picture.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
         guard isSelected else { return }
-        NSColor.controlAccentColor.setStroke()
+        Look.accent.setStroke()
         let edge = NSBezierPath(rect: rect)
         edge.lineWidth = 2
         edge.stroke()

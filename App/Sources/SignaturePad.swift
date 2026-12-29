@@ -5,9 +5,9 @@ import UniformTypeIdentifiers
 /// White paper to sign on with the mouse or trackpad, or to choose a photo for.
 final class SignaturePad: NSStackView {
     let paper = SignaturePaper()
-    let use = NSButton(title: "Use This", target: nil, action: nil)
-    let clear = NSButton(title: "Clear", target: nil, action: nil)
-    let photo = NSButton(title: "Choose Photo…", target: nil, action: nil)
+    let use = LookButton("Use This")
+    let clear = LookButton("Clear")
+    let photo = LookButton("Choose Photo…")
     let problem = NSTextField(labelWithString: "")
     /// Gets the finished picture.
     var onPicture: (Data) -> Void = { _ in }
@@ -97,7 +97,7 @@ final class SignaturePaper: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         // Paper is white in dark mode too, as the page is.
-        let sheet = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
+        let sheet = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
         NSColor.white.setFill()
         sheet.fill()
         NSColor.separatorColor.setStroke()
@@ -124,12 +124,12 @@ final class SignaturePadWindow: NSWindow {
     let pad = SignaturePad()
 
     init(_ done: @escaping (Data) -> Void) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 270), styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 294), styleMask: [.titled, .closable], backing: .buffered, defer: true)
         title = "Your Signature"
         isReleasedWhenClosed = false
         let content = NSStackView(views: [pad])
-        content.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 12, right: 20)
-        contentView = content
+        content.edgeInsets = NSEdgeInsets(top: 40, left: 20, bottom: 12, right: 20)
+        Look.dress(self, content)
         pad.onPicture = { [weak self] picture in
             done(picture)
             self?.close()

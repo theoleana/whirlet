@@ -21,7 +21,7 @@ final class AreasWindow: MarkWindow {
         search.action = #selector(searchChosen)
         search.setAccessibilityLabel("Words to cover everywhere")
         search.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        let cover = NSButton(title: "Cover All", target: self, action: #selector(searchChosen))
+        let cover = LookButton("Cover All", target: self, action: #selector(searchChosen))
         cover.toolTip = "Put a box over every match"
         let tools = NSStackView(views: [group([.add, .remove]), search, cover, Self.space(), group([.undo, .redo]), group([.smaller, .larger])])
         tools.spacing = 12

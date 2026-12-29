@@ -56,7 +56,7 @@ final class PagesWindow: NSObject, NSWindowDelegate {
         stamp = FileStamp(question.file)
         thumbnails = PageThumbnails(question.file)
         self.finish = finish
-        action = NSButton(title: request.button, target: nil, action: nil)
+        action = LookButton(request.button, .main)
         window = PagesNSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 600),
                                styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         super.init()
@@ -67,31 +67,18 @@ final class PagesWindow: NSObject, NSWindowDelegate {
 
     private func build(_ request: InputRequest) {
         for command in Command.allCases {
-            let button = NSButton(title: command.rawValue, target: self, action: #selector(pressed))
+            let button = command.symbol.map { LookButton(symbol: $0, command.rawValue, target: self, action: #selector(pressed)) }
+                ?? LookButton(command.rawValue, target: self, action: #selector(pressed))
             button.identifier = NSUserInterfaceItemIdentifier(command.rawValue)
-            if let symbol = command.symbol {
-                button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: command.rawValue)
-                button.imagePosition = .imageOnly
-            }
             button.toolTip = "\(command.rawValue) (\(command.keys))"
             button.setAccessibilityLabel(command.rawValue)
             buttons[command] = button
         }
-        func space() -> NSView {
-            let view = NSView()
-            view.setContentHuggingPriority(.init(1), for: .horizontal)
-            return view
-        }
-        func group(_ commands: [Command]) -> NSStackView {
-            let stack = NSStackView(views: commands.compactMap { buttons[$0] })
-            stack.spacing = 6
-            return stack
-        }
-        let tools = NSStackView(views: [group([.left, .right]), group([.earlier, .later]), group([.delete, .keep]), space(), group([.undo, .redo])])
-        tools.spacing = 16
+        func group(_ commands: [Command]) -> NSView { Panel.bar(commands.compactMap { buttons[$0] }, spacing: 0, inset: 4, height: 36) }
+        let tools = NSStackView(views: [group([.left, .right]), group([.earlier, .later]), group([.delete, .keep]), MarkWindow.space(), group([.undo, .redo])])
+        tools.spacing = 12
 
-        let title = NSTextField(labelWithString: request.title)
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        let title = Look.title(request.title)
         let hint = NSTextField(wrappingLabelWithString: [request.hint, "Drag pages to reorder them."].compactMap { $0 }.joined(separator: " "))
         hint.isSelectable = false
         hint.textColor = .secondaryLabelColor
@@ -99,7 +86,8 @@ final class PagesWindow: NSObject, NSWindowDelegate {
         let scroll = NSScrollView()
         scroll.documentView = grid
         scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
         scroll.setContentHuggingPriority(.init(1), for: .vertical)
         grid.owner = self
         grid.setAccessibilityLabel("Pages")
@@ -108,20 +96,21 @@ final class PagesWindow: NSObject, NSWindowDelegate {
         problem.textColor = .systemRed
         problem.lineBreakMode = .byTruncatingTail
         problem.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelled))
+        let cancel = LookButton("Cancel", target: self, action: #selector(cancelled))
         cancel.keyEquivalent = "\u{1b}"
         action.target = self
         action.action = #selector(accepted)
         action.keyEquivalent = "\r"
-        let bottom = NSStackView(views: [status, problem, space(), cancel, action])
+        let bottom = Panel.bar([status, problem, MarkWindow.space(), cancel, action], spacing: 8, inset: 10, height: 48)
 
         let stack = NSStackView(views: [title, hint, tools, scroll, bottom])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 20, bottom: 16, right: 20)
+        stack.setCustomSpacing(16, after: hint)
+        stack.edgeInsets = NSEdgeInsets(top: 38, left: 20, bottom: 16, right: 20)
         for row in [hint, tools, scroll, bottom] { row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40).isActive = true }
-        window.contentView = stack
+        Look.dress(window, MarkWindow.shaded(stack, from: tools))
         window.setContentSize(NSSize(width: 720, height: 600))
         window.contentMinSize = NSSize(width: 520, height: 400)
         window.title = file.lastPathComponent

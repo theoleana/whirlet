@@ -167,124 +167,233 @@ final class SettingsModel: ObservableObject {
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
+    enum Tab: String, CaseIterable {
+        case general = "General", wheel = "Wheel", folders = "Folders"
+
+        var symbol: String {
+            switch self {
+            case .general: "gearshape"
+            case .wheel: "circle.hexagongrid"
+            case .folders: "folder"
+            }
+        }
+    }
+    @State private var tab: Tab
+
+    init(model: SettingsModel, tab: Tab = .general) {
+        self.model = model
+        _tab = State(initialValue: tab)
+    }
+
     var body: some View {
-        Form {
-            Section("General") {
+        VStack(spacing: 0) {
+            tabs.padding(.top, 8).padding(.bottom, 12)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    switch tab {
+                    case .general: general
+                    case .wheel: wheel
+                    case .folders: folders
+                    }
+                }
+                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24)
+            }
+            .id(tab)  // Each tab starts at its top.
+        }
+        .toggleStyle(.switch)
+        .tint(Color(nsColor: Look.accent))
+    }
+
+    // MARK: Tabs
+
+    private var tabs: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(Tab.allCases.enumerated()), id: \.element) { place, one in
+                Button { tab = one } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: one.symbol).font(.system(size: 15, weight: .medium)).frame(height: 18)
+                        Text(one.rawValue).font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(tab == one ? .white : .primary)
+                    .frame(width: 110, height: 48)
+                    .background { if tab == one { Capsule().fill(Self.accent) } }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(KeyEquivalent(Character("\(place + 1)")))
+                .accessibilityAddTraits(tab == one ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color(nsColor: Look.pill)))
+        .overlay(Capsule().strokeBorder(Self.line))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Settings")
+    }
+
+    @ViewBuilder private var general: some View {
+        card("Starting") {
+            row("Open at login") {
                 Toggle("Open at login", isOn: Binding(get: { model.loginState == .on || model.loginState == .needsApproval }, set: model.openAtLogin))
-                    .disabled(model.loginState == .unavailable)
-                if let words = loginWords { note(words, warning: model.loginState == .needsApproval || model.loginProblem != nil) }
-                if model.loginState == .needsApproval {
-                    Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                    .labelsHidden().disabled(model.loginState == .unavailable)
+            }
+            if let words = loginWords { note(words, warning: model.loginState == .needsApproval || model.loginProblem != nil) }
+            if model.loginState == .needsApproval { Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() } }
+        }
+        if model.canUpdate {
+            card("Updates") {
+                row("Check for updates once a day", "This asks GitHub for the newest version, and is the only thing \(Build.name) uses the internet for. You're asked before anything is installed.") {
+                    Toggle("Check for updates once a day", isOn: $model.updatesAutomatically).labelsHidden()
                 }
             }
-            if model.canUpdate {
-                Section("Updates") {
-                    Toggle("Check for updates once a day", isOn: $model.updatesAutomatically)
-                    Text("This asks GitHub for the newest version, and is the only thing \(Build.name) uses the internet for. You're asked before anything is installed.")
-                        .font(.caption).foregroundStyle(.secondary)
+        }
+        if model.hasSignature || model.signatureProblem != nil {
+            card("Signature") {
+                row("Remembered on this Mac", "For signing PDFs.") {
+                    Button("Replace…") { model.replaceSignature() }.accessibilityLabel("Replace the remembered signature")
+                    Button("Delete") { model.deleteSignature() }.accessibilityLabel("Delete the remembered signature")
                 }
+                if let problem = model.signatureProblem { note(problem, warning: true) }
             }
-            Section("Save results") {
-                Picker("Save results", selection: Binding(get: { model.saveFolder != nil }, set: { $0 ? model.chooseFolder() : model.saveBesideOriginals() })) {
-                    Text("Next to the original").tag(false)
-                    Text(model.saveFolder == nil ? "In one folder…" : "In one folder").tag(true)
-                }
-                .pickerStyle(.radioGroup)
-                .labelsHidden()
-                if let folder = model.saveFolder {
-                    HStack {
-                        Label((folder.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder").lineLimit(1).truncationMode(.middle)
-                            .accessibilityLabel("Folder: \(folder.lastPathComponent)")
-                        Spacer()
-                        Button("Change…") { model.chooseFolder() }.accessibilityLabel("Change the folder for results")
-                    }
-                    if !model.isFolderUsable { note("This folder is missing or can't be written to. Until that's fixed, results go next to the original.", warning: true) }
-                }
+        }
+    }
+
+    @ViewBuilder private var folders: some View {
+        card("Save results") {
+            Picker("Save results", selection: Binding(get: { model.saveFolder != nil }, set: { $0 ? model.chooseFolder() : model.saveBesideOriginals() })) {
+                Text("Next to the original").tag(false)
+                Text(model.saveFolder == nil ? "In one folder…" : "In one folder").tag(true)
             }
-            if model.hasSignature || model.signatureProblem != nil {
-                Section("Signature") {
-                    HStack {
-                        note("Your signature is remembered on this Mac, for signing PDFs.", warning: false)
-                        Spacer()
-                        Button("Replace…") { model.replaceSignature() }.accessibilityLabel("Replace the remembered signature")
-                        Button("Delete") { model.deleteSignature() }.accessibilityLabel("Delete the remembered signature")
-                    }
-                    if let problem = model.signatureProblem { note(problem, warning: true) }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            if let folder = model.saveFolder {
+                Divider()
+                HStack {
+                    Label((folder.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder").lineLimit(1).truncationMode(.middle)
+                        .accessibilityLabel("Folder: \(folder.lastPathComponent)")
+                    Spacer()
+                    Button("Change…") { model.chooseFolder() }.accessibilityLabel("Change the folder for results")
                 }
+                if !model.isFolderUsable { note("This folder is missing or can't be written to. Until that's fixed, results go next to the original.", warning: true) }
             }
-            Section("Watched folder") {
-                if let folder = model.watchedFolder {
-                    HStack {
-                        Label((folder.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder.badge.gearshape").lineLimit(1).truncationMode(.middle)
-                            .accessibilityLabel("Watched folder: \(folder.lastPathComponent)")
-                        Spacer()
-                        Button("Change…") { model.chooseWatchedFolder() }.accessibilityLabel("Change the watched folder")
-                        Button("Turn Off") { model.stopWatching() }.accessibilityLabel("Turn off the watched folder")
-                    }
-                    if !model.isWatchedFolderThere { note("This folder is missing or can't be read. Nothing is converted until it's back.", warning: true) }
-                    ForEach(model.watchedChoices, id: \.kind) { kind, options in
+        }
+        card("Watched folder") {
+            if let folder = model.watchedFolder {
+                HStack {
+                    Label((folder.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder.badge.gearshape").lineLimit(1).truncationMode(.middle)
+                        .accessibilityLabel("Watched folder: \(folder.lastPathComponent)")
+                    Spacer()
+                    Button("Change…") { model.chooseWatchedFolder() }.accessibilityLabel("Change the watched folder")
+                    Button("Turn Off") { model.stopWatching() }.accessibilityLabel("Turn off the watched folder")
+                }
+                if !model.isWatchedFolderThere { note("This folder is missing or can't be read. Nothing is converted until it's back.", warning: true) }
+                ForEach(model.watchedChoices, id: \.kind) { kind, options in
+                    Divider()
+                    row(kind.title) {
                         Picker(kind.title, selection: Binding(get: { model.watchedOptions[kind] ?? "" }, set: { model.watch(kind, $0.isEmpty ? nil : $0) })) {
                             Text("Leave alone").tag("")
                             Divider()
                             ForEach(options, id: \.id) { Text($0.title).tag($0.id) }
                         }
+                        .labelsHidden().fixedSize()
                     }
-                    note("Files you add from now on are converted by themselves. Originals stay as they are. Choices that ask something aren't listed.", warning: false)
-                } else {
-                    HStack {
-                        note("Whirlet can convert whatever you put in a folder of your choice.", warning: false)
-                        Spacer()
-                        Button("Choose a Folder…") { model.chooseWatchedFolder() }
-                    }
+                }
+            } else {
+                row("Convert by itself", "Whirlet can convert whatever you put in a folder of your choice.") {
+                    Button("Choose a Folder…") { model.chooseWatchedFolder() }
                 }
             }
-            Section("Order on the wheel") {
-                note("Starred choices come first. With many choices, they get their own Favourites group.", warning: false)
-                Toggle("Then put the ones I use most first", isOn: Binding(get: { model.countsUses }, set: model.countUses))
-                HStack {
-                    note("Counted on this Mac only. The order changes when Whirlet starts, not while you work.", warning: false)
-                    Spacer()
-                    Button("Reset") { model.forgetUses() }.disabled(!model.hasUses).accessibilityLabel("Reset the counts")
-                }
-            }
-            Section {
-                ForEach(model.choices, id: \.kind) { choice in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(choice.kind.title).font(.headline).accessibilityAddTraits(.isHeader)
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), alignment: .leading, spacing: 6) {
-                            ForEach(choice.options, id: \.id) { option in
-                                HStack(spacing: 4) {
-                                    star(option)
-                                    Toggle(option.title, isOn: Binding(get: { model.isShown(option, for: choice.kind) }, set: { model.show(option, for: choice.kind, $0) }))
-                                        .toggleStyle(.checkbox)
-                                        .accessibilityLabel("\(option.title) for \(choice.kind.title)")
-                                }
-                            }
-                        }
-                        if choice.options.allSatisfy({ !model.isShown($0, for: choice.kind) }) { note("The wheel won't open for these.", warning: true) }
-                    }
-                    .padding(.vertical, 2)
-                }
-                HStack {
-                    Spacer()
-                    Button("Show Everything") { model.showEverything() }.disabled(model.hidden.keys.isEmpty)
-                }
-            } header: { Text("Choices on the wheel") }
         }
-        .formStyle(.grouped)
-        .frame(width: 520)
+        if model.watchedFolder != nil { caption("Files you add from now on are converted by themselves. Originals stay as they are. Choices that ask something aren't listed.") }
+    }
+
+    @ViewBuilder private var wheel: some View {
+        card("Order on the wheel") {
+            row("Starred choices come first", "With many choices, they get their own Favourites group.") {}
+            Divider()
+            row("Then the ones I use most", "Counted on this Mac only. The order changes when Whirlet starts, not while you work.") {
+                Button("Reset") { model.forgetUses() }.disabled(!model.hasUses).accessibilityLabel("Reset the counts")
+                Toggle("Then put the ones I use most first", isOn: Binding(get: { model.countsUses }, set: model.countUses)).labelsHidden()
+            }
+        }
+        HStack {
+            caption("Click a choice to show or hide it. Click its star to put it first.")
+            Spacer()
+            Button("Show Everything") { model.showEverything() }.disabled(model.hidden.keys.isEmpty)
+        }
+        ForEach(model.choices, id: \.kind) { choice in
+            card(choice.kind.title) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                    ForEach(choice.options, id: \.id) { tile($0, choice.kind) }
+                }
+                if choice.options.allSatisfy({ !model.isShown($0, for: choice.kind) }) { note("The wheel won't open for these.", warning: true) }
+            }
+        }
+    }
+
+    private func tile(_ option: WheelOption, _ kind: FileKind) -> some View {
+        let isShown = model.isShown(option, for: kind), shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        return Button { model.show(option, for: kind, !isShown) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: option.symbol).font(.system(size: 17)).frame(height: 22)
+                Text(option.title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(isShown ? .primary : .secondary)
+            .opacity(isShown ? 1 : 0.75)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity).frame(height: 70)
+            .background(shape.fill(Color(nsColor: Look.accent).opacity(isShown ? 0.17 : 0)))
+            .overlay(shape.strokeBorder(isShown && !Look.isContrastWanted ? AnyShapeStyle(.clear) : AnyShapeStyle(Self.line), style: StrokeStyle(lineWidth: 1, dash: isShown ? [] : [4, 3])))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .help(isShown ? "On the wheel. Click to hide it." : "Hidden. Click to show it.")
+        .accessibilityLabel("\(option.title) for \(kind.title)")
+        .accessibilityValue(isShown ? "Shown" : "Hidden")
+        .accessibilityAddTraits(isShown ? .isSelected : [])
+        .overlay(alignment: .topTrailing) { star(option) }
     }
 
     private func star(_ option: WheelOption) -> some View {
         let isStarred = model.starred.contains(option.id)
         return Button { model.star(option, !isStarred) } label: {
-            Image(systemName: isStarred ? "star.fill" : "star").foregroundStyle(isStarred ? AnyShapeStyle(.yellow) : AnyShapeStyle(.tertiary))
+            Image(systemName: isStarred ? "star.fill" : "star").font(.system(size: 10)).foregroundStyle(isStarred ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+                .frame(width: 24, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(isStarred ? "Remove the star" : "Put it first on the wheel")
         .accessibilityLabel("\(option.title) is a favourite")
         .accessibilityAddTraits(isStarred ? .isSelected : [])
     }
+
+    // MARK: Parts
+
+    private static let accent = LinearGradient(colors: Look.accentGradient.map { Color(nsColor: $0) }, startPoint: .top, endPoint: .bottom)
+    private static var line: Color { Color(nsColor: Look.isContrastWanted ? .labelColor : Look.hairline) }
+
+    private func card<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title).font(.system(size: 13, weight: .semibold)).padding(.leading, 6).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 10, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(nsColor: Look.card)))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Look.isContrastWanted ? Self.line : .clear))
+        }
+    }
+
+    private func row<Content: View>(_ title: String, _ words: String? = nil, @ViewBuilder _ controls: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                if let words { caption(words) }
+            }
+            Spacer(minLength: 8)
+            controls()
+        }
+    }
+
+    private func caption(_ text: String) -> some View { Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
 
     private var loginWords: String? {
         if let problem = model.loginProblem { return "That didn't work: \(problem)" }
@@ -306,17 +415,20 @@ struct SettingsView: View {
 }
 
 final class SettingsWindow: NSWindow {
+    static let width: CGFloat = 520
     private let model: SettingsModel
 
     init(model: SettingsModel) {
         self.model = model
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         title = "\(Build.name) Settings"
         isReleasedWhenClosed = false
-        contentViewController = NSHostingController(rootView: SettingsView(model: model))
-        setContentSize(NSSize(width: 520, height: min(660, (NSScreen.main?.visibleFrame.height ?? 700) - 60)))
-        contentMinSize = NSSize(width: 520, height: 300)
-        contentMaxSize = NSSize(width: 520, height: 2000)
+        let view = NSHostingView(rootView: SettingsView(model: model))
+        view.sizingOptions = []  // The window decides, and the content scrolls.
+        Look.dress(self, view)
+        setContentSize(NSSize(width: Self.width, height: min(660, (NSScreen.main?.visibleFrame.height ?? 700) - 60)))
+        contentMinSize = NSSize(width: Self.width, height: 300)
+        contentMaxSize = NSSize(width: Self.width, height: 2000)
         collectionBehavior = .moveToActiveSpace
         center()
     }
