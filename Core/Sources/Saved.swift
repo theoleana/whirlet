@@ -45,6 +45,11 @@ public struct SavedItem: Equatable {
         return inside.allSatisfy { $0 == ".DS_Store" && own[$0] == nil || own[$0]?.isUntouched == true }
     }
 
+    /// True if this very file, as it was saved, is at `file`.
+    public func isFile(at file: URL) -> Bool {
+        url.lastPathComponent == file.lastPathComponent && url.resolvingSymlinksInPath().path == file.resolvingSymlinksInPath().path && state == .same
+    }
+
     enum State { case same, changed, gone }
     var state: State {
         guard let now = Stamp(url) else { return .gone }

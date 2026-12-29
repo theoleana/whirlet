@@ -10,6 +10,12 @@ final class SettingsModel: ObservableObject {
     private let signatures: SignatureStore?
     private var signaturePad: SignaturePadWindow?
     private let updates: Updates?
+    let watchedChoices: [(kind: FileKind, options: [WheelOption])]
+    /// The watched folder or its options were changed.
+    var onWatchChange = {}
+    @Published private(set) var watchedFolder: URL?
+    @Published private(set) var isWatchedFolderThere = true
+    @Published private(set) var watchedOptions: [FileKind: String] = [:]
 
     @Published private(set) var saveFolder: URL?
     @Published private(set) var isFolderUsable = true
@@ -23,10 +29,12 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var loginState = LoginItem.State.off
     @Published private(set) var loginProblem: String?
     /// Replaced in tests.
-    var pickFolder: () -> URL? = SettingsModel.askForFolder
+    var pickFolder: () -> URL? = { SettingsModel.askForFolder("Choose where Whirlet saves its results.") }
+    var pickWatchedFolder: () -> URL? = { SettingsModel.askForFolder("Choose a folder. Whirlet converts new files in it by itself.") }
 
     init(catalog: Catalog, settings: AppSettings, login: LoginItem, signatures: SignatureStore? = nil, updates: Updates? = nil) {
         choices = catalog.choices
+        watchedChoices = catalog.unattended
         self.settings = settings
         self.login = login
         self.signatures = signatures
@@ -42,11 +50,34 @@ final class SettingsModel: ObservableObject {
             FileManager.default.fileExists(atPath: $0.path, isDirectory: &isFolder) && isFolder.boolValue && FileManager.default.isWritableFile(atPath: $0.path)
         } ?? true
         hidden = settings.hidden
+        watchedFolder = settings.watchedFolder
+        isWatchedFolderThere = watchedFolder.map { FileManager.default.isReadableFile(atPath: $0.path) } ?? true
+        watchedOptions = settings.watchedOptions
         starred = settings.starred
         countsUses = settings.countsUses
         hasUses = !settings.uses.isEmpty
         loginState = login.state
         hasSignature = signatures?.isThere ?? false
+    }
+
+    /// Changes nothing if the owner cancels.
+    func chooseWatchedFolder() {
+        guard let folder = pickWatchedFolder() else { return }
+        settings.watchedFolder = folder
+        refresh()
+        onWatchChange()
+    }
+
+    func stopWatching() {
+        settings.watchedFolder = nil
+        refresh()
+        onWatchChange()
+    }
+
+    func watch(_ kind: FileKind, _ option: String?) {
+        settings.watchedOptions[kind] = option
+        refresh()
+        onWatchChange()
     }
 
     var canUpdate: Bool { updates != nil }
@@ -122,13 +153,13 @@ final class SettingsModel: ObservableObject {
         refresh()
     }
 
-    private static func askForFolder() -> URL? {
+    private static func askForFolder(_ message: String) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
-        panel.message = "Choose where Whirlet saves its results."
+        panel.message = message
         return panel.runModal() == .OK ? panel.url : nil
     }
 }
@@ -179,6 +210,32 @@ struct SettingsView: View {
                         Button("Delete") { model.deleteSignature() }.accessibilityLabel("Delete the remembered signature")
                     }
                     if let problem = model.signatureProblem { note(problem, warning: true) }
+                }
+            }
+            Section("Watched folder") {
+                if let folder = model.watchedFolder {
+                    HStack {
+                        Label((folder.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder.badge.gearshape").lineLimit(1).truncationMode(.middle)
+                            .accessibilityLabel("Watched folder: \(folder.lastPathComponent)")
+                        Spacer()
+                        Button("Change…") { model.chooseWatchedFolder() }.accessibilityLabel("Change the watched folder")
+                        Button("Turn Off") { model.stopWatching() }.accessibilityLabel("Turn off the watched folder")
+                    }
+                    if !model.isWatchedFolderThere { note("This folder is missing or can't be read. Nothing is converted until it's back.", warning: true) }
+                    ForEach(model.watchedChoices, id: \.kind) { kind, options in
+                        Picker(kind.title, selection: Binding(get: { model.watchedOptions[kind] ?? "" }, set: { model.watch(kind, $0.isEmpty ? nil : $0) })) {
+                            Text("Leave alone").tag("")
+                            Divider()
+                            ForEach(options, id: \.id) { Text($0.title).tag($0.id) }
+                        }
+                    }
+                    note("Files you add from now on are converted by themselves. Originals stay as they are. Choices that ask something aren't listed.", warning: false)
+                } else {
+                    HStack {
+                        note("Whirlet can convert whatever you put in a folder of your choice.", warning: false)
+                        Spacer()
+                        Button("Choose a Folder…") { model.chooseWatchedFolder() }
+                    }
                 }
             }
             Section("Order on the wheel") {

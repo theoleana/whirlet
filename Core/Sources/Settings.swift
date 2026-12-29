@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import UniformTypeIdentifiers
 
@@ -82,6 +83,24 @@ public final class AppSettings {
         set { defaults.set(newValue?.path, forKey: "SaveFolder") }
     }
 
+    /// New files in here are converted by themselves; nil means that is off.
+    public var watchedFolder: URL? {
+        get {
+            guard let path = defaults.object(forKey: "WatchedFolder") as? String, path.hasPrefix("/") else { return nil }
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        set { defaults.set(newValue?.path, forKey: "WatchedFolder") }
+    }
+
+    /// The ID of the option for each kind of file in the watched folder.
+    public var watchedOptions: [FileKind: String] {
+        get {
+            let stored = (defaults.dictionary(forKey: "WatchedOptions") ?? [:]).compactMap { key, value in FileKind(rawValue: key).flatMap { kind in (value as? String).map { (kind, $0) } } }
+            return Dictionary(stored, uniquingKeysWith: { first, _ in first })
+        }
+        set { defaults.set(Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.rawValue, $0.value) }), forKey: "WatchedOptions") }
+    }
+
     public var hidden: HiddenOptions {
         get { HiddenOptions(Set((defaults.object(forKey: "HiddenOptions") as? [Any] ?? []).compactMap { $0 as? String })) }
         set { defaults.set(newValue.keys.sorted(), forKey: "HiddenOptions") }
@@ -118,6 +137,33 @@ extension Catalog {
             let named = Set(converters.map(\.info).filter { $0.accepts.contains { FileKind(type: $0) == kind } }.map(\.option.id))
             let ids = kind == .other ? broad : named.isEmpty ? [] : named.union(anyFile)
             return ids.isEmpty ? nil : (kind, options.filter { ids.contains($0.id) })
+        }
+    }
+
+    /// What can run by itself, for the watched folder: options for one file that ask nothing. `choices` without the others.
+    public var unattended: [(kind: FileKind, options: [WheelOption])] {
+        // Whether a PDF tool asks can depend on the PDF, so it gets a real one.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Whirlet sample \(UUID().uuidString)"), pdf = folder.appendingPathComponent("sample.pdf")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        if let context = CGContext(pdf as CFURL, mediaBox: nil, nil) {
+            context.beginPDFPage(nil)
+            context.endPDFPage()
+            context.closePDF()
+        }
+        return choices.filter { $0.kind != .other }.compactMap { kind, options in
+            let quiet = options.filter { option in
+                converters.filter { $0.info.option.id == option.id }.allSatisfy { converter in
+                    if let combining = converter as? any CombiningConverter, !combining.fits(1) { return false }
+                    // Otherwise asked about files that aren't there: what wants an answer, or must look into the file first, is left out.
+                    let types = converter.info.accepts.filter { FileKind(type: $0) == kind }
+                    let samples = (types.isEmpty ? ["sample"] : types.sorted()).map { $0 == "pdf" ? pdf : URL(fileURLWithPath: "/nowhere/sample.\($0)") }
+                    return samples.allSatisfy { sample in
+                        do { return try converter.input(for: [sample]) == nil } catch { return false }
+                    }
+                }
+            }
+            return quiet.isEmpty ? nil : (kind, quiet)
         }
     }
 

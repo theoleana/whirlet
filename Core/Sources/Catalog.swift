@@ -76,7 +76,7 @@ public struct Catalog {
     }
 
     /// What the settings call this file. A type that no converter names is just some other file.
-    func kind(of file: URL) -> FileKind {
+    public func kind(of file: URL) -> FileKind {
         converters.contains { $0.info.accepts(file) } ? FileKind(type: file.pathExtension) : .other
     }
 

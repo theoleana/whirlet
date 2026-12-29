@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let menu = StatusMenu()
     private let finder = FinderService()
     private let updates = Updates()
+    private var folderWatcher: FolderWatcher?
+    private var watched = WatchedQueue()
+    private var isAskingAboutWatched = false
     private let settings = AppSettings(.standard)
     /// How often each option was used up to when the app started. Not brought up to date after each drop, so that
     /// options don't change places while someone is getting used to them.
@@ -51,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitOnSignal()
         login.appStarted()
         updates?.start()
+        watchFolder()
         if !Self.wasOpenedAtLogin { showWelcome() }
     }
 
@@ -187,9 +191,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint) {
+    // MARK: Watched folder
+
+    /// Starts, or starts again after a change in Settings.
+    private func watchFolder() {
+        folderWatcher?.stop()
+        folderWatcher = nil
+        watched = WatchedQueue()
+        guard let folder = settings.watchedFolder, !settings.watchedOptions.isEmpty else { return }
+        folderWatcher = FolderWatcher(folder, onFiles: { [weak self] files in
+            self?.watched.add(files)
+            self?.convertNextWatched()
+        }, onMissing: { [weak self] in
+            self?.message.show(Feedback(title: "The watched folder is missing", details: ["“\(folder.lastPathComponent)” was moved, renamed or can't be read. Nothing is converted until it's back, or you choose another in Settings."], isFailure: true),
+                               symbol: "folder.badge.questionmark", near: Self.corner, for: 8)
+        })
+    }
+
+    /// Where messages go that nobody is waiting for.
+    private static var corner: NSPoint { NSScreen.main.map { NSPoint(x: $0.visibleFrame.maxX, y: $0.visibleFrame.maxY) } ?? .zero }
+
+    private func convertNextWatched() {
+        guard running.isEmpty, !isQuitting, !isUndoing, !isAskingAboutWatched, let (file, option) = watched.next(settings.watchedOptions, catalog) else { return }
+        isAskingAboutWatched = true
+        DispatchQueue.global(qos: .utility).async { [catalog] in
+            let question = Result { try catalog.input(for: option, files: [file]) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.isAskingAboutWatched = false
+                if case .success(nil) = question { return self.start(option, on: [file], job: Job(), near: Self.corner, isWatched: true) }
+                // Such as a password: nobody may be there to answer.
+                self.message.show(Feedback(title: "Couldn't convert “\(file.lastPathComponent)” by itself", details: ["It needs an answer from you. Drag it onto the wheel instead."], isFailure: true),
+                                  symbol: "questionmark.folder", near: Self.corner, for: 8)
+                self.convertNextWatched()
+            }
+        }
+    }
+
+    private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint, isWatched: Bool = false) {
         job.destination = settings.saveFolder
-        settings.countUse(of: option)
+        if !isWatched { settings.countUse(of: option) }
         let entry = RunningJob(job)
         let queue = queues[option.id] ?? DispatchQueue(label: "conversion \(option.id)", qos: .userInitiated)
         queues[option.id] = queue
@@ -211,9 +252,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : job.isCancelled ? "xmark.circle.fill" : "checkmark.circle.fill",
                     near: NSPoint(x: frame.midX, y: frame.midY), for: feedback.isFailure || job.missedFolder ? 8 : (feedback.details.isEmpty ? 2.5 : 4))
                 self.running.removeAll { $0 === entry }
+                if self.folderWatcher != nil { self.watched.made(job.saved) }
+                if isWatched, !job.isCancelled { results.filter { (try? $0.outcome.get()) == nil }.forEach { self.folderWatcher?.couldNotUse($0.source) } }
                 if let record = UndoRecord(job.saved) { self.lastDrop = record }
                 self.showActivity()
-                if self.isQuitting, self.running.isEmpty { NSApp.reply(toApplicationShouldTerminate: true) }
+                if self.isQuitting, self.running.isEmpty { return NSApp.reply(toApplicationShouldTerminate: true) }
+                self.convertNextWatched()
             }
         }
     }
@@ -266,9 +310,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openSettings() {
-        let window = settingsWindow ?? SettingsWindow(model: SettingsModel(catalog: catalog, settings: settings, login: login, signatures: .own, updates: updates))
+        let window = settingsWindow ?? makeSettingsWindow()
         settingsWindow = window
         window.open()
+    }
+
+    private func makeSettingsWindow() -> SettingsWindow {
+        let model = SettingsModel(catalog: catalog, settings: settings, login: login, signatures: .own, updates: updates)
+        model.onWatchChange = { [weak self] in self?.watchFolder() }
+        return SettingsWindow(model: model)
     }
 
     private func undo() {
@@ -281,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.isUndoing = false
+                defer { self.convertNextWatched() }
                 if self.lastDrop == nil { self.lastDrop = rest }
                 guard let area = NSScreen.main?.visibleFrame else { return }
                 self.message.show(feedback, symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : "arrow.uturn.backward.circle.fill",

@@ -144,10 +144,12 @@ final class WheelSnapshots: XCTestCase {
                     settings.hidden.set(.jpg, for: .pdf, hidden: true)
                     settings.starred = ["jpg", "zip"]
                     settings.countUse(of: .pdf)
+                    settings.watchedFolder = URL(fileURLWithPath: "/Volumes/Backup/Inbox")
+                    settings.watchedOptions = [.photo: "small-jpg", .pdf: "compress"]
                 }
                 let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(service: service, defaults: defaults, isAllowed: true, build: "x"))
-                let view = NSHostingView(rootView: SettingsView(model: model).frame(height: 1500))
-                view.setFrameSize(NSSize(width: 520, height: 1500))
+                let view = NSHostingView(rootView: SettingsView(model: model).frame(height: 1800))
+                view.setFrameSize(NSSize(width: 520, height: 1800))
                 let front = FloatingPanel(size: view.frame.size)
                 front.appearance = NSAppearance(named: name)
                 front.backgroundColor = .windowBackgroundColor
