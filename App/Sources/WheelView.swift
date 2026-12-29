@@ -215,7 +215,15 @@ final class WheelView: NSView {
 
 /// Draws the slices, labels and highlight on top of the glass.
 final class WheelFace: NSView {
-    var tracker = WheelTracker(WheelMenu([])) { didSet { if tracker.hit != oldValue.hit || tracker.openGroup != oldValue.openGroup || tracker.menu.slices != oldValue.menu.slices { needsDisplay = true } } }
+    var tracker = WheelTracker(WheelMenu([])) { didSet { if shownHit(tracker) != shownHit(oldValue) || tracker.openGroup != oldValue.openGroup || tracker.menu.slices != oldValue.menu.slices { needsDisplay = true } } }
+
+    /// Drawing on glass costs the graphics chip something, so each sheet is drawn again only if what it shows has changed.
+    private func shownHit(_ tracker: WheelTracker) -> WheelGeometry.Hit {
+        switch (sheet, tracker.hit) {
+        case (.groups, .outer), (.options, .segment), (.options, .hub): .outside
+        default: tracker.hit
+        }
+    }
 
     /// Cancel lights up and everything else steps back, which shows even if the dragged file covers the centre.
     var isCancelling = false { didSet { if isCancelling != oldValue { needsDisplay = true } } }
@@ -238,7 +246,7 @@ final class WheelFace: NSView {
 
     /// Which sheet of glass this is drawn on. A wheel with groups has two: the groups lie on top of the options.
     enum Sheet { case all, options, groups }
-    var sheet = Sheet.all { didSet { needsDisplay = true } }
+    var sheet = Sheet.all { didSet { if sheet != oldValue { needsDisplay = true } } }
 
     override func draw(_ dirtyRect: NSRect) {
         let ring = tracker.ring, slices = tracker.menu.slices, isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
