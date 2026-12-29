@@ -97,6 +97,16 @@ final class WheelSnapshots: XCTestCase {
                 }
             }
         }
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            for (label, places) in [("group", [WheelGeometry.Hit.segment(1)]), ("option", [.segment(1), .outer(2)])] {
+                let wheel = WheelView(segments: Self.twelve)
+                wheel.reducesMotion = { true }
+                wheel.appearance = NSAppearance(named: name)
+                wheel.isChoosing = true
+                wheel.stepForTesting(to: places)
+                try capture(wheel, over: name == .aqua ? .light : .dark, to: "\(folder)/keys-\(label)-\(name == .aqua ? "light" : "dark").png")
+            }
+        }
         let solid = WheelView(segments: Self.twelve)
         solid.reducesMotion = { true }
         solid.faceForTesting.isOpaqueWanted = { true }

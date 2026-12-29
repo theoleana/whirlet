@@ -7,6 +7,8 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
         /// What Undo would take back, such as "photo.pdf".
         var undo: String?
         var isWorking = false
+        /// Opens the wheel for files selected in Finder.
+        var shortcut: String?
     }
 
     var contents: () -> Contents = { Contents() }
@@ -32,6 +34,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
         add("Show Running Conversions", #selector(showChosen), "", enabled: now.isWorking)
         addItem(.separator())
         addItem(withTitle: "Drag a file and hold \(Build.key)", action: nil, keyEquivalent: "").isEnabled = false
+        if let shortcut = now.shortcut { addItem(withTitle: "Or select files and press \(shortcut)", action: nil, keyEquivalent: "").isEnabled = false }
         addItem(.separator())
         add("Settings…", #selector(settingsChosen), ",")
         if onUpdate != nil { add("Check for Updates…", #selector(updateChosen), "") }

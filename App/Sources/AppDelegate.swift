@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.wheelPanel.fadeOut(cancelled: self.wheelPanel.isOnHub(NSEvent.mouseLocation))
         }
         watcher.start()
-        finder.onFiles = { [weak self] in self?.chooseFromMenu($0) }
+        finder.onFiles = { [weak self] in self?.chooseForSelected($0) }
         NSApp.servicesProvider = finder
         quitOnSignal()
         login.appStarted()
@@ -137,21 +137,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Right-clicked in Finder.
-    private func chooseFromMenu(_ files: [URL]) {
+    /// Selected in Finder, then the keyboard shortcut or a right-click: the wheel opens for clicks and keys.
+    private func chooseForSelected(_ files: [URL]) {
         let place = NSEvent.mouseLocation, hidden = settings.hidden, ranking = ranking
+        openCount += 1
         message.orderOut(nil)
+        guard !files.isEmpty else {
+            return message.show(Feedback(title: "Nothing is selected", details: ["Select files in Finder first, then try again."]), symbol: "cursorarrow.click", near: place, for: 4)
+        }
         if let explanation = catalog.allHidden(for: files, hiding: hidden) { return message.show(explanation, symbol: "eye.slash", near: place, for: 5) }
         let options = ranking.sorted(catalog.options(for: files, hiding: hidden))
         guard !options.isEmpty else {
             return message.show(Feedback(title: "Can't convert this", details: [], isFailure: true), symbol: "nosign", near: place, for: 4)
         }
-        // The keyboard must go to the menu, and afterwards back to Finder.
-        let previous = NSWorkspace.shared.frontmostApplication
-        NSApp.activate(ignoringOtherApps: true)
-        let option = ChoiceMenu(options, favourites: ranking.starred).ask(at: place)
-        if previous?.processIdentifier != getpid() { previous?.activate() }
-        if let option { convert(files, with: option, near: place) }
+        wheelPanel.offer(options, favourites: ranking.starred)
+        wheelPanel.choose(near: place) { [weak self] option in
+            if let option { self?.convert(files, with: option, near: place) }
+        }
+        wheelPanel.fadeIn()
     }
 
     /// `agreed`: programs that the owner said may be downloaded for this.
@@ -327,7 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeMenu() {
         menu.contents = { [weak self] in
             guard let self else { return StatusMenu.Contents() }
-            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, isWorking: !self.running.isEmpty)
+            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, isWorking: !self.running.isEmpty, shortcut: FinderShortcut.current)
         }
         menu.onUndo = { [weak self] in self?.undo() }
         menu.onShowRunning = { [weak self] in self?.showRunning() }

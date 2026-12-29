@@ -38,6 +38,9 @@ class FloatingPanel: NSPanel {
 
 final class WheelPanel: FloatingPanel {
     let wheel: WheelView
+    /// Open for clicks and keys instead of a drag.
+    private(set) var isChoosing = false
+    private var onChoice: (WheelOption?) -> Void = { _ in }
 
     init(segments: [WheelOption]) {
         wheel = WheelView(segments: segments)
@@ -47,10 +50,41 @@ final class WheelPanel: FloatingPanel {
         // Also catch near misses in the transparent corners; otherwise a file released there
         // would land in whatever Finder folder is underneath.
         ignoresMouseEvents = false
+        wheel.onChoose = { [weak self] in self?.finish($0) }
+    }
+
+    /// Keys go to the wheel, while Finder stays the app in use and gets them back afterwards.
+    override var canBecomeKey: Bool { isChoosing }
+
+    /// After `offer`. Calls back once, with nil for Cancel, Escape or a click somewhere else.
+    func choose(near point: NSPoint, then use: @escaping (WheelOption?) -> Void) {
+        onChoice = use
+        isChoosing = true
+        wheel.isChoosing = true
+        show(near: point)
+        makeKey()
+        makeFirstResponder(wheel)
+        NSAccessibility.post(element: wheel, notification: .focusedUIElementChanged)
+    }
+
+    private func finish(_ option: WheelOption?) {
+        guard isChoosing else { return }
+        isChoosing = false
+        wheel.isChoosing = false
+        let use = onChoice
+        onChoice = { _ in }
+        fadeOut(cancelled: option == nil && wheel.isCancelling)
+        use(option)
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        finish(nil)
     }
 
     /// Two levels need a larger window, so call this before `show(near:)`.
     func offer(_ options: [WheelOption], favourites: Set<String> = []) {
+        finish(nil)  // A drag began while it was open for a click.
         closing?.invalidate()
         closing = nil
         alphaValue = 1

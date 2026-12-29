@@ -14,8 +14,8 @@ public struct WheelMenu {
     public let slices: [Slice]
 
     /// `options` in wheel order. If there are too many for one ring, `favourites` get a group of their own at the top,
-    /// and stay in their usual groups too, so that nothing is ever missing from its place. `limit` is the most in a group.
-    public init(_ options: [WheelOption], favourites: Set<String> = [], limit: Int = ringLimit) {
+    /// and stay in their usual groups too, so that nothing is ever missing from its place.
+    public init(_ options: [WheelOption], favourites: Set<String> = []) {
         guard options.count > Self.ringLimit else {
             slices = options.map(Slice.option)
             return
@@ -29,9 +29,9 @@ public struct WheelMenu {
             // A group of one would only be an extra step.
             if members.count == 1 { return [.option(members[0])] }
             // Too many for one ring: continue in further slices.
-            return stride(from: 0, to: members.count, by: min(limit, members.count)).map { start in
+            return stride(from: 0, to: members.count, by: Self.ringLimit).map { start in
                 .group(title: start == 0 ? group.title : "More", symbol: start == 0 ? group.symbol : "ellipsis.circle",
-                       options: Array(members[start..<min(start + min(limit, members.count), members.count)]))
+                       options: Array(members[start..<min(start + Self.ringLimit, members.count)]))
             }
         }
     }
@@ -106,6 +106,46 @@ public struct WheelTracker {
             waiting = (group, time)
         }
         hit = target(offset)
+    }
+
+    public enum Step { case next, previous, outward, inward }
+
+    /// With the arrow keys: around the ring, out into the open group, and back.
+    public mutating func step(_ step: Step) {
+        waiting = nil
+        let count = menu.slices.count, inside = menu.options(inGroup: openGroup).count
+        guard count > 0 else { return }
+        func around(_ index: Int, _ count: Int) -> Int { (index + (step == .next ? 1 : count - 1)) % count }
+        switch (hit, step) {
+        case (.segment(let index), .next), (.segment(let index), .previous): hit = .segment(around(index, count))
+        case (.outer(let index), .next), (.outer(let index), .previous): hit = .outer(around(index, inside))
+        case (.segment, .outward): return enterGroup()
+        case (.outer, .inward): hit = .segment(openGroup ?? 0)
+        case (.outer, .outward), (.segment, .inward): return
+        case (.hub, _), (.outside, _): hit = .segment(step == .previous ? count - 1 : 0)
+        }
+        if case .segment(let index) = hit, !menu.options(inGroup: index).isEmpty { open(index) }
+    }
+
+    /// Goes to the first option of the group that is highlighted, if it is one.
+    public mutating func enterGroup() {
+        guard case .segment(let index) = hit, !menu.options(inGroup: index).isEmpty else { return }
+        open(index)
+        hit = .outer(0)
+    }
+
+    /// Highlights this, for VoiceOver.
+    public mutating func point(at target: WheelGeometry.Hit) {
+        hit = target
+        if case .segment(let index) = target, !menu.options(inGroup: index).isEmpty { open(index) }
+    }
+
+    /// True while the pointer waits on another group, which opens if `move` is called again after `switchDelay`.
+    public var isWaiting: Bool { waiting != nil }
+
+    /// Opens the group under the pointer at once: it was clicked.
+    public mutating func openGroupHere() {
+        if case .segment(let index) = hit, !menu.options(inGroup: index).isEmpty { open(index) }
     }
 
     /// The pointer left the wheel's window. The open group stays, in case it comes back.

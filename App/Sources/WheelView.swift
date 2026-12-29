@@ -26,6 +26,19 @@ final class WheelView: NSView {
     var isCancelling: Bool { hasLeftHub && tracker.hit == .hub }
     var faceForTesting: WheelFace { face }
 
+    /// Works by click and keyboard, for files selected in Finder.
+    var isChoosing = false {
+        didSet {
+            groupFace.showsFocus = isChoosing
+            face.showsFocus = isChoosing
+            items = [:]
+            updateTrackingAreas()
+        }
+    }
+    /// Nil means Cancel.
+    var onChoose: (WheelOption?) -> Void = { _ in }
+    private var items: [String: WheelItem] = [:]
+
     init(segments: [WheelOption], favourites: Set<String> = []) {
         tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
         radius = tracker.visibleRadius
@@ -173,6 +186,134 @@ final class WheelView: NSView {
         grow()
     }
 
+    // MARK: Click and keyboard
+
+    override var acceptsFirstResponder: Bool { isChoosing }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        if isChoosing { addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self)) }
+    }
+
+    override func mouseMoved(with event: NSEvent) { if isChoosing { hover(offset(event)) } }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseUp(with event: NSEvent) { if isChoosing { click(offset(event)) } }
+
+    private func offset(_ event: NSEvent) -> CGPoint {
+        let point = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: point.x - bounds.midX, y: point.y - bounds.midY)
+    }
+
+    /// A pointer that comes to rest sends nothing more, so another group under it gets one more look.
+    func hover(_ offset: CGPoint) {
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
+        move(to: offset)
+        if tracker.isWaiting { perform(#selector(rested), with: NSValue(point: offset), afterDelay: WheelTracker.switchDelay + 0.01, inModes: [.common]) }
+    }
+
+    @objc private func rested(_ offset: NSValue) { if isChoosing { move(to: offset.pointValue) } }
+
+    func click(_ offset: CGPoint) {
+        move(to: offset)
+        if let option = tracker.option { return onChoose(option) }
+        if tracker.hit == .hub || hypot(offset.x, offset.y) > radius { return onChoose(nil) }
+        tracker.openGroupHere()
+        showSteps()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard isChoosing else { return super.keyDown(with: event) }
+        let isRightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        switch event.keyCode {
+        case 123: step(isRightToLeft ? .next : .previous)
+        case 124: step(isRightToLeft ? .previous : .next)
+        case 48: step(event.modifierFlags.contains(.shift) ? .previous : .next)
+        case 126: step(.outward)
+        case 125: step(.inward)
+        case 36, 76, 49: press()
+        case 53: onChoose(nil)
+        default: super.keyDown(with: event)
+        }
+    }
+
+    private func step(_ step: WheelTracker.Step) {
+        tracker.step(step)
+        showSteps()
+    }
+
+    func stepForTesting(to places: [WheelGeometry.Hit]) {
+        places.forEach { tracker.point(at: $0) }
+        showSteps()
+    }
+
+    private func press() {
+        if let option = tracker.option { return onChoose(option) }
+        if tracker.hit == .hub, hasLeftHub { return onChoose(nil) }
+        tracker.enterGroup()
+        showSteps()
+    }
+
+    private func showSteps() {
+        if tracker.hit != .hub { hasLeftHub = true }
+        updateFaces()
+        grow()
+        if let item = accessibilityFocusedUIElement { NSAccessibility.post(element: item, notification: .focusedUIElementChanged) }
+    }
+
+    // MARK: VoiceOver
+
+    override func isAccessibilityElement() -> Bool { isChoosing }
+    override func accessibilityRole() -> NSAccessibility.Role? { isChoosing ? .group : super.accessibilityRole() }
+    override func accessibilityLabel() -> String? { "What to make. Arrow keys move, Return chooses, Escape cancels." }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard isChoosing else { return super.accessibilityChildren() }
+        let options = tracker.menu.options(inGroup: tracker.openGroup).indices.map { WheelGeometry.Hit.outer($0) }
+        return tracker.menu.slices.indices.map { item(.segment($0)) } + options.map(item) + [item(.hub)]
+    }
+
+    override var accessibilityFocusedUIElement: Any? {
+        guard isChoosing else { return super.accessibilityFocusedUIElement }
+        switch tracker.hit {
+        case .segment, .outer: return item(tracker.hit)
+        case .hub, .outside: return self
+        }
+    }
+
+    private func item(_ hit: WheelGeometry.Hit) -> WheelItem {
+        let ring = tracker.ring, title: String, place: CGPoint, size: CGFloat
+        func point(_ angle: CGFloat, _ radius: CGFloat) -> CGPoint { CGPoint(x: bounds.midX + cos(angle) * radius, y: bounds.midY + sin(angle) * radius) }
+        switch hit {
+        case .segment(let index):
+            switch tracker.menu.slices[index] {
+            case .option(let option): title = option.title
+            case .group(let name, _, let options): title = "\(name), group of \(options.count)"
+            }
+            (place, size) = (point(ring.midAngle(of: index), (ring.hubRadius + ring.outerRadius) / 2), ring.outerRadius - ring.hubRadius)
+        case .outer(let index):
+            let fan = tracker.fan
+            title = tracker.menu.options(inGroup: tracker.openGroup)[index].title
+            (place, size) = (point(fan?.midAngle(of: index) ?? 0, ((fan?.innerRadius ?? 0) + (fan?.outerRadius ?? 0)) / 2), 80)
+        case .hub, .outside: (title, place, size) = ("Cancel", point(0, 0), 2 * ring.hubRadius)
+        }
+        let key = "\(hit) \(title)", item = items[key] ?? WheelItem()
+        items[key] = item
+        item.setAccessibilityParent(self)
+        item.setAccessibilityRole(.button)
+        item.setAccessibilityLabel(title)
+        item.setAccessibilityFrameInParentSpace(NSRect(x: place.x - size / 2, y: place.y - size / 2, width: size, height: size))
+        item.onPress = { [weak self] in
+            guard let self, self.isChoosing else { return }
+            if hit == .hub { return self.onChoose(nil) }
+            self.tracker.point(at: hit)
+            self.press()
+        }
+        return item
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
 
     /// Also called regularly while the pointer rests, which the wait before switching groups relies on.
@@ -213,6 +354,15 @@ final class WheelView: NSView {
     }
 }
 
+/// A choice on the wheel, for VoiceOver.
+final class WheelItem: NSAccessibilityElement {
+    var onPress = {}
+    override func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
+    }
+}
+
 /// Draws the slices, labels and highlight on top of the glass.
 final class WheelFace: NSView {
     var tracker = WheelTracker(WheelMenu([])) { didSet { if shownHit(tracker) != shownHit(oldValue) || tracker.openGroup != oldValue.openGroup || tracker.menu.slices != oldValue.menu.slices { needsDisplay = true } } }
@@ -228,6 +378,9 @@ final class WheelFace: NSView {
     /// Cancel lights up and everything else steps back, which shows even if the dragged file covers the centre.
     var isCancelling = false { didSet { if isCancelling != oldValue { needsDisplay = true } } }
     private var labels: NSColor { isCancelling ? .labelColor.withAlphaComponent(0.35) : .labelColor }
+
+    /// Outlines a highlighted group, which with the keyboard is a step of its own.
+    var showsFocus = false { didSet { if showsFocus != oldValue { needsDisplay = true } } }
 
     /// Overridden in tests; normally the user's accessibility setting.
     var isOpaqueWanted = { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
@@ -274,6 +427,12 @@ final class WheelFace: NSView {
         if case .segment(let index) = tracker.hit, tracker.option != nil {
             Look.accent.setFill()
             petal(ring.midAngle(of: index), ring.sweep, ring.hubRadius + 5, ring.outerRadius - 6).fill()
+        }
+        if showsFocus, case .segment(let index) = tracker.hit, tracker.option == nil {
+            Look.accent.setStroke()
+            let outline = petal(ring.midAngle(of: index), ring.sweep, ring.hubRadius + 6, ring.outerRadius - 7)
+            outline.lineWidth = 2.5
+            outline.stroke()
         }
         if Look.isContrastWanted, slices.count > 1 {
             NSColor.labelColor.withAlphaComponent(0.5).setStroke()

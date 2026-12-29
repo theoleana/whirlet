@@ -1,59 +1,49 @@
 import AppKit
 import ConverterCore
 
-/// "Convert with Whirlet…" when right-clicking files in Finder: a macOS Service, declared in Info.plist. macOS starts the app if
-/// needed and calls it; nothing runs while it waits. The choices are the wheel's, in an ordinary menu, so that the mouse, the
-/// keyboard and VoiceOver all work.
+/// "Convert with Whirlet…" for the files selected in Finder: by right-clicking, or with a keyboard shortcut. It is a macOS Service,
+/// declared in Info.plist. macOS starts the app if needed and hands over the files, so nothing runs while it waits, and no
+/// permission is needed. (Asking Finder what is selected would need one, and again after every update.)
 final class FinderService: NSObject {
+    /// Empty if nothing was selected.
     var onFiles: ([URL]) -> Void = { _ in }
 
     /// The name is in Info.plist.
     @objc func convertFiles(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         let files = WheelView.files(on: pasteboard)
-        guard !files.isEmpty else { return error.pointee = "There were no files to convert." }
         // Finder waits until this returns.
         DispatchQueue.main.async { [onFiles] in onFiles(files) }
     }
 }
 
-/// The wheel's options as a menu, with the same groups.
-final class ChoiceMenu: NSMenu {
-    private(set) var chosen: WheelOption?
-
-    init(_ options: [WheelOption], favourites: Set<String>) {
-        super.init(title: "")
-        autoenablesItems = false
-        for slice in WheelMenu(options, favourites: favourites, limit: .max).slices {
-            switch slice {
-            case .option(let option): addItem(item(option))
-            case .group(let title, let symbol, let options):
-                let group = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-                group.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-                let inside = NSMenu(title: title)
-                inside.autoenablesItems = false
-                options.forEach { inside.addItem(item($0)) }
-                group.submenu = inside
-                addItem(group)
-            }
-        }
+/// The keyboard shortcut of the Service. Only macOS can change it, in System Settings; this reads what is set there.
+enum FinderShortcut {
+    /// Such as "⌃⌘W"; nil if it was switched off.
+    static var current: String? {
+        guard let service = (Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])?.first else { return nil }
+        let all = CFPreferencesCopyAppValue("NSServicesStatus" as CFString, "pbs" as CFString) as? [String: Any] ?? [:]
+        return words(service, status: all["\(Bundle.main.bundleIdentifier ?? "") - \(title(service)) - \(service["NSMessage"] as? String ?? "")"] as? [String: Any])
     }
 
-    required init(coder: NSCoder) { fatalError("not used") }
+    private static func title(_ service: [String: Any]) -> String { (service["NSMenuItem"] as? [String: String])?["default"] ?? "" }
 
-    private func item(_ option: WheelOption) -> NSMenuItem {
-        let item = NSMenuItem(title: option.title, action: #selector(choose), keyEquivalent: "")
-        item.target = self
-        item.representedObject = option
-        item.image = NSImage(systemSymbolName: option.symbol, accessibilityDescription: nil)
-        return item
+    /// `status` is what System Settings stored about the Service, if anything was changed.
+    static func words(_ service: [String: Any], status: [String: Any]?) -> String? {
+        let modes = status?["presentation_modes"] as? [String: Any]
+        if [status?["enabled_services_menu"], modes?["ServicesMenu"]].contains(where: { ($0 as? NSNumber)?.boolValue == false }) { return nil }
+        return symbols(status?["key_equivalent"] as? String ?? (service["NSKeyEquivalent"] as? [String: String])?["default"] ?? "")
     }
 
-    @objc private func choose(_ sender: NSMenuItem) { chosen = sender.representedObject as? WheelOption }
+    /// "^@w", as macOS writes it, is Control-Command-W. Some keys have names, such as "~Space".
+    static func symbols(_ keys: String) -> String? {
+        let marks: [(Character, String)] = [("^", "⌃"), ("~", "⌥"), ("$", "⇧"), ("@", "⌘")]
+        let held = keys.dropLast().prefix { mark in marks.contains { $0.0 == mark } }, key = keys.dropFirst(held.count)
+        guard !key.isEmpty else { return nil }
+        let isShifted = held.contains("$") || (key.count == 1 && key != key.lowercased())
+        return marks.filter { held.contains($0.0) || ($0.0 == "$" && isShifted) }.map(\.1).joined() + (key == " " ? "Space" : key.count == 1 ? key.uppercased() : String(key))
+    }
 
-    /// Waits until something is chosen; nil if the menu was dismissed.
-    func ask(at point: NSPoint) -> WheelOption? {
-        chosen = nil
-        popUp(positioning: nil, at: point, in: nil)
-        return chosen
+    static func openSystemSettings() {
+        if let pane = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts") { NSWorkspace.shared.open(pane) }
     }
 }

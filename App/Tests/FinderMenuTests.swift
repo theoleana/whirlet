@@ -14,9 +14,10 @@ final class FinderMenuTests: XCTestCase {
         var received: [URL] = [], problem: NSString = ""
         service.onFiles = { received = $0 }
         pasteboard.clearContents()
+        received = [URL(fileURLWithPath: "/x")]
         service.convertFiles(pasteboard, userData: "", error: &problem)
-        XCTAssertNotEqual(problem, "")
-        problem = ""
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(received, [], "the app then says that nothing is selected")
         let files = ["/tmp/a b.pdf", "/tmp/é.jpg"].map { URL(fileURLWithPath: $0) }
         pasteboard.writeObjects(files as [NSURL])
         service.convertFiles(pasteboard, userData: "", error: &problem)
@@ -31,17 +32,101 @@ final class FinderMenuTests: XCTestCase {
         let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any])
         let service = try XCTUnwrap((info["NSServices"] as? [[String: Any]])?.first)
         XCTAssertEqual(service["NSPortName"] as? String, info["CFBundleName"] as? String)
+        // Shortcuts without Command only work in Finder after its Services menu was opened once.
+        XCTAssertEqual((service["NSKeyEquivalent"] as? [String: String])?["default"], "^@w")
         XCTAssertTrue(FinderService().responds(to: Selector("\(service["NSMessage"] as! String):userData:error:")))
     }
 
-    func testMenu() throws {
-        XCTAssertEqual(ChoiceMenu(options(3), favourites: []).items.map(\.title), ["O0", "O1", "O2"])
-        let menu = ChoiceMenu(options(24), favourites: ["o1", "o2"])
-        XCTAssertEqual(menu.items.map(\.title), ["Favourites", "Convert", "Tools"])
-        XCTAssertEqual(menu.items.map { $0.submenu?.items.count }, [2, 12, 12], "a menu has room for all, without More")
-        let item = try XCTUnwrap(menu.items[1].submenu?.items[2])
-        XCTAssertTrue(item.isEnabled)
-        _ = item.target?.perform(item.action, with: item)
-        XCTAssertEqual(menu.chosen?.id, "o4")
+    private func wheel(_ options: [WheelOption]) -> (WheelPanel, () -> [String?]) {
+        _ = NSApplication.shared
+        let panel = WheelPanel(segments: [])
+        var chosen: [String?] = []
+        panel.wheel.reducesMotion = { true }
+        panel.offer(options)
+        panel.choose(near: NSPoint(x: -9000, y: -9000)) { chosen.append($0?.id) }
+        return (panel, { chosen })
+    }
+
+    private func press(_ panel: WheelPanel, _ keys: UInt16...) {
+        for key in keys {
+            panel.wheel.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key)!)
+        }
+    }
+    private let left: UInt16 = 123, right: UInt16 = 124, down: UInt16 = 125, up: UInt16 = 126, enter: UInt16 = 36, escape: UInt16 = 53
+
+    func testKeysOnOneRing() {
+        let (panel, chosen) = wheel(options(3))
+        XCTAssertTrue(panel.canBecomeKey)
+        press(panel, enter)
+        XCTAssertEqual(chosen(), [], "nothing is highlighted yet")
+        press(panel, right, right, left, left, left)
+        XCTAssertEqual(panel.wheel.highlighted, .segment(1))
+        press(panel, enter)
+        XCTAssertEqual(chosen(), ["o1"])
+        XCTAssertFalse(panel.canBecomeKey, "a drag never takes the keyboard")
+        press(panel, enter, escape)
+        XCTAssertEqual(chosen(), ["o1"], "answered once")
+    }
+
+    func testKeysInGroups() {
+        let (panel, chosen) = wheel(options(12))
+        press(panel, right)
+        XCTAssertEqual(panel.wheel.tracker.openGroup, 0)
+        press(panel, enter)
+        XCTAssertEqual(panel.wheel.highlighted, .outer(0), "a group is entered, not chosen")
+        press(panel, left, down, right, up, right)
+        XCTAssertEqual(panel.wheel.tracker.option?.id, "o3")
+        press(panel, enter)
+        XCTAssertEqual(chosen(), ["o3"])
+    }
+
+    func testLeavingWithoutAChoice() {
+        for leave in [{ (panel: WheelPanel) in self.press(panel, self.right, self.escape) }, { $0.wheel.click(.zero) }, { $0.wheel.click(CGPoint(x: 0, y: 5000)) }, { $0.resignKey() }, { $0.offer(self.options(2)) }] {
+            let (panel, chosen) = wheel(options(12))
+            leave(panel)
+            XCTAssertEqual(chosen(), [nil])
+        }
+    }
+
+    func testClicks() {
+        let (panel, chosen) = wheel(options(12)), ring = panel.wheel.tracker.ring, middle = (ring.hubRadius + ring.outerRadius) / 2
+        panel.wheel.click(CGPoint(x: 0, y: middle))
+        XCTAssertEqual(panel.wheel.tracker.openGroup, 0)
+        panel.wheel.hover(CGPoint(x: 0, y: -middle))
+        XCTAssertEqual(panel.wheel.tracker.openGroup, 0, "it may only be passing")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(panel.wheel.tracker.openGroup, 1, "resting there opens it")
+        panel.wheel.click(CGPoint(x: 0, y: middle))
+        XCTAssertEqual(panel.wheel.tracker.openGroup, 0, "a click doesn't wait")
+        XCTAssertEqual(chosen(), [])
+        let fan = panel.wheel.tracker.fan!, angle = fan.midAngle(of: 2), out = (fan.innerRadius + fan.outerRadius) / 2
+        panel.wheel.click(CGPoint(x: cos(angle) * out, y: sin(angle) * out))
+        XCTAssertEqual(chosen(), ["o4"])
+    }
+
+    func testVoiceOver() throws {
+        let (panel, chosen) = wheel(options(12))
+        var items: [WheelItem] { panel.wheel.accessibilityChildren() as? [WheelItem] ?? [] }
+        XCTAssertEqual(items.map { $0.accessibilityLabel() }, ["Convert, group of 6", "Tools, group of 6", "Cancel"])
+        XCTAssertTrue(items[1].accessibilityPerformPress())
+        XCTAssertEqual(items.count, 9)
+        XCTAssertEqual((panel.wheel.accessibilityFocusedUIElement as? WheelItem)?.accessibilityLabel(), "O1")
+        XCTAssertTrue(try XCTUnwrap(items.first { $0.accessibilityLabel() == "O5" }).accessibilityPerformPress())
+        XCTAssertEqual(chosen(), ["o5"])
+        XCTAssertFalse(panel.wheel.isAccessibilityElement())
+    }
+
+    func testShortcutWords() {
+        let service: [String: Any] = ["NSKeyEquivalent": ["default": "^@w"]]
+        XCTAssertEqual(FinderShortcut.words(service, status: nil), "⌃⌘W")
+        XCTAssertEqual(FinderShortcut.words(service, status: ["key_equivalent": "@~$k"]), "⌥⇧⌘K")
+        XCTAssertEqual(FinderShortcut.words(service, status: ["key_equivalent": "@K"]), "⇧⌘K")
+        XCTAssertEqual(FinderShortcut.words(service, status: ["key_equivalent": "~ "]), "⌥Space")
+        XCTAssertEqual(FinderShortcut.words(service, status: ["key_equivalent": "~Space"]), "⌥Space")
+        XCTAssertEqual(FinderShortcut.words(service, status: ["key_equivalent": "^@@"]), "⌃⌘@")
+        XCTAssertNil(FinderShortcut.words(service, status: ["key_equivalent": ""]))
+        XCTAssertNil(FinderShortcut.words(service, status: ["presentation_modes": ["ServicesMenu": 0]]))
+        XCTAssertNil(FinderShortcut.words(service, status: ["enabled_services_menu": 0]))
+        XCTAssertNil(FinderShortcut.words([:], status: nil))
     }
 }
