@@ -32,6 +32,15 @@ PDF to Word, video to MP3 and much more. The converted copy appears next to the 
   <img src="docs/images/wheels-light.png" alt="Three wheels: converting a PDF, tools for a PDF, and converting a video">
 </picture>
 
+The wheel is clear glass on macOS 26 and later, and frosted on older versions.
+
+## A closer look
+
+| | |
+|---|---|
+| <img src="docs/images/window-pages.jpg" alt="The Edit pages window with the pages of a PDF, two of them selected"><br>**Edit pages:** drag to reorder, turn or delete. | <img src="docs/images/window-sign.jpg" alt="The Sign window with a signature placed above a line in a PDF"><br>**Sign:** draw your signature and put it where it goes. |
+| <img src="docs/images/window-blackout.jpg" alt="The Black out window with every match of a word covered in black"><br>**Black out:** cover private text, or search for a word and cover every match. | <img src="docs/images/window-settings.jpg" alt="The Wheel tab in Settings, with a star on some choices"><br>**Settings:** choose what the wheel shows, and star what comes first. |
+
 ## What it can do
 
 | You drag | You can make | Tools |
