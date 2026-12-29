@@ -153,15 +153,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let option { convert(files, with: option, near: place) }
     }
 
-    private func convert(_ files: [URL], with option: WheelOption, near place: NSPoint) {
+    /// `agreed`: programs that the owner said may be downloaded for this.
+    private func convert(_ files: [URL], with option: WheelOption, near place: NSPoint, agreed: [Download] = []) {
         // A converter may look into the files to decide what to ask, so not on the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [catalog] in
+            let missing = catalog.missing(for: option, files: files)
+            // Nobody is asked twice about a download that is already running.
+            let unasked = missing.filter { program in !agreed.contains(program) && !Installer.shared.isInstalling(program) }
+            guard unasked.isEmpty else {
+                return DispatchQueue.main.async { [weak self] in
+                    self?.ask(.downloads(unasked), near: place) { answer in
+                        if answer != nil { self?.convert(files, with: option, near: place, agreed: agreed + unasked) }
+                    }
+                }
+            }
             let question = Result { try catalog.input(for: option, files: files) }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 switch question {
-                case .success(nil): self.start(option, on: files, job: Job(), near: place)
-                case .success(let request?): self.ask(request, then: option, on: files, near: place)
+                case .success(nil): self.start(option, on: files, job: Job(), near: place, downloading: missing)
+                case .success(let request?):
+                    self.ask(request, near: place) { [weak self] answer in
+                        // No answer means Cancel: nothing starts and nothing is saved.
+                        if let answer { self?.start(option, on: files, job: Job(answer: answer), near: place, downloading: missing) }
+                    }
                 case .failure(let error):
                     let refused = Feedback(option, files: files.count, refused: error as? ConversionError ?? .unreadable(error.localizedDescription))
                     self.message.show(refused, symbol: "exclamationmark.triangle.fill", near: place, for: 8)
@@ -170,11 +185,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func ask(_ request: InputRequest, then option: WheelOption, on files: [URL], near place: NSPoint) {
+    private func ask(_ request: InputRequest, near place: NSPoint, then use: @escaping (InputAnswer?) -> Void) {
         let finish = { [weak self] (window: AnyObject, answer: InputAnswer?) in
             self?.questions.removeAll { $0 === window }
-            // No answer means Cancel: nothing starts and nothing is saved.
-            if let answer { self?.start(option, on: files, job: Job(answer: answer), near: place) }
+            use(answer)
         }
         if let pages = request.pages {
             let window = PagesWindow(request, pages, finish: finish)
@@ -219,20 +233,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard running.isEmpty, !isQuitting, !isUndoing, !isAskingAboutWatched, let (file, option) = watched.next(settings.watchedOptions, catalog) else { return }
         isAskingAboutWatched = true
         DispatchQueue.global(qos: .utility).async { [catalog] in
-            let question = Result { try catalog.input(for: option, files: [file]) }
+            let missing = catalog.missing(for: option, files: [file]), question = Result { try catalog.input(for: option, files: [file]) }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.isAskingAboutWatched = false
-                if case .success(nil) = question { return self.start(option, on: [file], job: Job(), near: Self.corner, isWatched: true) }
+                if missing.isEmpty, case .success(nil) = question { return self.start(option, on: [file], job: Job(), near: Self.corner, isWatched: true) }
                 // Such as a password: nobody may be there to answer.
-                self.message.show(Feedback(title: "Couldn't convert “\(file.lastPathComponent)” by itself", details: ["It needs an answer from you. Drag it onto the wheel instead."], isFailure: true),
+                self.message.show(Feedback(title: "Couldn't convert “\(file.lastPathComponent)” by itself", details: [missing.first.map { "It needs \($0.name), which isn't on this Mac. Drag the file onto the wheel once to download it." } ?? "It needs an answer from you. Drag it onto the wheel instead."], isFailure: true),
                                   symbol: "questionmark.folder", near: Self.corner, for: 8)
                 self.convertNextWatched()
             }
         }
     }
 
-    private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint, isWatched: Bool = false) {
+    private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint, isWatched: Bool = false, downloading programs: [Download] = []) {
         job.destination = settings.saveFolder
         if !isWatched { settings.countUse(of: option) }
         let entry = RunningJob(job)
@@ -244,9 +258,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showActivity()
         // Keeps macOS from slowing the app down while no window is open.
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Converting files")
-        queue.async { [catalog] in
-            let results = catalog.run(option, on: files, job: job)
-            let feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results, place: job.place)
+        let work = { [catalog] (problem: ConversionError?) -> Void in
+            // A failed download is one message, however many files wait for it.
+            let results = problem.map { error in files.map { ConversionResult(source: $0, outcome: .failure(error)) } } ?? catalog.run(option, on: files, job: job)
+            let feedback: Feedback
+            if let problem, problem != .cancelled { feedback = Feedback(option, files: files.count, refused: problem) } else {
+                feedback = Feedback(option, combines: catalog.combines(option), files: files.count, results: results, place: job.place)
+            }
             DispatchQueue.main.async { [weak self] in
                 ProcessInfo.processInfo.endActivity(activity)
                 guard let self else { return }
@@ -262,6 +280,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.showActivity()
                 if self.isQuitting, self.running.isEmpty { return NSApp.reply(toApplicationShouldTerminate: true) }
                 self.convertNextWatched()
+            }
+        }
+        guard !programs.isEmpty else { return queue.async { work(nil) } }
+        // Not in the option's queue: a long download doesn't hold up files that need nothing.
+        DispatchQueue.global(qos: .userInitiated).async {
+            switch ConversionError.catching({ try programs.forEach { try Installer.shared.install($0, job: job) } }) {
+            case .success: queue.async { work(nil) }
+            case .failure(let error): work(error)
             }
         }
     }
@@ -321,6 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeSettingsWindow() -> SettingsWindow {
         let model = SettingsModel(catalog: catalog, settings: settings, login: login, signatures: .own, updates: updates)
+        model.isWorking = { [weak self] in self?.running.isEmpty == false }
         model.onWatchChange = { [weak self] in self?.watchFolder() }
         return SettingsWindow(model: model)
     }

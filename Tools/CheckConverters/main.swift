@@ -7,6 +7,7 @@ import Foundation
 // CheckConverters --options-from file      the same for many lines of names separated by "+"
 // CheckConverters --run <option> files…    convert, as a drop on the wheel would
 // CheckConverters --run-and-undo <option> files…    the same, then Undo: moves the results to the Trash
+// CheckConverters --install <id>    download a program such as pandoc, as the app does after asking
 
 let catalog = Catalog(ConverterRegistry.allConverters)
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -21,6 +22,15 @@ case "--options-from":
         let names = line.split(separator: "+").map(String.init)
         print(names.joined(separator: "+"), titles(names.enumerated().map { URL(fileURLWithPath: "/x/f\($0.offset).\($0.element)") }))
     }
+case "--install":
+    guard let program = catalog.downloads.first(where: { $0.id == arguments.dropFirst().first }) else {
+        print("Programs: \(catalog.downloads.map(\.id).joined(separator: ", "))")
+        exit(1)
+    }
+    let job = Job()
+    job.onProgress { progress in FileHandle.standardError.write(Data("  \(progress.text ?? "")\n".utf8)) }
+    do { try Installer.shared.install(program, job: job) } catch { print((error as? ConversionError)?.message ?? "\(error)"); exit(1) }
+    print("\(program.name): \(program.find()?.programs.path ?? "?")")
 case "--run", "--run-and-undo":
     guard arguments.count > 2, let option = catalog.options.first(where: { $0.id == arguments[1] }) else {
         print("Options: \(catalog.options.map(\.id).joined(separator: ", "))")
@@ -104,7 +114,7 @@ default:
         for tool in info.tools {
             do { _ = try tool.locate() } catch let error as ConversionError {
                 // A missing app is the user's choice; a missing bundled tool is a broken build.
-                if case .app = tool {} else { print("ERROR: \(info.id): \(error.message). Run scripts/fetch-tools.sh."); exit(1) }
+                if case .app = tool {} else if case .download = tool {} else { print("ERROR: \(info.id): \(error.message). Run scripts/fetch-tools.sh."); exit(1) }
                 print("  note: \(error.message)")
             }
         }

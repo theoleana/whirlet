@@ -6,6 +6,8 @@ public enum Tool: Sendable, Equatable {
     case system(String)
     /// An app the user installed. `path` is the program inside it.
     case app(name: String, path: String)
+    /// A program of the owner's or, if there is none, one that Whirlet downloads after asking. `program` is its file name.
+    case download(Download, program: String)
     /// Shipped inside Whirlet. Described by `Converters/<folder>/Tools/<name>.tool`, where `path` is the program
     /// within the unpacked download, or compiled from `Converters/<folder>/Helpers/<name>/`, where `path` is `name` again.
     case bundled(folder: String, name: String, path: String)
@@ -15,6 +17,9 @@ public enum Tool: Sendable, Equatable {
         let url: URL
         switch self {
         case .system(let path), .app(_, let path): url = URL(fileURLWithPath: path)
+        case .download(let download, let program):
+            guard let found = download.find() else { throw missing }
+            url = found.programs.appendingPathComponent(program)
         case .bundled(let folder, let name, let path):
             url = Self.bundledFolder.appendingPathComponent(folder).appendingPathComponent(name).appendingPathComponent(path)
         }
@@ -26,6 +31,7 @@ public enum Tool: Sendable, Equatable {
         switch self {
         case .system(let path): return ConversionError("this needs \(path), which is missing from this Mac")
         case .app(let name, _): return ConversionError("this needs \(name), which isn't in your Applications folder")
+        case .download(let download, _): return ConversionError("this needs \(download.name), which isn't on this Mac")
         case .bundled(_, let name, _): return ConversionError("\(name), which this needs, is missing from Whirlet")
         }
     }

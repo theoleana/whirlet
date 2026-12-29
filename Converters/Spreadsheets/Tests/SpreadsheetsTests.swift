@@ -110,4 +110,101 @@ final class SpreadsheetsTests: ConverterTestCase {
         expectFailure(.passwordProtected, try save(Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) + Data(count: 600) + "EncryptedPackage".data(using: .utf16LittleEndian)!, "locked.xlsx"), option: "csv")
         XCTAssertFalse(try names.contains { $0.hasSuffix(".pdf") || $0 == "e 2.csv" || $0 == "junk.csv" || $0 == "cut.csv" })
     }
+
+    // MARK: Workbooks read without LibreOffice
+
+    /// A workbook made by hand, zipped as Excel would.
+    private func book(_ sheets: [(name: String, rows: String)], _ name: String, formats: [String] = [], strings: String = "", properties: String = "", prefix: String = "") throws -> URL {
+        let parts = folder.appendingPathComponent("parts \(UUID().uuidString)"), main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        defer { try? FileManager.default.removeItem(at: parts) }
+        func part(_ path: String, _ text: String) throws {
+            let url = parts.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data((prefix + text).utf8).write(to: url)
+        }
+        let kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        func link(_ id: String, _ type: String, _ target: String) -> String { "<Relationship Id=\"\(id)\" Type=\"\(kind)/\(type)\" Target=\"\(target)\"/>" }
+        func links(_ all: String) -> String { "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\(all)</Relationships>" }
+        try part("_rels/.rels", links(link("a", "officeDocument", "xl/workbook.xml")))
+        try part("xl/_rels/workbook.xml.rels", links(sheets.indices.map { link("s\($0)", "worksheet", "worksheets/s\($0).xml") }.joined() + link("t", "styles", "/xl/styles.xml") + link("u", "sharedStrings", "sharedStrings.xml")))
+        try part("xl/workbook.xml", "<x:workbook xmlns:x=\"\(main)\" xmlns:q=\"\(kind)\"><x:workbookPr \(properties)/><x:sheets>" + sheets.enumerated().map { "<x:sheet name=\"\($1.name)\" sheetId=\"\($0 + 1)\" q:id=\"s\($0)\"/>" }.joined() + "</x:sheets></x:workbook>")
+        let codes = formats.enumerated().map { "<numFmt numFmtId=\"\(200 + $0)\" formatCode=\"\($1.replacingOccurrences(of: "\"", with: "&quot;"))\"/>" }.joined()
+        try part("xl/styles.xml", "<styleSheet xmlns=\"\(main)\"><numFmts>\(codes)</numFmts><cellStyleXfs><xf numFmtId=\"14\"/></cellStyleXfs><cellXfs><xf numFmtId=\"0\"/>\(formats.indices.map { "<xf numFmtId=\"\(200 + $0)\"/>" }.joined())<xf numFmtId=\"14\"/></cellXfs></styleSheet>")
+        try part("xl/sharedStrings.xml", "<sst xmlns=\"\(main)\">\(strings)</sst>")
+        for (index, sheet) in sheets.enumerated() { try part("xl/worksheets/s\(index).xml", "<worksheet xmlns=\"\(main)\"><sheetData>\(sheet.rows)</sheetData></worksheet>") }
+        let file = folder.appendingPathComponent(name)
+        try tool("/bin/sh", ["-c", "cd \"$1\" && zip -qr \"$2\" .", "sh", parts.path, file.path])
+        return file
+    }
+
+    private func csv(_ file: URL, region: String = "en_GB") throws -> String {
+        ExcelToCSV.locale = Locale(identifier: region)
+        defer { ExcelToCSV.locale = .current }
+        return try read(convert(file, option: "csv")).replacingOccurrences(of: "\u{FEFF}", with: "")
+    }
+
+    func testCells() throws {
+        let strings = "<si><t>a, \"b\"</t></si><si><r><t xml:space=\"preserve\">rich </t></r><r><t>£</t></r><rPh><t>no</t></rPh></si><si><t>one\ntwo</t></si>"
+        let rows = """
+            <row r="2"><c r="B2" t="s"><v>0</v></c><c r="C2" t="s"><v>1</v></c><c r="D2" t="s"><v>2</v></c></row>
+            <row r="3"><c t="inlineStr"><is><t>x_x0041_</t></is></c><c t="b"><v>1</v></c><c t="e"><v>#N/A</v></c><c r="E3" s="1"/></row>
+            <row r="5"><c r="A5"><f>1+1</f><v>77.5</v></c><c r="B5" t="str"><f>A1</f><v>saved</v></c><c r="C5"><f>2+2</f></c><c r="D5" t="s"><v>99</v></c></row>
+            """
+        XCTAssertEqual(try csv(book([("Data", rows), ("Empty", "")], "cells.xlsx", formats: ["0.00"], strings: strings)), ",,,\n,\"a, \"\"b\"\"\",rich £,\"one\ntwo\"\nxA,TRUE,#N/A,\n,,,\n77.5,saved,,\n")
+    }
+
+    /// What LibreOffice 26.8 gave for the same cells, with an English (UK) region.
+    func testNumbersAndDatesAsLibreOfficeWroteThem() throws {
+        let cases: [(String, String, String)] = [
+            ("General", "0.30000000000000004", "0.3"), ("General", "12345678901234567890", "1.23456789012346E+019"), ("General", "0.0000012345", "0.0000012345"), ("General", "1E-15", "1E-015"),
+            ("General", "1234567890123456", "1234567890123456"), ("General", "33333333333333.332", "33333333333333.3"), ("General", "-1e-7", "-0.0000001"), ("General", "1.5E300", "1.5E+300"),
+            ("0.00;[Red](0.00)", "-3", "-3"), ("\"£\"#,##0.00", "1234.5", "1234.5"), ("[$£-809]#,##0.00", "1234.5", "1234.5"), ("0\" days\"", "5", "5"), ("# ?/?", "0.75", "0.75"), ("0.00E+00", "123456789", "123456789"),
+            ("0%", "0.125", "12.5%"), ("0%", "0.07", "7%"), ("0.0%;-0.0%", "-0.5", "-50%"),
+            ("yyyy-mm-dd", "46037", "2026-01-15"), ("yyyy\\-mm\\-dd;@", "46037", "2026-01-15"), ("d mmmm yyyy", "46037", "15/01/2026"), ("mmm-yy", "46037", "15/01/2026"), ("ddd", "46037", "15/01/2026"),
+            ("dd/mm/yyyy hh:mm", "46037", "15/01/2026 00:00:00"), ("yyyy-mm-dd hh:mm", "46037.99999999", "2026-01-15 23:59:59"), ("dd.mm.yyyy", "46037.573263888889", "15/01/2026 13:45:30"),
+            ("[$-409]d-mmm-yy;@", "46037", "01/15/2026"), ("[$-407]dd.mm.yyyy", "46037", "15.01.2026"), ("dd/mm/yyyy", "0", "30/12/1899"), ("dd/mm/yyyy", "60", "28/02/1900"), ("dd/mm/yyyy", "-46037", "13/12/1773"), ("dd/mm/yyyy", "2958465", "31/12/9999"),
+            ("hh:mm:ss", "0.573263888888889", "13:45:30"), ("h:mm AM/PM", "0.5", "12:00:00"), ("[h]:mm:ss", "1.75", "42:00:00"), ("mm:ss.0", "0.0106", "15:15.84"), ("mm:ss", "0.0104166666666667", "00:15:00"),
+            ("hh:mm:ss.000", "0.51234567", "12:17:46.665888"), ("h:mm", "-0.25", "-06:00:00"), ("h:mm", "46037.573263888889", "15/01/2026 13:45:30"),
+        ]
+        let rows = cases.enumerated().map { "<row><c s=\"\($0 + 1)\"><v>\($1.1)</v></c></row>" }.joined()
+        let lines = try csv(book([("D", rows)], "n.xlsx", formats: cases.map(\.0))).split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, cases.count)
+        for (line, one) in zip(lines, cases) { XCTAssertEqual(line, one.2, "\(one.0) \(one.1)") }
+        let date = "<row><c s=\"1\"><v>44575</v></c></row>"
+        XCTAssertEqual(try csv(book([("D", date)], "mac.xlsx", properties: "date1904=\"1\"")), "15/01/2026\n")
+        XCTAssertEqual(try csv(book([("D", date)], "us.xlsx"), region: "en_US"), "01/14/2022\n")
+    }
+
+    /// The same workbook through both, if LibreOffice is here.
+    func testSameAsLibreOffice() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "/Applications/LibreOffice.app"), "LibreOffice is not installed")
+        let all = try convert(workbook([("Data", words("Name, \"nick\"", "Zażółć £") + numbers)], "same.xlsx"), option: "csv")
+        let old = try convert(workbook([("Data", words("Name, \"nick\"", "Zażółć £") + numbers)], "same.ods"), option: "csv")
+        XCTAssertEqual(try Data(contentsOf: all), try Data(contentsOf: old))
+    }
+
+    func testHostileWorkbooks() throws {
+        let row = "<row><c><v>1</v></c></row>"
+        let entity = try book([("D", row)], "entity.xlsx", prefix: "<!DOCTYPE x [<!ENTITY a SYSTEM \"file:///etc/passwd\">]>")
+        expectFailure(.damaged, entity, option: "csv")
+        // A few kilobytes that unpack to far more.
+        let bomb = try Data(contentsOf: book([("D", "<!--" + String(repeating: "a", count: 3_000_000) + "-->" + row)], "bomb.xlsx"))
+        XCTAssertLessThan(bomb.count, 20_000)
+        XCTAssertThrowsError(try { var reader = try WorkbookReader(bomb, job: Job(), limit: 1_000_000); return try reader.sheets() }()) { XCTAssertEqual($0 as? ConversionError, .tooMuchInside) }
+        // One cell in the far corner.
+        expectFailure(.tooMuchInside, try book([("D", "<row r=\"1048576\"><c r=\"XFD1048576\"><v>1</v></c></row>")], "corner.xlsx"), option: "csv")
+        // Damage anywhere gives a message, never a crash.
+        let whole = try Data(contentsOf: book([("D", row)], "whole.xlsx"))
+        for place in stride(from: 0, to: whole.count, by: 7) {
+            var broken = whole
+            broken[place] ^= 0xFF
+            _ = try? { var reader = try WorkbookReader(broken, job: Job()); return try reader.sheets() }()
+            _ = try? { var reader = try WorkbookReader(whole.prefix(place), job: Job()); return try reader.sheets() }()
+        }
+    }
+
+    func testStoppingALargeWorkbook() throws {
+        let rows = (1...150_000).map { "<row r=\"\($0)\"><c><v>\($0)</v></c><c><v>0.5</v></c><c><v>3</v></c><c><v>4</v></c></row>" }.joined()
+        try checkStoppingLeavesNothing([book([("D", rows)], "large.xlsx")], option: "csv", after: 0.15)
+    }
 }

@@ -40,6 +40,23 @@ final class InputWindowTests: XCTestCase {
         XCTAssertEqual(answers.count, 1, "only one answer")
     }
 
+    /// Nothing is downloaded without a click on Download.
+    func testAskingBeforeADownload() {
+        for agree in [true, false] {
+            _ = NSApplication.shared
+            var given: [Bool] = []
+            let window = InputWindow(.downloads([.pandoc, .libreOffice])) { _, answer in
+                if case .agreed = answer { given.append(true) } else { given.append(false) }
+            }
+            XCTAssertTrue(window.action.isEnabled)
+            XCTAssertEqual(window.action.title, "Download")
+            XCTAssertNil(window.first.superview, "nothing to type")
+            if agree { window.action.performClick(nil) } else { window.panel.close() }
+            wait { !given.isEmpty }
+            XCTAssertEqual(given, [agree])
+        }
+    }
+
     func testConfirmation() {
         let two = window(confirm: true)
         type("tiger-42", "tiger-4", into: two)

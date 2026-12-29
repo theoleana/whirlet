@@ -50,6 +50,7 @@ public final class Job {
         case .pictureSize(let size): self.init(pictureSize: size)
         case .areas(let areas): self.init(areas: areas)
         case .signature(let signature): self.init(signature: signature)
+        case .agreed: self.init()
         }
     }
 

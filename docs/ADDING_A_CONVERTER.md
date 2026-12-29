@@ -297,7 +297,13 @@ public let converters: [any Converter] = { if #available(macOS 26, *) { return [
 **A library.** Put its source in `Converters/<Name>/Vendor/<Library>/` (Swift, or C with an `include/` folder) with its licence file, and
 `import <Name>_<Library>`. Record version, source URL, checksum and licence in `NOTES.md`.
 
-**An app the owner has**, like LibreOffice: `Tool.app(name:path:)`. **Part of macOS**: `Tool.system(path)`.
+**A large free program that few people need**, like LibreOffice: `Tool.download(.libreOffice, program: "soffice")`. The owner's own copy is used if there is
+one. Otherwise the app asks when the option is chosen, downloads it once, and then converts. Put the tool in `info.tools`, or nobody is asked. The programs are
+described in `Core/Sources/Programs.swift`, with fixed version, size and checksum, from the maker's own address, signed and notarized. The app removes
+nothing from macOS's checks: a program that can't run without that isn't offered. Converters themselves never download anything.
+To try the real thing: `FC_HIDE_OWN_PROGRAMS=1 FC_DOWNLOADS_DIR=<empty folder>`, then `CheckConverters --install <id>`.
+
+**An app the owner must have**: `Tool.app(name:path:)`. **Part of macOS**: `Tool.system(path)`.
 
 ## Done means
 

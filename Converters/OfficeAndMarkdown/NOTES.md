@@ -18,6 +18,6 @@ Known limits:
 - Tables that Markdown can't express, such as with merged cells, come out as HTML.
 - `.doc` and `.ppt` aren't read. Pictures keep their type, so WebP may not show in older versions of Office.
 
-Uses pandoc (https://pandoc.org) if the owner has it, from Homebrew or its own installer, as LibreOffice is for Office files. It isn't in the app: it is 195 MB.
-Reading slides needs version 3.8.3 or later. Tested with 3.15. Without pandoc most tests are skipped; to run them with a copy that isn't
+Uses pandoc (https://pandoc.org): the owner's, from Homebrew or its own installer, or else one that the app downloads after asking (`Download.pandoc`).
+Reading slides needs version 3.8.3 or later. Without pandoc most tests are skipped; to run them with a copy that isn't
 installed: `FC_PANDOC=/path/to/pandoc scripts/test.sh OfficeAndMarkdown`.

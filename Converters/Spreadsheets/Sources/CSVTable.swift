@@ -32,12 +32,14 @@ struct CSVTable {
     var csv: Data {
         var result = Data()
         for row in rows {
-            result += Data(row.map { value in
-                value.utf8.contains { $0 == 44 || $0 == 34 || $0 == 10 || $0 == 13 } ? "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\"" : value
-            }.joined(separator: ",").utf8)
+            result += Data(row.map(Self.quoted).joined(separator: ",").utf8)
             result.append(10)
         }
         return result
+    }
+
+    static func quoted(_ value: String) -> String {
+        value.utf8.contains { $0 == 44 || $0 == 34 || $0 == 10 || $0 == 13 } ? "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\"" : value
     }
 
     private mutating func read(_ bytes: [UInt8], from start: Int, _ separator: UInt8) {

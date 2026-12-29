@@ -159,4 +159,27 @@ final class SettingsTests: XCTestCase {
         XCTAssertLessThanOrEqual(menu.items.map(\.title.count).max() ?? 0, 36, "the menu got wide again")
         XCTAssertLessThan(item("Undo")!.title.count, 60)
     }
+
+    func testDownloadedProgramsCanBeRemoved() throws {
+        let before = Downloads.folder, folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            Downloads.folder = before
+            try? FileManager.default.removeItem(at: folder)
+        }
+        Downloads.folder = folder
+        let model = SettingsModel(catalog: Catalog(ConverterRegistry.allConverters), settings: AppSettings(defaults), login: login())
+        XCTAssertTrue(model.downloaded.isEmpty)
+        for name in ["pandoc-1.0", "tinytex-\(Download.tinyTeX.version)", "something else"] { try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true) }
+        model.refresh()
+        XCTAssertEqual(model.downloaded.map(\.program.id), ["pandoc", "tinytex"])
+        XCTAssertEqual(model.downloaded.first?.version, "1.0")
+        model.isWorking = { true }
+        model.remove(model.downloaded[0])
+        XCTAssertNotNil(model.downloadProblem)
+        XCTAssertEqual(model.downloaded.count, 2, "not while something may be using it")
+        model.isWorking = { false }
+        model.remove(model.downloaded[0])
+        XCTAssertNil(model.downloadProblem)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["something else", "tinytex-\(Download.tinyTeX.version)"])
+    }
 }

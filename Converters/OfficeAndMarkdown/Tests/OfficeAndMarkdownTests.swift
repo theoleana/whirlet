@@ -9,24 +9,25 @@ final class OfficeAndMarkdownTests: ConverterTestCase {
     /// `FC_PANDOC` may name a copy that isn't installed.
     override func setUpWithError() throws {
         try super.setUpWithError()
-        if let copy = ProcessInfo.processInfo.environment["FC_PANDOC"] { Pandoc.places = [copy] }
+        if let copy = ProcessInfo.processInfo.environment["FC_PANDOC"] { Pandoc.tool = .app(name: "pandoc", path: copy) }
     }
 
     private func needPandoc() throws {
-        try XCTSkipUnless(Pandoc.places.contains(where: FileManager.default.isExecutableFile), "pandoc is not installed")
+        try XCTSkipIf((try? Pandoc.tool.locate()) == nil, "pandoc is not installed")
     }
 
     func testWithoutPandocItSaysHowToGetIt() throws {
-        let places = Pandoc.places
-        defer { Pandoc.places = places }
-        Pandoc.places = ["/nowhere/pandoc"]
-        expectFailure(.noPandoc, try write("hello", "a.md"), option: "word")
-        expectFailure(.noPandoc, try write("hello", "b.md"), option: "powerpoint")
-        expectFailure(.noPandoc, try save(Data([0x50, 0x4B, 3, 4]), "c.docx"), option: "markdown")
+        let tool = Pandoc.tool
+        defer { Pandoc.tool = tool }
+        Pandoc.tool = .app(name: "pandoc", path: "/nowhere/pandoc")
+        let missing = ConversionError("this needs pandoc, which isn't in your Applications folder")
+        expectFailure(missing, try write("hello", "a.md"), option: "word")
+        expectFailure(missing, try write("hello", "b.md"), option: "powerpoint")
+        expectFailure(missing, try save(Data([0x50, 0x4B, 3, 4]), "c.docx"), option: "markdown")
         // An old one, which answers that it doesn't know slides.
         let old = try write("#!/bin/sh\nexit 21\n", "old")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: old.path)
-        Pandoc.places = [old.path]
+        Pandoc.tool = .app(name: "pandoc", path: old.path)
         expectFailure(.oldPandoc, try save(Data([0x50, 0x4B, 3, 4]), "d.pptx"), option: "markdown")
     }
 

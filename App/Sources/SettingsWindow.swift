@@ -11,6 +11,12 @@ final class SettingsModel: ObservableObject {
     private var signaturePad: SignaturePadWindow?
     private let updates: Updates?
     let watchedChoices: [(kind: FileKind, options: [WheelOption])]
+    private let programs: [Download]
+    /// Replaced by the app: true while files are being converted.
+    var isWorking = { false }
+    /// Programs that Whirlet downloaded.
+    @Published private(set) var downloaded: [Downloads.Installed] = []
+    @Published private(set) var downloadProblem: String?
     /// The watched folder or its options were changed.
     var onWatchChange = {}
     @Published private(set) var watchedFolder: URL?
@@ -34,6 +40,7 @@ final class SettingsModel: ObservableObject {
 
     init(catalog: Catalog, settings: AppSettings, login: LoginItem, signatures: SignatureStore? = nil, updates: Updates? = nil) {
         choices = catalog.choices
+        programs = catalog.downloads
         watchedChoices = catalog.unattended
         self.settings = settings
         self.login = login
@@ -58,6 +65,15 @@ final class SettingsModel: ObservableObject {
         hasUses = !settings.uses.isEmpty
         loginState = login.state
         hasSignature = signatures?.isThere ?? false
+        downloaded = Downloads.installed(programs)
+    }
+
+    func remove(_ program: Downloads.Installed) {
+        downloadProblem = nil
+        if isWorking() || Installer.shared.isInstalling(program.program) { downloadProblem = "Whirlet is working. Try again when it has finished." } else {
+            do { try Downloads.remove(program) } catch { downloadProblem = "\(program.program.name) couldn't be removed." }
+        }
+        refresh()
     }
 
     /// Changes nothing if the owner cancels.
@@ -242,9 +258,20 @@ struct SettingsView: View {
         }
         if model.canUpdate {
             card("Updates") {
-                row("Check for updates once a day", "This asks GitHub for the newest version, and is the only thing \(Build.name) uses the internet for. You're asked before anything is installed.") {
+                row("Check for updates once a day", "This asks GitHub for the newest version. \(Build.name) uses the internet only for this and for programs you choose to download. You're asked before anything is installed.") {
                     Toggle("Check for updates once a day", isOn: $model.updatesAutomatically).labelsHidden()
                 }
+            }
+        }
+        if !model.downloaded.isEmpty || model.downloadProblem != nil {
+            card("Downloaded programs") {
+                ForEach(model.downloaded, id: \.folder) { one in
+                    row(one.program.name, "Version \(one.version), about \(Download.words(one.program.installedBytes))") {
+                        Button("Remove") { model.remove(one) }.accessibilityLabel("Remove \(one.program.name)")
+                    }
+                }
+                if let problem = model.downloadProblem { note(problem, warning: true) }
+                caption("\(Build.name) asks again if a choice needs one that you removed.")
             }
         }
         if model.hasSignature || model.signatureProblem != nil {

@@ -32,9 +32,16 @@ These are separate programs that the app starts. They aren't in this repository.
 
 7-Zip's RAR code may not be used to make a program that creates RAR files. This app only opens them.
 
-## Used if you have them
+## Downloaded by the app, if you agree
 
-LibreOffice (Office files) and TeX Live (LaTeX) are neither included nor downloaded.
+These aren't in the app or in this repository. The app uses your own copy if you have one. If not, it asks the first time you choose something that needs
+one, and gets it straight from its maker, unchanged. It checks the size, checksum, signature and Apple's notarization before using it.
+
+| | Used for | Licence | From | Source code |
+|---|---|---|---|---|
+| [pandoc](https://pandoc.org) 3.15 | Markdown to and from Word and PowerPoint | [GPL-2.0-or-later](https://github.com/jgm/pandoc/blob/3.15/COPYRIGHT) | github.com/jgm/pandoc | [pandoc](https://github.com/jgm/pandoc/tree/3.15) |
+| [TinyTeX](https://yihui.org/tinytex/) 2026.12.04, a small TeX Live | LaTeX | [Many free licences](https://tug.org/texlive/copying.html), listed inside | github.com/rstudio/tinytex-releases | [TeX Live](https://tug.org/texlive/) |
+| [LibreOffice](https://www.libreoffice.org) 26.8.4 | Office files | [MPL-2.0 and others](https://www.libreoffice.org/about-us/licenses/) | downloadarchive.documentfoundation.org | [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/?type=src) |
 
 ## If you pass on a built app
 

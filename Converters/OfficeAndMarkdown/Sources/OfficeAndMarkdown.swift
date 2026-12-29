@@ -13,7 +13,7 @@ struct MarkdownToOffice: FileConverter {
 
     init(id: String, type: String, option: WheelOption) {
         self.type = type
-        info = ConverterInfo(id: id, option: option, accepts: ["md", "markdown"], produces: [type], tools: [Pandoc.sandbox])
+        info = ConverterInfo(id: id, option: option, accepts: ["md", "markdown"], produces: [type], tools: [Pandoc.tool, Pandoc.sandbox])
     }
 
     func convert(_ file: URL, job: Job) throws -> Output {
@@ -46,7 +46,7 @@ struct MarkdownToOffice: FileConverter {
 struct OfficeToMarkdown: FileConverter {
     let info = ConverterInfo(
         id: "office-to-markdown", option: WheelOption(id: "markdown", title: "Markdown", symbol: "number.square", order: 360, makes: "md"),
-        accepts: ["docx", "pptx"], produces: ["md", "png", "jpg"], tools: [Pandoc.sandbox])
+        accepts: ["docx", "pptx"], produces: ["md", "png", "jpg"], tools: [Pandoc.tool, Pandoc.sandbox])
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let data = try Data(contentsOf: file, options: .mappedIfSafe)
@@ -73,15 +73,14 @@ struct OfficeToMarkdown: FileConverter {
 }
 
 extension ConversionError {
-    static let noPandoc = ConversionError("this needs pandoc, a free program that isn't on this Mac. Get the Mac installer from pandoc.org/installing.html, then try again")
     static let oldPandoc = ConversionError("the pandoc on this Mac is too old for this. Get the newest from pandoc.org/installing.html, then try again")
     static let nothingInside = ConversionError("there is no text or picture in it")
 }
 
 /// Runs the pandoc that the owner installed, inside macOS's own sandbox: it can write only to one folder, and has no network.
 struct Pandoc {
-    /// From Homebrew, or from the installer on pandoc.org. Tests may look elsewhere.
-    static var places = ["/opt/homebrew/bin/pandoc", "/usr/local/bin/pandoc"]
+    /// From Homebrew, from the installer on pandoc.org, or downloaded by Whirlet. Tests may use another.
+    static var tool = Tool.download(.pandoc, program: "pandoc")
     static let sandbox = Tool.system("/usr/bin/sandbox-exec")
 
     private static let rules = """
@@ -97,8 +96,7 @@ struct Pandoc {
     let program: String
 
     init(_ temporary: URL) throws {
-        guard let found = Self.places.first(where: FileManager.default.isExecutableFile) else { throw ConversionError.noPandoc }
-        program = found
+        program = try Self.tool.locate().path
         // As the sandbox sees it: /var is a link.
         guard let path = realpath(temporary.path, nil) else { throw ConversionError.missing }
         defer { free(path) }

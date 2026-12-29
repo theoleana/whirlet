@@ -61,6 +61,20 @@ public struct Catalog {
         return requests.first
     }
 
+    /// Every program that some converter can have downloaded.
+    public var downloads: [Download] { Self.downloads(converters) }
+
+    /// The programs that this option needs for these files and that must be downloaded first. Looks at the disk.
+    public func missing(for option: WheelOption, files: [URL]) -> [Download] {
+        let files = files.map(Inputs.marked)
+        return Self.downloads(converters(for: option).filter { converter in files.contains(where: converter.info.takes) }).filter { $0.find() == nil }
+    }
+
+    private static func downloads(_ converters: [any Converter]) -> [Download] {
+        var seen: Set<String> = []
+        return converters.flatMap(\.info.tools).compactMap { if case .download(let download, _) = $0 { download } else { nil } }.filter { seen.insert($0.id).inserted }
+    }
+
     /// The options that work for all the dragged files that any converter understands. A file that already is what
     /// the option makes doesn't stand in the way: with a PDF and a Word file, "PDF" converts the Word file.
     /// Then the options for any file or folder, such as Zip, if they work for everything dragged.

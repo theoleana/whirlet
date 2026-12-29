@@ -1,16 +1,33 @@
 import ConverterCore
 import Foundation
 
-public let converters: [any Converter] = [ExcelToCSV(), CSVToExcel()]
+public let converters: [any Converter] = [ExcelToCSV(), OldExcelToCSV(), CSVToExcel()]
 
-/// Every sheet of a workbook as a CSV file, read by the owner's own copy of LibreOffice without showing it.
-/// It works on a temporary copy with a throwaway profile, so an open LibreOffice window is unaffected.
+/// Every sheet of a workbook as a CSV file, read right here.
 struct ExcelToCSV: FileConverter {
-    var libreOffice = Tool.app(name: "LibreOffice", path: "/Applications/LibreOffice.app/Contents/MacOS/soffice")
+    let info = ConverterInfo(id: "excel-to-csv", option: .csv, accepts: ["xlsx", "xlsm"], produces: ["csv"])
+    /// Dates are written as this Mac's region has them. Tests choose one.
+    static var locale = Locale.current
+
+    func convert(_ file: URL, job: Job) throws -> Output {
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        guard !data.isEmpty else { throw ConversionError.empty }
+        // Workbooks with a password are wrapped in Excel's older format.
+        if data.starts(with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), data.range(of: "EncryptedPackage".data(using: .utf16LittleEndian)!) != nil { throw ConversionError.passwordProtected }
+        guard data.starts(with: [0x50, 0x4B]) else { throw ConversionError.damaged }
+        var book = try WorkbookReader(data, job: job, locale: Self.locale)
+        return try save(book.sheets(), of: file, job)
+    }
+}
+
+/// The older and rarer types, read by LibreOffice without showing it.
+/// It works on a temporary copy with a throwaway profile, so an open LibreOffice window is unaffected.
+struct OldExcelToCSV: FileConverter {
+    var libreOffice = Tool.download(.libreOffice, program: "soffice")
     var timeout: TimeInterval = 180
 
     var info: ConverterInfo {
-        ConverterInfo(id: "excel-to-csv", option: .csv, accepts: ["xlsx", "xlsm", "xlsb", "xls", "ods"], produces: ["csv"], tools: [libreOffice, .system(Self.unzip.path)])
+        ConverterInfo(id: "old-excel-to-csv", option: .csv, accepts: ["xlsb", "xls", "ods"], produces: ["csv"], tools: [libreOffice, .system(Self.unzip.path)])
     }
 
     private static let unzip = URL(fileURLWithPath: "/usr/bin/unzip")
@@ -35,20 +52,11 @@ struct ExcelToCSV: FileConverter {
                 let data = try Data(contentsOf: file)
                 // An empty sheet has only line ends and commas.
                 guard data.contains(where: { ![10, 13, 44].contains($0) }) else { return nil }
-                return (String(file.baseName.dropFirst("book-".count)), Self.marked(CSVTable(lines: data).csv))
-            }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                return (String(file.baseName.dropFirst("book-".count)), CSVTable(lines: data).csv)
+            }
         }
-        guard let first = sheets.first else { throw ConversionError.emptyWorkbook }
-        if sheets.count == 1 { return Output(url: try job.save(first.data, beside: file, type: "csv")) }
-        var output = try job.saveFolder(in: file.deletingLastPathComponent(), name: file.baseName) { save in
-            for sheet in sheets { try save(sheet.data, sheet.name.isEmpty ? "Sheet" : sheet.name, "csv") }
-        }
-        output.note = "\(sheets.count) sheets, each in its own file"
-        return output
+        return try save(sheets, of: file, job)
     }
-
-    /// Excel only recognises accents in a CSV file by this invisible mark. Plain English files don't need it, and some programs trip over it.
-    static func marked(_ data: Data) -> Data { data.contains { $0 > 127 } ? Data([0xEF, 0xBB, 0xBF]) + data : data }
 
     /// LibreOffice tries hard to open anything, even junk. Turn that away first.
     private func checkContents(_ file: URL, _ kind: String, _ job: Job) throws {
@@ -76,6 +84,19 @@ struct ExcelToCSV: FileConverter {
         <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
         </oor:items>
         """
+}
+
+/// One sheet gives one file, several a folder with a file for each.
+private func save(_ sheets: [(name: String, data: Data)], of file: URL, _ job: Job) throws -> Output {
+    // Excel only recognises accents in a CSV file by this invisible mark. Plain English files don't need it, and some programs trip over it.
+    func marked(_ data: Data) -> Data { data.contains { $0 > 127 } ? Data([0xEF, 0xBB, 0xBF]) + data : data }
+    guard let first = sheets.first else { throw ConversionError.emptyWorkbook }
+    if sheets.count == 1 { return Output(url: try job.save(marked(first.data), beside: file, type: "csv")) }
+    var output = try job.saveFolder(in: file.deletingLastPathComponent(), name: file.baseName) { save in
+        for sheet in sheets.sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { try save(marked(sheet.data), sheet.name.isEmpty ? "Sheet" : sheet.name, "csv") }
+    }
+    output.note = "\(sheets.count) sheets, each in its own file"
+    return output
 }
 
 /// A CSV file as a workbook, with real numbers and dates. Anything that could lose something as a number stays text.

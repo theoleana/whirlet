@@ -103,8 +103,8 @@ final class WheelSnapshots: XCTestCase {
         point(solid, 0, 70)
         try capture(solid, over: .stripes, to: "\(folder)/two-reduce-transparency.png")
         for name in [NSAppearance.Name.aqua, .darkAqua] {
-          for kind in ["password", "size", "text", "time", "choice", "picture"] {
-            let question = InputWindow(kind == "choice" ? .choice(title: "Join photos", hint: "How should they be arranged?", choices: [Choice(id: "tall", title: "One long picture", symbol: "rectangle.split.1x2"), Choice(id: "grid", title: "A grid", symbol: "square.grid.2x2")], suggested: "grid") : kind == "picture" ? .pictureSize(presets: [SizePreset(title: "Instagram portrait", width: 1080, height: 1350)], original: (4032, 3024)) : kind == "time" ? .timeRange(title: "Trim", hint: "The same part is kept of each video.", length: 75.46) : kind == "text" ? .text(title: "Add a watermark", hint: "It goes across every page.", suggested: "Confidential", button: "Add Watermark") : kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
+          for kind in ["download", "password", "size", "text", "time", "choice", "picture"] {
+            let question = InputWindow(kind == "download" ? .downloads([.tinyTeX]) : kind == "choice" ? .choice(title: "Join photos", hint: "How should they be arranged?", choices: [Choice(id: "tall", title: "One long picture", symbol: "rectangle.split.1x2"), Choice(id: "grid", title: "A grid", symbol: "square.grid.2x2")], suggested: "grid") : kind == "picture" ? .pictureSize(presets: [SizePreset(title: "Instagram portrait", width: 1080, height: 1350)], original: (4032, 3024)) : kind == "time" ? .timeRange(title: "Trim", hint: "The same part is kept of each video.", length: 75.46) : kind == "text" ? .text(title: "Add a watermark", hint: "It goes across every page.", suggested: "Confidential", button: "Add Watermark") : kind == "size" ? .sizeLimit(hint: "Pictures inside get smaller; text stays sharp.") : .password(title: "Add a password", hint: "Anyone opening the PDF will need it.", confirm: true, button: "Add Password")) { _, _ in }
             question.first.stringValue = "tiger-42"
             question.second.stringValue = "tiger-4"
             question.from.stringValue = "0:12"
@@ -132,8 +132,14 @@ final class WheelSnapshots: XCTestCase {
             func register() throws {}
             func unregister() throws {}
         }
+        let programs = Downloads.folder
+        defer { Downloads.folder = programs }
+        Downloads.folder = FileManager.default.temporaryDirectory.appendingPathComponent("Whirlet programs \(UUID().uuidString)")
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             for kind in ["fresh", "changed"] {
+                for program in kind == "changed" ? [Download.pandoc, .libreOffice] : [] {
+                    try FileManager.default.createDirectory(at: Downloads.folder.appendingPathComponent("\(program.id)-\(program.version)"), withIntermediateDirectories: true)
+                }
                 let suite = "FileConverterTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!, service = Asks()
                 defer { defaults.removePersistentDomain(forName: suite) }
                 let settings = AppSettings(defaults)
@@ -148,7 +154,7 @@ final class WheelSnapshots: XCTestCase {
                     settings.watchedOptions = [.photo: "small-jpg", .pdf: "compress"]
                 }
                 let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(service: service, defaults: defaults, isAllowed: true, build: "x"))
-                for (tab, height) in [(SettingsView.Tab.general, 480.0), (.wheel, 1800), (.folders, 680)] {
+                for (tab, height) in [(SettingsView.Tab.general, 640.0), (.wheel, 1800), (.folders, 680)] {
                     let view = NSHostingView(rootView: SettingsView(model: model, tab: tab))
                     view.setFrameSize(NSSize(width: SettingsWindow.width, height: height))
                     let front = FloatingPanel(size: view.frame.size)

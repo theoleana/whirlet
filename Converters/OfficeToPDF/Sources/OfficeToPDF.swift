@@ -3,10 +3,10 @@ import Foundation
 
 public let converters: [any Converter] = [OfficeToPDF()]
 
-/// Converts office documents with the user's own copy of LibreOffice, without showing it.
+/// Converts office documents with LibreOffice, without showing it.
 /// It works on a temporary copy with a throwaway profile, so an open LibreOffice window is unaffected.
 struct OfficeToPDF: FileConverter {
-    var libreOffice = Tool.app(name: "LibreOffice", path: "/Applications/LibreOffice.app/Contents/MacOS/soffice")
+    var libreOffice = Tool.download(.libreOffice, program: "soffice")
     var timeout: TimeInterval = 120
 
     var info: ConverterInfo {

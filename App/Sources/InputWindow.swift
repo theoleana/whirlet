@@ -42,7 +42,9 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             label.preferredMaxLayoutWidth = 300
             rows.append(label)
         }
-        if let size = request.size {
+        if request.isAgreement {
+            // The hint says it all.
+        } else if let size = request.size {
             rows += sizeRows(size)
         } else if request.time != nil {
             rows += timeRows()
@@ -109,7 +111,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     /// Where typing goes.
-    private var field: NSTextField? { request.choice != nil ? nil : request.picture != nil ? width : request.size != nil ? amount : request.time != nil ? from : request.text != nil ? line : first }
+    private var field: NSTextField? { request.choice != nil || request.isAgreement ? nil : request.picture != nil ? width : request.size != nil ? amount : request.time != nil ? from : request.text != nil ? line : first }
 
     func ask(near point: NSPoint) {
         let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main
@@ -230,6 +232,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     /// What is typed, if it can be used, and otherwise what to say about it.
     private var typed: (answer: InputAnswer?, message: String?) {
+        if request.isAgreement { return (.agreed, nil) }
         if request.size != nil {
             switch SizeQuestion.bytes(from: amount.stringValue) {
             case .success(let bytes): return (.sizeLimit(bytes), nil)
@@ -296,7 +299,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             case .text(let text): trouble = request.text?.check(text)
             case .timeRange(let range): trouble = request.time?.check(range)
             case .pictureSize(let size): trouble = request.picture?.check(size)
-            case .choice, .pages, .areas, .signature: trouble = nil  // These have windows of their own.
+            case .agreed, .choice, .pages, .areas, .signature: trouble = nil  // These have windows of their own.
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.finish != nil else { return }  // Cancelled meanwhile.

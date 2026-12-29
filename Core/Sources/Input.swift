@@ -15,6 +15,8 @@ public struct InputRequest: Sendable {
     public let check: @Sendable (Secret) -> String?
     /// True if the user may leave the password empty.
     public var isOptional = false
+    /// True if this only asks for a yes, with nothing to fill in.
+    public var isAgreement = false
     /// Set if this asks for a size limit.
     public var size: SizeQuestion?
     /// Set if this asks for a line of text.
@@ -40,6 +42,18 @@ public struct InputRequest: Sendable {
     public static func password(title: String, hint: String? = nil, confirm: Bool = false, button: String = "Continue", optional: Bool = false,
                                 check: @escaping @Sendable (Secret) -> String? = { _ in nil }) -> InputRequest {
         InputRequest(title: title, hint: hint, confirm: confirm, button: button, check: check, isOptional: optional)
+    }
+
+    /// Asks before programs are downloaded. The app does this by itself for every `Tool.download`.
+    public static func downloads(_ programs: [Download]) -> InputRequest {
+        let names = programs.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
+        let each = programs.map { program in
+            "\(program.name) \(program.purpose). It's free, made by \(program.maker), and comes from \(program.address.host ?? "")."
+        }
+        let sizes = "Download: \(Download.words(programs.map(\.bytes).reduce(0, +))). Space needed: \(Download.words(programs.map(\.installedBytes).reduce(0, +)))."
+        return InputRequest(title: "This needs \(names)",
+                            hint: (each + [sizes, "Your files stay on this Mac, and the conversion carries on by itself afterwards. You can remove \(programs.count == 1 ? "it" : "them") in Settings."]).joined(separator: "\n\n"),
+                            confirm: false, button: "Download", check: { _ in nil }, isAgreement: true)
     }
 
     /// Asks how big the result may be. The user picks a preset or types a number of MB; `job.sizeLimit()` has it in bytes.
@@ -348,6 +362,7 @@ public enum InputAnswer: Sendable {
     case pictureSize(PictureSize)
     case areas([PageArea])
     case signature(Signature)
+    case agreed
 }
 
 /// A password. Printing, logging or dumping it shows only dots.
