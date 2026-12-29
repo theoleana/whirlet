@@ -22,6 +22,7 @@ prepare() {
   scripts/generate-registry.sh
   scripts/fetch-tools.sh $FC_ONLY
   scripts/build-helpers.sh $FC_ONLY
+  if [[ -z "$FC_ONLY" ]]; then scripts/fetch-sparkle.sh; fi
   export FC_TOOLS_DIR="$ROOT/.build/tools"
 }
 

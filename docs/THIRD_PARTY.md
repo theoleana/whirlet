@@ -28,6 +28,7 @@ These are separate programs that the app starts. They aren't in this repository.
 | [resvg](https://github.com/linebender/resvg) 0.51.0 | SVG drawings | [Apache-2.0 or MIT](https://github.com/linebender/resvg/blob/v0.51.0/LICENSE-MIT), [its libraries](../licences/resvg-rust-libraries.txt) | [resvg](https://github.com/linebender/resvg/tree/v0.51.0) |
 | [Real-ESRGAN ncnn Vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan) 0.2.0, with ncnn, MoltenVK and others | Enlarging photos | [MIT, BSD-3-Clause and Apache-2.0](../licences/realesrgan-0.2.0.txt) | [Program](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/tree/v0.2.0) |
 | The model realesrgan-x4plus from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) 0.2.5.0 | Enlarging photos | [BSD-3-Clause](https://github.com/xinntao/Real-ESRGAN/blob/v0.2.5.0/LICENSE) | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/tree/v0.2.5.0) |
+| [Sparkle](https://sparkle-project.org) 2.11.1 | Updating the app | [MIT and others](../licences/sparkle-2.11.1.txt) | [Sparkle](https://github.com/sparkle-project/Sparkle/tree/2.11.1) |
 
 7-Zip's RAR code may not be used to make a program that creates RAR files. This app only opens them.
 

@@ -9,6 +9,7 @@ final class SettingsModel: ObservableObject {
     private let login: LoginItem
     private let signatures: SignatureStore?
     private var signaturePad: SignaturePadWindow?
+    private let updates: Updates?
 
     @Published private(set) var saveFolder: URL?
     @Published private(set) var isFolderUsable = true
@@ -24,11 +25,12 @@ final class SettingsModel: ObservableObject {
     /// Replaced in tests.
     var pickFolder: () -> URL? = SettingsModel.askForFolder
 
-    init(catalog: Catalog, settings: AppSettings, login: LoginItem, signatures: SignatureStore? = nil) {
+    init(catalog: Catalog, settings: AppSettings, login: LoginItem, signatures: SignatureStore? = nil, updates: Updates? = nil) {
         choices = catalog.choices
         self.settings = settings
         self.login = login
         self.signatures = signatures
+        self.updates = updates
         refresh()
     }
 
@@ -45,6 +47,15 @@ final class SettingsModel: ObservableObject {
         hasUses = !settings.uses.isEmpty
         loginState = login.state
         hasSignature = signatures?.isThere ?? false
+    }
+
+    var canUpdate: Bool { updates != nil }
+    var updatesAutomatically: Bool {
+        get { updates?.isAutomatic ?? false }
+        set {
+            objectWillChange.send()
+            updates?.isAutomatic = newValue
+        }
     }
 
     func saveBesideOriginals() {
@@ -133,6 +144,13 @@ struct SettingsView: View {
                 if let words = loginWords { note(words, warning: model.loginState == .needsApproval || model.loginProblem != nil) }
                 if model.loginState == .needsApproval {
                     Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                }
+            }
+            if model.canUpdate {
+                Section("Updates") {
+                    Toggle("Check for updates once a day", isOn: $model.updatesAutomatically)
+                    Text("This asks GitHub for the newest version, and is the only thing \(Build.name) uses the internet for. You're asked before anything is installed.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             Section("Save results") {

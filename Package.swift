@@ -51,8 +51,11 @@ targets.append(.target(
 targets.append(.executableTarget(
     name: "CheckConverters", dependencies: ["ConverterCore", "ConverterRegistry"], path: "Tools/CheckConverters"))
 if only.isEmpty {
+    // Updates for the app. Put there by scripts/fetch-sparkle.sh.
+    targets.append(.binaryTarget(name: "Sparkle", path: "Generated/Sparkle/Sparkle.xcframework"))
     targets.append(.executableTarget(
-        name: "FileConverter", dependencies: ["ConverterCore", "ConverterRegistry"], path: "App/Sources"))
+        name: "FileConverter", dependencies: ["ConverterCore", "ConverterRegistry", "Sparkle"], path: "App/Sources",
+        linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]))
     targets.append(.testTarget(
         name: "FileConverterTests", dependencies: ["FileConverter", "ConverterRegistry", "TestKit"] + shared, path: "App/Tests"))
 }

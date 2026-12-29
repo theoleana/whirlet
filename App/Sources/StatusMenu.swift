@@ -10,6 +10,8 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
     }
 
     var contents: () -> Contents = { Contents() }
+    /// Nil if this copy can't be updated.
+    var onUpdate: (() -> Void)?
     var onUndo = {}, onSettings = {}, onShowRunning = {}
 
     init() {
@@ -32,6 +34,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
         addItem(withTitle: "Drag a file and hold \(Build.key)", action: nil, keyEquivalent: "").isEnabled = false
         addItem(.separator())
         add("Settings…", #selector(settingsChosen), ",")
+        if onUpdate != nil { add("Check for Updates…", #selector(updateChosen), "") }
         addItem(withTitle: "Quit \(Build.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
@@ -47,5 +50,6 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
 
     @objc private func undoChosen() { onUndo() }
     @objc private func showChosen() { onShowRunning() }
+    @objc private func updateChosen() { onUpdate?() }
     @objc private func settingsChosen() { onSettings() }
 }

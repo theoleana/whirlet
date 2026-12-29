@@ -29,6 +29,7 @@ EOF
 FC_RELEASE=1 scripts/build.sh --release
 work="$(mktemp -d "$ROOT/.build/dmg.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+echo "Updates itself from: $(plutil -extract SUFeedURL raw build/Whirlet.app/Contents/Info.plist 2>/dev/null || echo "nowhere (FC_UPDATE_FEED was not set)")"
 mv build/Whirlet.app "$work/"
 ln -s /Applications "$work/Applications"
 cp -R "$work/Whirlet.app/Contents/Resources/Licences" "$work/Licences"

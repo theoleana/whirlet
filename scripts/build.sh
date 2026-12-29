@@ -17,10 +17,11 @@ swiftpm build -c release --product FileConverter
 # Put it together out of sight, then swap it in, so a failed build never leaves half an app.
 new="$ROOT/.build/new.app"
 rm -rf "$new"
-mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" build
+mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" "$new/Contents/Frameworks" build
 cp "$(swiftpm build -c release --show-bin-path)/FileConverter" "$new/Contents/MacOS/"
 # The compiler notes the full path of every source file, and with it the name of whoever builds the app. Leave that out.
 strip -S "$new/Contents/MacOS/FileConverter" 2>/dev/null
+cp -R "$(swiftpm build -c release --show-bin-path)/Sparkle.framework" "$new/Contents/Frameworks/"
 cp App/Resources/Info.plist "$new/Contents/"
 scripts/make-icon.sh "$new/Contents/Resources/AppIcon.icns"
 if [[ -n "$(ls "$FC_TOOLS_DIR")" ]]; then cp -Rc "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools" 2>/dev/null || cp -R "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools"; fi
@@ -34,6 +35,11 @@ plutil -replace CFBundleName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$id" "$new/Contents/Info.plist"
 plutil -insert FCDevelopmentBuild -bool "$development" "$new/Contents/Info.plist"
+# Only a release that is given the address of its list of versions can update itself. See docs/RELEASING.md.
+if [[ "$development" == false && -n "${FC_UPDATE_FEED:-}" ]]; then
+  [[ "$FC_UPDATE_FEED" == https://* ]] || fail "FC_UPDATE_FEED must start with https://."
+  plutil -insert SUFeedURL -string "$FC_UPDATE_FEED" "$new/Contents/Info.plist"
+fi
 # Finder should offer only the real app.
 if [[ "$development" == true ]]; then plutil -remove NSServices "$new/Contents/Info.plist"; fi
 plutil -insert FCCommit -string "$(git rev-parse --short HEAD)$([[ -z "$(git status --porcelain)" ]] || echo "+")" "$new/Contents/Info.plist"

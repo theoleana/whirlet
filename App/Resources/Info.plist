@@ -23,6 +23,14 @@
 			<key>NSRequiredContext</key><dict/>
 		</dict>
 	</array>
+	<key>SUPublicEDKey</key><string>iT38FeRRBHziWSJXND9BXxA9fOSiz5PJ17uj9kkDmdo=</string>
+	<key>SURequireSignedFeed</key><true/>
+	<key>SURequireFeedBundleIdentifier</key><true/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
+	<key>SUPromptUserOnFirstLaunch</key><true/>
+	<key>SUScheduledCheckInterval</key><integer>86400</integer>
+	<key>SUAllowsAutomaticUpdates</key><false/>
+	<key>SUEnableSystemProfiling</key><false/>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSDesktopFolderUsageDescription</key><string>To read the files you drop and save the results.</string>

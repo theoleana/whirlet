@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var openCount = 0
     private let menu = StatusMenu()
     private let finder = FinderService()
+    private let updates = Updates()
     private let settings = AppSettings(.standard)
     /// How often each option was used up to when the app started. Not brought up to date after each drop, so that
     /// options don't change places while someone is getting used to them.
@@ -49,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = finder
         quitOnSignal()
         login.appStarted()
+        updates?.start()
         if !Self.wasOpenedAtLogin { showWelcome() }
     }
 
@@ -254,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         menu.onUndo = { [weak self] in self?.undo() }
         menu.onShowRunning = { [weak self] in self?.showRunning() }
+        if let updates { menu.onUpdate = { updates.check() } }
         menu.onSettings = { [weak self] in self?.openSettings() }
         menu.rebuild()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -263,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openSettings() {
-        let window = settingsWindow ?? SettingsWindow(model: SettingsModel(catalog: catalog, settings: settings, login: login, signatures: .own))
+        let window = settingsWindow ?? SettingsWindow(model: SettingsModel(catalog: catalog, settings: settings, login: login, signatures: .own, updates: updates))
         settingsWindow = window
         window.open()
     }
