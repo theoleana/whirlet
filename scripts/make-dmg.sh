@@ -39,10 +39,11 @@ Installing Whirlet $version (Apple silicon, macOS 14 or later)
 1. Drag Whirlet onto the Applications folder in this window.
 2. Open Whirlet from Applications. macOS says it can't check the app, because it isn't registered with Apple. Click Done.
 3. Open System Settings, then Privacy & Security. Scroll down, and click Open Anyway beside the message about Whirlet.
-   You need this once for each version.
+   You need this only for versions you download by hand, not for updates that Whirlet installs.
 
 Whirlet has no window: look for its icon in the menu bar. To use it, drag files in Finder, hold Shift, and drop them on the wheel.
 It opens when you log in. You can switch that off in its Settings.
+Whirlet asks whether it may look for new versions by itself. It contacts GitHub only for that, and never uploads your files.
 
 Help and source code: https://github.com/theoleana/whirlet
 EOF

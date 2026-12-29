@@ -20,10 +20,12 @@ PDF to Word, video to MP3 and much more. The converted copy appears next to the 
   <img src="docs/images/demo.gif" width="760" alt="Three HEIC photos are dragged onto the wheel and dropped on JPG. Three JPG copies appear next to them.">
 </p>
 
-- **Private.** Files are converted on your Mac and never uploaded. There is no account.
+- **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet contacts GitHub only to look for new versions and
+  download them, and asks first whether it may check by itself.
 - **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`.
 - **Only what fits.** The wheel shows what works for the files you are dragging.
 - **Many files at once.** Drop a whole selection, and undo the last drop from the menu bar.
+- **By itself, if you like.** Choose a folder to watch, and new files in it are converted as they arrive.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/wheels-dark.png">
@@ -58,10 +60,13 @@ You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
 1. Download **Whirlet.dmg** from the [latest release](https://github.com/theoleana/whirlet/releases/latest), open it, and drag Whirlet onto the
    Applications folder.
 2. Open Whirlet from Applications. macOS says it can't check the app, because Whirlet isn't registered with Apple. Click **Done**.
-3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside the message about Whirlet. You need this once
-   for each version.
+3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside the message about Whirlet. You need this
+   only for versions you download by hand, not for updates that Whirlet installs.
 
 Whirlet has no window: look for its icon in the menu bar. It opens when you log in, which you can switch off in its Settings.
+
+**Updates:** Whirlet can look for a new version once a day, and asks before it installs one. You can also choose **Check for Updates…** in its
+menu. Versions 1.0 and 1.1 can't do this, so download the latest version by hand once.
 
 ### Or build it yourself
 
@@ -75,7 +80,7 @@ scripts/release.sh
 ```
 
 This downloads the [open source programs](docs/THIRD_PARTY.md) the app uses, builds it, puts it in the Applications folder of your home folder
-and opens it. To update, run `git pull` and `scripts/release.sh` again. macOS may then ask again for access to your folders.
+and opens it. A copy you build yourself doesn't look for updates. To update it, run `git pull` and `scripts/release.sh` again. macOS may then ask again for access to your folders.
 
 ## Use
 
@@ -84,6 +89,9 @@ and opens it. To update, run `git pull` and `scripts/release.sh` again. macOS ma
 3. Drop the files on a slice. With many choices, point at a group first and its choices open around it.
 
 You can also right-click files in Finder and choose **Convert with Whirlet…**. In Settings, star the options you use most to see them first.
+
+To convert files without dragging them, choose a **watched folder** in Settings and what each kind of file should become. Files you add from then
+on are converted by themselves, and the originals stay as they are. Files that need an answer from you, such as a password, are left for the wheel.
 
 To cancel, press Escape or drop on the middle. The menu bar icon has **Undo** for the last drop, and **Settings** for where results go, what
 the wheel shows and whether the app opens when you log in.
