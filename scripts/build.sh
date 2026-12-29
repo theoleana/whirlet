@@ -19,6 +19,8 @@ new="$ROOT/.build/new.app"
 rm -rf "$new"
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" build
 cp "$(swiftpm build -c release --show-bin-path)/FileConverter" "$new/Contents/MacOS/"
+# The compiler notes the full path of every source file, and with it the name of whoever builds the app. Leave that out.
+strip -S "$new/Contents/MacOS/FileConverter" 2>/dev/null
 cp App/Resources/Info.plist "$new/Contents/"
 scripts/make-icon.sh "$new/Contents/Resources/AppIcon.icns"
 if [[ -n "$(ls "$FC_TOOLS_DIR")" ]]; then cp -Rc "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools" 2>/dev/null || cp -R "$FC_TOOLS_DIR" "$new/Contents/Resources/Tools"; fi
@@ -36,6 +38,7 @@ plutil -insert FCDevelopmentBuild -bool "$development" "$new/Contents/Info.plist
 if [[ "$development" == true ]]; then plutil -remove NSServices "$new/Contents/Info.plist"; fi
 plutil -insert FCCommit -string "$(git rev-parse --short HEAD)$([[ -z "$(git status --porcelain)" ]] || echo "+")" "$new/Contents/Info.plist"
 xattr -cr "$new"
+if grep -rqaF "$HOME/" "$new"; then fail "The app contains the path of your home folder."; fi
 codesign --force --sign - "$new"
 codesign --verify --strict "$new"
 # The app must have every tool inside, whatever is in the build folder.
