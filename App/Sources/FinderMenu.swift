@@ -16,6 +16,17 @@ final class FinderService: NSObject {
     }
 }
 
+/// Asks macOS to read the Service again, once for each new version. Without this, macOS can keep the entry of the version before.
+enum ServiceRefresh {
+    static let key = "servicesRefreshedForVersion"
+
+    static func afterUpdate(to version: String?, settings: UserDefaults, refresh: () -> Void = NSUpdateDynamicServices) {
+        guard let version, settings.string(forKey: key) != version else { return }
+        settings.set(version, forKey: key)
+        refresh()
+    }
+}
+
 /// The keyboard shortcut of the Service. Only macOS can change it, in System Settings; this reads what is set there.
 enum FinderShortcut {
     /// Such as "⌃⌘W"; nil if it was switched off, or if macOS doesn't know it (see `isMissing`).

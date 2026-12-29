@@ -147,4 +147,20 @@ final class FinderMenuTests: XCTestCase {
         XCTAssertEqual(FinderShortcut.words(old, status: ["key_equivalent": "^@w"]), "⌃⌘W")
         XCTAssertNil(FinderShortcut.words(old, status: nil))
     }
+
+    /// With a stand-in: tests never touch macOS's real list.
+    func testServicesAreRefreshedOncePerVersion() throws {
+        let name = "FileConverterTests.\(UUID().uuidString)", settings = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { settings.removePersistentDomain(forName: name) }
+        var count = 0
+        func start(_ version: String?) { ServiceRefresh.afterUpdate(to: version, settings: settings) { count += 1 } }
+        start(nil)
+        XCTAssertEqual(count, 0)
+        start("7")
+        start("7")
+        XCTAssertEqual(count, 1)
+        start("8")
+        start("8")
+        XCTAssertEqual(count, 2)
+    }
 }

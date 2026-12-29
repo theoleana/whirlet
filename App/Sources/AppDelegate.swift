@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watcher.start()
         finder.onFiles = { [weak self] in self?.chooseForSelected($0) }
         NSApp.servicesProvider = finder
+        ServiceRefresh.afterUpdate(to: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String, settings: .standard)
         quitOnSignal()
         login.appStarted()
         updates?.start()
