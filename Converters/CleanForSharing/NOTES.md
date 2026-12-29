@@ -6,7 +6,7 @@
   message names them under "Still inside". Only the names and dates on comments and changes go: people become "Author 1", "Author 2".
 - The result is cleaned once more before saving. If that still finds something, nothing is saved. A file without hidden details gives no copy.
 - If a removed name is still in the text or in the file's name, the message says so, without repeating the name.
-- "No location" in Photos stays beside it, for people who want to keep the date and camera.
+- "No location" in Photos sits beside it, for people who want to keep the date and camera.
 
 How it works:
 

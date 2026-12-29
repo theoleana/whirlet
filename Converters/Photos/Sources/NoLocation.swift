@@ -6,7 +6,7 @@ import ImageIO
 struct NoLocation: FileConverter {
     let info = ConverterInfo(
         id: "no-location", option: WheelOption(id: "no-location", title: "No location", symbol: "location.slash", order: 240,
-                                               failureTitle: "Couldn't remove the location from {files}", group: .tools),
+                                               failureTitle: "Couldn't remove the location from {files}", group: .privacy),
         // Only types whose result can be checked.
         accepts: ["jpg", "jpeg", "jpe", "heic", "heif", "png", "tif", "tiff", "webp"], produces: ["jpg", "jpeg", "jpe", "heic", "heif", "png", "tif", "tiff", "webp"],
         tools: [Self.webpmux])

@@ -134,26 +134,34 @@ final class MessagePanel: FloatingPanel {
     private(set) var shareButton: NSButton?
     private var seconds: TimeInterval?
     private var isSharing = false
+    private(set) var warnings: [String] = []
 
     /// With `share`, there is a Share button. The message then stays while the pointer is on it or the list of ways to share is open.
     func show(_ feedback: Feedback, symbol: String, near point: NSPoint, for seconds: TimeInterval?, share: ShareOffer? = nil) {
         hideTimer?.invalidate()
         isSharing = false
         offer = share
+        warnings = feedback.warnings
+        let close = warnings.isEmpty ? nil : PanelButton("Close", target: self, action: #selector(closePressed))
         shareButton = share.map { $0.isSuggested ? PanelButton("Share…", .main, target: self, action: #selector(sharePressed)) : PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(sharePressed)) }
         shareButton?.setAccessibilityLabel(share.map { "Share \(ShareOffer.name($0.files))" })
         shareButton?.toolTip = shareButton?.accessibilityLabel()
         self.seconds = seconds.map { share == nil ? $0 : max($0, share?.isSuggested == true ? 15 : 5) }
         working = nil
-        isMovableByWindowBackground = false
-        let content = Self.makeView(feedback, symbol: symbol, button: shareButton)
+        isMovableByWindowBackground = !warnings.isEmpty
+        let content = Self.makeView(feedback, symbol: symbol, buttons: [shareButton, close].compactMap { $0 })
         contentView = content
         if share != nil { content.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)) }
         setContentSize(content.fittingSize)
         show(near: point)
         invalidateShadow()
         hide(after: self.seconds)
+        if !warnings.isEmpty, let app = NSApp {
+            NSAccessibility.post(element: app, notification: .announcementRequested, userInfo: [.announcement: ([feedback.title] + warnings).joined(separator: ". "), .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
     }
+
+    @objc private func closePressed() { orderOut(nil) }
 
     var isStaying: Bool { hideTimer?.isValid != true }
 
@@ -176,17 +184,18 @@ final class MessagePanel: FloatingPanel {
         hideTimer?.invalidate()
         isSharing = true
         let previous = NSWorkspace.shared.frontmostApplication
-        offer.sheet.show(files, from: shareButton) { [weak self] isChosen in
+        // Beside a warning, never over it.
+        offer.sheet.show(files, from: warnings.isEmpty ? shareButton : contentView ?? shareButton) { [weak self] isChosen in
             guard let self, self.isSharing, self.shareButton === shareButton else { return }
             self.isSharing = false
-            self.orderOut(nil)
+            if self.warnings.isEmpty { self.orderOut(nil) }
             // The list made this app the active one.
             if !isChosen, NSApp?.isActive == true, let previous, previous.processIdentifier != getpid() { previous.activate() }
         }
     }
 
-    /// Click a finished message to dismiss it. A working one has buttons for that.
-    override func mouseDown(with event: NSEvent) { if isSharing { return } else if working == nil { orderOut(nil) } else { super.mouseDown(with: event) } }
+    /// Click a finished message to dismiss it. A working one has buttons for that, and so has a warning.
+    override func mouseDown(with event: NSEvent) { if isSharing { return } else if working == nil, warnings.isEmpty { orderOut(nil) } else { super.mouseDown(with: event) } }
 
     /// Set while this shows work in progress.
     private(set) var working: WorkingView?
@@ -195,7 +204,7 @@ final class MessagePanel: FloatingPanel {
     /// If nothing was reported after `patience` seconds, it adds that this can take a while.
     func showWorking(_ title: String, near point: NSPoint, patience: TimeInterval = 6, onStop: @escaping () -> Void = {}) {
         hideTimer?.invalidate()
-        (offer, shareButton, isSharing) = (nil, nil, false)
+        (offer, shareButton, isSharing, warnings) = (nil, nil, false, [])
         let view = WorkingView(title: title)
         view.onStop = onStop
         view.onHide = { [weak self] in self?.orderOut(nil) }
@@ -209,7 +218,7 @@ final class MessagePanel: FloatingPanel {
         hideTimer = Timer.scheduledTimer(withTimeInterval: patience, repeats: false) { [weak view] _ in view?.becomePatient() }
     }
 
-    static func makeView(_ feedback: Feedback, symbol: String, button: NSButton? = nil) -> NSView {
+    static func makeView(_ feedback: Feedback, symbol: String, buttons: [NSButton] = []) -> NSView {
         let icon = Badge(symbol, isFailure: feedback.isFailure)
         icon.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -226,7 +235,8 @@ final class MessagePanel: FloatingPanel {
             field.widthAnchor.constraint(equalToConstant: width).isActive = true
             return field
         }
-        let text = NSStackView(views: [title] + lines)
+        let warnings = feedback.warnings.isEmpty ? [] : [WarningBox(feedback.warnings)]
+        let text = NSStackView(views: [title] + warnings + lines)
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = 4
@@ -249,19 +259,70 @@ final class MessagePanel: FloatingPanel {
             shrink,
             title.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
         ])
-        if let button {
-            button.translatesAutoresizingMaskIntoConstraints = false
-            background.addSubview(button)
+        if !buttons.isEmpty {
+            let column = NSStackView(views: buttons)
+            column.orientation = .vertical
+            column.spacing = 6
+            column.translatesAutoresizingMaskIntoConstraints = false
+            background.addSubview(column)
+            let width = buttons.map(\.intrinsicContentSize.width).max()!
+            for button in buttons {
+                button.translatesAutoresizingMaskIntoConstraints = false
+                NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: width), button.heightAnchor.constraint(equalToConstant: button.intrinsicContentSize.height)])
+            }
             NSLayoutConstraint.activate([
-                button.leadingAnchor.constraint(equalTo: text.trailingAnchor, constant: 12), button.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -14),
-                button.centerYAnchor.constraint(equalTo: background.centerYAnchor), button.topAnchor.constraint(greaterThanOrEqualTo: background.topAnchor, constant: 10),
-                button.widthAnchor.constraint(equalToConstant: button.intrinsicContentSize.width), button.heightAnchor.constraint(equalToConstant: button.intrinsicContentSize.height),
+                column.leadingAnchor.constraint(equalTo: text.trailingAnchor, constant: 12), column.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -14),
+                column.centerYAnchor.constraint(equalTo: background.centerYAnchor), column.topAnchor.constraint(greaterThanOrEqualTo: background.topAnchor, constant: 10),
             ])
         } else {
             text.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -18).isActive = true
         }
         background.setFrameSize(background.fittingSize)
         return GlassBackground.wrap(background, cornerRadius: WashView.radius)
+    }
+}
+
+/// What someone should know before passing a result on. All of it can be read: a long list scrolls.
+final class WarningBox: NSView {
+    static let width: CGFloat = 320, tallest: CGFloat = 240
+    let scroll = NSScrollView()
+    let label: NSTextField
+
+    init(_ warnings: [String]) {
+        label = NSTextField(wrappingLabelWithString: warnings.joined(separator: "\n"))
+        super.init(frame: .zero)
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.textColor = .labelColor
+        label.isSelectable = false
+        label.setAccessibilityLabel("Warning. " + warnings.joined(separator: ". "))
+        let needed = height(Self.width - 46), shown = min(needed, Self.tallest)
+        scroll.frame = NSRect(x: 36, y: 8, width: Self.width - 42, height: shown)
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = needed > shown
+        scroll.autohidesScrollers = false
+        scroll.scrollerStyle = needed > shown ? .legacy : .overlay
+        let inside = scroll.contentSize.width - 4  // Less with a scroll bar.
+        label.frame = NSRect(x: 0, y: 0, width: inside, height: height(inside))
+        scroll.documentView = label
+        label.scroll(NSPoint(x: 0, y: label.isFlipped ? 0 : label.frame.height))
+        let sign = NSImageView(image: Look.icon("exclamationmark.triangle.fill", 14, .bold, .systemOrange) ?? NSImage())
+        sign.frame = NSRect(x: 9, y: shown - 10, width: 20, height: 18)
+        [scroll, sign].forEach(addSubview)
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: Self.width).isActive = true
+        heightAnchor.constraint(equalToConstant: shown + 16).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func height(_ width: CGFloat) -> CGFloat { ceil(label.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 100_000)).height) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
+        NSColor.systemOrange.withAlphaComponent(0.18).setFill()
+        path.fill()
+        (Look.isContrastWanted ? NSColor.labelColor : NSColor.systemOrange.withAlphaComponent(0.6)).setStroke()
+        path.stroke()
     }
 }
 

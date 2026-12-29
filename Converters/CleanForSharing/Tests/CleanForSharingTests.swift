@@ -48,7 +48,7 @@ final class CleanForSharingTests: ConverterTestCase {
             XCTAssertEqual(after.1, 6, "\(ext): it lies on its side")
             XCTAssertNil(after.2[kCGImagePropertyGPSDictionary], ext)
             assertGone(["Rotterdam", "Graduation", "Lens Zebra", "Kamerawerk", "Paintbox", "Morgan", "2026:03:14", "Quagga"], clean, ext)
-            for word in ["location", "names", "dates", "camera details"] { XCTAssertTrue(result.note?.contains(word) == true, "\(ext): \(result.note ?? "")") }
+            for word in ["location", "names", "dates", "camera details"] { XCTAssertTrue(result.words?.contains(word) == true, "\(ext): \(result.words ?? "")") }
             expectFailure(.alreadyClean, result.url)
         }
     }
@@ -57,7 +57,7 @@ final class CleanForSharingTests: ConverterTestCase {
         for (ext, type) in [("jpg", UTType.jpeg), ("png", .png), ("heic", .heic)] {
             let result = try output(save(photo(type, orientation: 1, details: false) + Data("a film of Morgan".utf8), "plain.\(ext)"))
             assertGone(["Morgan"], try Data(contentsOf: result.url), ext)
-            XCTAssertTrue(result.note?.contains("extra picture or video data") == true, result.note ?? "")
+            XCTAssertTrue(result.words?.contains("extra picture or video data") == true, result.words ?? "")
         }
     }
 
@@ -154,14 +154,14 @@ final class CleanForSharingTests: ConverterTestCase {
         XCTAssertEqual(document.components(separatedBy: "fldLock").count, 2)
         for name in parts.keys where name.hasSuffix(".xml") || name.hasSuffix(".rels") { XCTAssertNoThrow(try XMLDocument(data: parts[name]!), name) }
         XCTAssertFalse(String(decoding: parts["word/_rels/document.xml.rels"]!, as: UTF8.self).contains("customXml"))
-        let note = try XCTUnwrap(result.note)
+        let note = try XCTUnwrap(result.words)
         for words in ["names", "company", "dates", "edit history", "location", "2 comments", "tracked changes", "hidden text"] { XCTAssertTrue(note.contains(words), "\(words): \(note)") }
         expectFailure(ConversionError("it has no hidden details to remove, but it does have 2 comments, tracked changes, with the old wording and hidden text"), result.url)
     }
 
     func testANameInTheTextIsMentioned() throws {
-        XCTAssertTrue(try XCTUnwrap(output(word(body: "<w:p><w:r><w:t>By Mor</w:t></w:r><w:r><w:t>gan Example</w:t></w:r></w:p>")).note).contains("a removed name in the text"))
-        XCTAssertTrue(try XCTUnwrap(output(word(body: "<w:p/>", name: "CV Morgan Example.docx")).note).contains("file's own name"))
+        XCTAssertTrue(try XCTUnwrap(output(word(body: "<w:p><w:r><w:t>By Mor</w:t></w:r><w:r><w:t>gan Example</w:t></w:r></w:p>")).words).contains("a removed name in the text"))
+        XCTAssertTrue(try XCTUnwrap(output(word(body: "<w:p/>", name: "CV Morgan Example.docx")).words).contains("file's own name"))
     }
 
     func testExcelAndTheWorkbookBehindAChart() throws {
@@ -180,7 +180,7 @@ final class CleanForSharingTests: ConverterTestCase {
         for (name, data) in clean { assertGone(["Morgan", "morgan", "Robin"], data, name) }
         XCTAssertTrue(String(decoding: clean["xl/worksheets/sheet1.xml"]!, as: UTF8.self).contains("<v>42</v></c></row></sheetData><pageSetup orientation=\"portrait\"/>"))
         XCTAssertTrue(String(decoding: clean["xl/comments1.xml"]!, as: UTF8.self).contains("tc={12}"))
-        for words in ["folder names", "1 comment", "1 hidden sheet", "hidden rows or columns"] { XCTAssertTrue(result.note?.contains(words) == true, "\(words): \(result.note ?? "")") }
+        for words in ["folder names", "1 comment", "1 hidden sheet", "hidden rows or columns"] { XCTAssertTrue(result.words?.contains(words) == true, "\(words): \(result.words ?? "")") }
 
         let slides: [String: Data] = [
             "[Content_Types].xml": Data((types + "</Types>").utf8), "_rels/.rels": Data(relations([]).utf8),
@@ -197,7 +197,7 @@ final class CleanForSharingTests: ConverterTestCase {
         let book = try Archive(cleanDeck["ppt/embeddings/book.xlsx"]!)
         XCTAssertFalse(book.contains("docProps/core.xml"))
         XCTAssertTrue(String(decoding: cleanDeck["ppt/slides/slide1.xml"]!, as: UTF8.self).contains("descr=\"cat.png\""))
-        for words in ["1 slide with speaker notes", "1 hidden slide", "1 cropped picture", "1 embedded file"] { XCTAssertTrue(deck.note?.contains(words) == true, "\(words): \(deck.note ?? "")") }
+        for words in ["1 slide with speaker notes", "1 hidden slide", "1 cropped picture", "1 embedded file"] { XCTAssertTrue(deck.words?.contains(words) == true, "\(words): \(deck.words ?? "")") }
     }
 
     // MARK: PDF
@@ -262,7 +262,7 @@ final class CleanForSharingTests: ConverterTestCase {
         XCTAssertNotNil(page.annotations.first { $0.url?.host == "example.com" })
         XCTAssertEqual(page.annotations.first { $0.type == "Text" }?.contents, "Note (text)")
         XCTAssertEqual(page.annotations.first { $0.type == "Text" }?.userName, "Author 1")
-        for words in ["names", "location", "edit history", "1 comment", "hidden layers", "1 attached file"] { XCTAssertTrue(result.note?.contains(words) == true, "\(words): \(result.note ?? "")") }
+        for words in ["names", "location", "edit history", "1 comment", "hidden layers", "1 attached file"] { XCTAssertTrue(result.words?.contains(words) == true, "\(words): \(result.words ?? "")") }
         XCTAssertThrowsError(try output(result.url))  // Nothing left to remove.
     }
 
@@ -289,4 +289,9 @@ final class CleanForSharingTests: ConverterTestCase {
         expectFailure(.signed, signed)
         XCTAssertEqual(try names, before)
     }
+}
+
+private extension Output {
+    /// Everything the message says.
+    var words: String? { ([note].compactMap { $0 } + stillInside).joined(separator: ". ") }
 }

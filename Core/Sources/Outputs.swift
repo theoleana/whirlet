@@ -6,11 +6,14 @@ public struct Output: Equatable {
     public var fileCount = 1
     /// Shown under the success message, such as "4 MB → 1 MB".
     public var note: String?
+    /// What might still give something away, such as "3 comments". The message shows it first, all of it, and stays until it is closed.
+    public var stillInside: [String]
 
-    public init(url: URL, fileCount: Int = 1, note: String? = nil) {
+    public init(url: URL, fileCount: Int = 1, note: String? = nil, stillInside: [String] = []) {
         self.url = url
         self.fileCount = fileCount
         self.note = note
+        self.stillInside = stillInside
     }
 }
 

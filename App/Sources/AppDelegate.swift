@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastDrop: UndoRecord?
     /// What the most recent drop made, for sharing. Never from the watched folder.
     private var lastResult: [URL] = []
+    private var lastWarnings: [String] = []
     private let shareSheet: ShareSheet = SystemShareSheet()
     private var isUndoing = false
     private var quitWhenDone = false
@@ -197,10 +198,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Opens macOS's list of ways to share. Whatever happens there, the files stay as they are, and Undo has nothing to do with it.
-    private func share(_ files: [URL], near place: NSPoint) {
+    /// A warning is read first; then the person presses Share.
+    private func share(_ files: [URL], warnings: [String] = [], near place: NSPoint) {
         let offer = ShareOffer(files: files, sheet: shareSheet)
-        message.show(Feedback(title: "Share \(ShareOffer.name(files))"), symbol: "square.and.arrow.up", near: place, for: nil, share: offer)
-        message.sharePressed()
+        message.show(Feedback(title: "Share \(ShareOffer.name(files))", warnings: warnings), symbol: "square.and.arrow.up", near: place, for: nil, share: offer)
+        if warnings.isEmpty { message.sharePressed() }
     }
 
     private func ask(_ request: InputRequest, near place: NSPoint, then use: @escaping (InputAnswer?) -> Void) {
@@ -295,9 +297,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 entry.message.show(
                     feedback,
                     symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : job.isCancelled ? "xmark.circle.fill" : "checkmark.circle.fill",
-                    near: NSPoint(x: frame.midX, y: frame.midY), for: feedback.isFailure || job.missedFolder ? 8 : (feedback.details.isEmpty ? 2.5 : 4),
+                    near: NSPoint(x: frame.midX, y: frame.midY), for: !feedback.warnings.isEmpty ? (isWatched ? 20 : nil) : feedback.isFailure || job.missedFolder ? 8 : (feedback.details.isEmpty ? 2.5 : 4),
                     share: isWatched || job.isCancelled || job.saved.isEmpty ? nil : ShareOffer(files: job.saved.map(\.url), isSuggested: suggestsSharing, sheet: self.shareSheet))
-                if !isWatched, !job.saved.isEmpty { self.lastResult = job.saved.map(\.url) }
+                if !isWatched, !job.saved.isEmpty { (self.lastResult, self.lastWarnings) = (job.saved.map(\.url), feedback.warnings) }
                 self.running.removeAll { $0 === entry }
                 if self.folderWatcher != nil { self.watched.made(job.saved) }
                 if isWatched, !job.isCancelled { results.filter { (try? $0.outcome.get()) == nil }.forEach { self.folderWatcher?.couldNotUse($0.source) } }
@@ -357,7 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.onUndo = { [weak self] in self?.undo() }
         menu.onShare = { [weak self] in
             guard let self else { return }
-            self.share(self.lastResult.filter { FileManager.default.fileExists(atPath: $0.path) }, near: Self.corner)
+            self.share(self.lastResult.filter { FileManager.default.fileExists(atPath: $0.path) }, warnings: self.lastWarnings, near: Self.corner)
         }
         menu.onShowRunning = { [weak self] in self?.showRunning() }
         if let updates { menu.onUpdate = { updates.check() } }

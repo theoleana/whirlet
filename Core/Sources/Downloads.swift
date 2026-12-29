@@ -218,6 +218,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate {
     private var handle: FileHandle?
     private var checksum = SHA256(), received: Int64 = 0
     private var failure: Error?
+    private var isAnswered = false
 
     init(_ program: Download, to file: URL, _ job: Job) { (self.program, self.file, self.job) = (program, file, job) }
 
@@ -257,6 +258,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate {
             failure = ConversionError.sourceDown(program)
             return completionHandler(.cancel)
         }
+        isAnswered = true
         completionHandler(.allow)
     }
 
@@ -279,8 +281,9 @@ private final class Transfer: NSObject, URLSessionDataDelegate {
         if failure == nil, let error = error as? URLError {
             switch error.code {
             case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: failure = ConversionError.offline(program)
-            case .networkConnectionLost, .timedOut: failure = received > 0 ? ConversionError.cutOff(program) : ConversionError.sourceDown(program)
-            default: failure = ConversionError.sourceDown(program)
+            case .networkConnectionLost: failure = ConversionError.cutOff(program)
+            // Once the website has answered well, whatever goes wrong is the connection, even before the first data arrived.
+            default: failure = isAnswered ? ConversionError.cutOff(program) : ConversionError.sourceDown(program)
             }
         }
         done.signal()

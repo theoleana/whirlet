@@ -68,7 +68,7 @@ final class WheelSnapshots: XCTestCase {
         func planned(_ groups: [(WheelGroup, String)]) -> [WheelOption] {
             groups.flatMap { group, titles in titles.split(separator: ",").map { WheelOption(id: "\(group.id)-\($0)", title: String($0), symbol: "doc", order: 0, group: group) } }
         }
-        for (label, options) in [("photo", planned([(.convert, "PDF,JPG,PNG,Text,App icon,Small JPG,Small HEIC,Small WebP"), (.tools, "Size limit,Cut out,No location,Resize,Enlarge,Join photos,Zip")])),
+        for (label, options) in [("photo", planned([(.convert, "PDF,JPG,PNG,Text,App icon,Small JPG,Small HEIC,Small WebP"), (.privacy, "No location,Clean copy"), (.tools, "Size limit,Cut out,Resize,Enlarge,Join photos,Zip")])),
                                  ("pdf", planned([(.convert, "Word,JPG,PNG,Text,Markdown,Pictures,Audio,Excel"), (.pages, "Edit pages,Split,Merge,2 per page,4 per page,Booklet,Compare,Extract"),
                                                   (.tools, "Compress,Size limit,Searchable,Crop,Watermark,Password,Sign,Black out")]))] {
             for group in WheelMenu(options).slices.indices {
@@ -195,15 +195,16 @@ final class WheelSnapshots: XCTestCase {
         try finish()
     }
 
-    /// The fullest wheel, for one PDF and for several, in every theme. Runs only with SNAPSHOT_DIR and FULL set.
+    /// The real wheel for each kind of file, in every theme. Runs only with SNAPSHOT_DIR and FULL set.
     func testFullWheel() throws {
         let given = ProcessInfo.processInfo.environment
         guard let folder = given["SNAPSHOT_DIR"], given["FULL"] != nil else { throw XCTSkip("no FULL") }
         _ = NSApplication.shared
         defer { Look.theme = .indigo }
         let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
-        for (label, names) in [("one", ["a"]), ("several", ["a", "b", "c"])] {
-            let options = catalog.options(for: names.map { URL(fileURLWithPath: "/\($0).pdf") })
+        for (label, names) in [("one", ["a.pdf"]), ("several", ["a.pdf", "b.pdf", "c.pdf"]), ("photo", ["a.jpg"]), ("photos", ["a.jpg", "b.heic"]),
+                               ("mixed", ["a.jpg", "a.pdf"]), ("video", ["a.mov"]), ("recording", ["a.m4a"]), ("word", ["a.docx"]), ("folder", [""])] {
+            let options = catalog.options(for: names.map { $0.isEmpty ? FileManager.default.temporaryDirectory : URL(fileURLWithPath: "/\($0)") })
             let starred = Set(options.filter { ["compress", "word", "sign"].contains($0.id) }.map(\.id)), menu = WheelMenu(options, favourites: starred)
             for slice in menu.slices {
                 if case .group(let title, _, let inside) = slice { print("WHEEL \(label) \(title) \(inside.count): \(inside.map(\.title).joined(separator: ", "))") } else { print("WHEEL \(label) \(slice)".prefix(90)) }
@@ -212,7 +213,7 @@ final class WheelSnapshots: XCTestCase {
                 Look.theme = theme
                 for name in [NSAppearance.Name.aqua, .darkAqua] {
                     let mode = name == .aqua ? "light" : "dark"
-                    for place in theme.id == Theme.indigo.id ? Array(menu.slices.indices) : [menu.slices.count - 2] {
+                    for place in theme.id == Theme.indigo.id ? Array(menu.slices.indices) : [max(0, menu.slices.count - 2)] {
                         let wheel = WheelView(segments: options, favourites: starred)
                         wheel.reducesMotion = { true }
                         wheel.appearance = NSAppearance(named: name)
@@ -234,8 +235,9 @@ final class WheelSnapshots: XCTestCase {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             for (label, feedback, button) in [("plain", Feedback(title: "Saved Report.pdf"), PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(NSObject.description))),
                                               ("long", Feedback(title: "Converted 12 files", details: ["Holiday photo from the beach.heic was left alone: already JPG.", "Saved in “Results”."]), PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(NSObject.description))),
-                                              ("suggested", Feedback(title: "Saved Report clean.pdf", details: ["Removed the author, the title and 3 comments"]), PanelButton("Share…", .main))] {
-                let message = MessagePanel.makeView(feedback, symbol: "checkmark.circle.fill", button: button)
+                                              ("suggested", Feedback(title: "Saved Report clean.docx", details: ["Removed: location, names, company, dates and edit history"], warnings: ["Still inside: 3 comments and hidden text"]), PanelButton("Share…", .main)),
+                                              ("many", Feedback(title: "Converted 12 files", details: ["Report 1 clean.docx: Removed: names", "…and 11 more"], warnings: (1...12).map { "Report \($0) clean.docx: Still inside: 12 comments, tracked changes, with the old wording, hidden text and 2 embedded files" }), PanelButton("Share…", .main))] {
+                let message = MessagePanel.makeView(feedback, symbol: "checkmark.circle.fill", buttons: button.title == "Share…" ? [button, PanelButton("Close")] : [button])
                 message.setFrameSize(message.fittingSize)
                 message.appearance = NSAppearance(named: name)
                 try capture(message, over: name == .aqua ? .desk : .night, to: "\(folder)/share-\(label)-\(name == .aqua ? "light" : "dark").png")

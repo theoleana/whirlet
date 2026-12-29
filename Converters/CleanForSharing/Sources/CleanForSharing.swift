@@ -33,7 +33,7 @@ struct CleanForSharing: FileConverter {
         guard try clean(result.data).removed.isEmpty else { throw ConversionError.staysUnclean }
         if job.isCancelled { throw ConversionError.cancelled }
         let url = try job.save(result.data, in: file.deletingLastPathComponent(), name: "\(file.baseName) clean", type: type)
-        return Output(url: url, note: result.note)
+        return Output(url: url, note: result.note, stillInside: result.left)
     }
 }
 
@@ -71,9 +71,7 @@ struct Cleaned {
     var names: Set<String> = []
 
     var note: String {
-        var parts = ["Removed: \(list(removed.sorted().map(\.words)))"]
-        if !left.isEmpty { parts.append("Still inside: \(list(left))") }
-        return (parts + remarks).joined(separator: ". ")
+        (["Removed: \(list(removed.sorted().map(\.words)))"] + remarks).joined(separator: ". ")
     }
 
     mutating func remember(_ name: String) {

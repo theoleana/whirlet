@@ -5,11 +5,14 @@ public struct Feedback: Equatable {
     public let title: String
     public let details: [String]
     public let isFailure: Bool
+    /// To be read before the result is passed on. Never shortened.
+    public let warnings: [String]
 
-    public init(title: String, details: [String] = [], isFailure: Bool = false) {
+    public init(title: String, details: [String] = [], isFailure: Bool = false, warnings: [String] = []) {
         self.title = title
         self.details = details
         self.isFailure = isFailure
+        self.warnings = warnings
     }
 
     /// A whole drop was refused before any work started.
@@ -37,7 +40,7 @@ public struct Feedback: Equatable {
         if results.contains(where: { if case .failure(.cancelled) = $0.outcome { return true } else { return false } }) {
             let names = saved.map(\.url.lastPathComponent)
             let kept = names.isEmpty ? "Nothing was saved." : names.count == 1 ? "\(names[0]) was already finished." : "\(names.count) files were already finished."
-            self.init(title: "Stopped", details: [kept] + (names.isEmpty ? [] : [place].compactMap { $0 }))
+            self.init(title: "Stopped", details: [kept] + (names.isEmpty ? [] : [place].compactMap { $0 }), warnings: Self.warnings(saved))
             return
         }
 
@@ -77,6 +80,13 @@ public struct Feedback: Equatable {
             details = Array(details.prefix(maxDetails - 1)) + ["…and \(details.count - (maxDetails - 1)) more"]
         }
         if !saved.isEmpty, let place { details.append(place) }
-        self.init(title: title, details: details, isFailure: !problems.isEmpty)
+        self.init(title: title, details: details, isFailure: !problems.isEmpty, warnings: Self.warnings(saved))
+    }
+
+    private static func warnings(_ saved: [Output]) -> [String] {
+        saved.filter { !$0.stillInside.isEmpty }.map { output in
+            let things = output.stillInside, words = things.count == 1 ? things[0] : things.dropLast().joined(separator: ", ") + " and " + things.last!
+            return (saved.count == 1 ? "" : "\(output.url.lastPathComponent): ") + "Still inside: \(words)"
+        }
     }
 }

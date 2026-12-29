@@ -1,5 +1,6 @@
 import AppKit
 import ConverterCore
+import ConverterRegistry
 import XCTest
 @testable import FileConverter
 
@@ -78,6 +79,45 @@ final class SharingTests: XCTestCase {
         late?(false)
         XCTAssertTrue(panel.isVisible)
         XCTAssertFalse(panel.isStaying, "it goes by itself")
+    }
+
+    private static let longest = ["12 comments", "tracked changes, with the old wording", "hidden text", "3 slides with speaker notes", "2 hidden slides", "4 hidden sheets", "hidden rows or columns", "a pivot table's full data", "connections to other data",
+                                  "6 cropped pictures, with the parts cut off", "2 embedded files", "5 links to files on a computer", "3 pictures I couldn't check", "a removed name in the text", "a removed name in the file's own name"]
+
+    private func find<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] { (view?.subviews ?? []).flatMap { [$0 as? T].compactMap { $0 } + find(type, in: $0) } }
+
+    func testWhatIsStillInsideStaysAndIsWhole() throws {
+        for count in [1, 30] {
+            let files = try (0..<count).map { try file("A rather long name for a report \($0) clean.docx") }
+            let results = files.map { ConversionResult(source: $0, outcome: .success(Output(url: $0, note: "Removed: names", stillInside: Self.longest))) }
+            let feedback = Feedback(.text, files: count, results: results)
+            XCTAssertEqual(feedback.warnings.count, count, "none is left out")
+            XCTAssertTrue(feedback.warnings.allSatisfy { warning in Self.longest.allSatisfy(warning.contains) })
+            panel.show(feedback, symbol: "checkmark.circle.fill", near: NSPoint(x: -9000, y: -9000), for: nil, share: ShareOffer(files: files, isSuggested: true, sheet: sheet))
+            let box = try XCTUnwrap(find(WarningBox.self, in: panel.contentView).first)
+            XCTAssertGreaterThanOrEqual(box.label.frame.height, box.height(box.label.frame.width))
+            XCTAssertTrue(box.scroll.contentSize.height >= box.label.frame.height || box.scroll.hasVerticalScroller)
+            XCTAssertLessThan(panel.frame.height, 500)
+            XCTAssertTrue(try XCTUnwrap(box.label.accessibilityLabel()).hasPrefix("Warning. "))
+            panel.shareButton?.performClick(nil)
+            sheet.done?(true)
+            XCTAssertTrue(panel.isVisible, "it still has to be read")
+            XCTAssertTrue(panel.isStaying)
+            find(NSButton.self, in: panel.contentView).first { $0.title == "Close" }?.performClick(nil)
+            XCTAssertFalse(panel.isVisible)
+        }
+    }
+
+    func testNoLocationKeepsItsSettings() {
+        let catalog = Catalog(ConverterRegistry.allConverters), photo = URL(fileURLWithPath: "/a.jpg")
+        XCTAssertEqual(catalog.options(for: [photo]).first { $0.id == "no-location" }?.group, .privacy)
+        let suite = "SharingTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        // As it was in 1.4. Everything is remembered by id, so the group doesn't matter.
+        let before = WheelOption(id: "no-location", title: "No location", symbol: "location.slash", order: 240, group: .tools)
+        let settings = AppSettings(defaults)
+        settings.hidden.set(before, for: .photo, hidden: true)
+        XCTAssertFalse(catalog.options(for: [photo], hiding: AppSettings(defaults).hidden).contains { $0.id == "no-location" })
     }
 
     func testWithoutAnOffer() {

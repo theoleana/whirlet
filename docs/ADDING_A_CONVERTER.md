@@ -88,6 +88,9 @@ ConverterInfo(id: "clean", option: clean, accepts: ["pdf"], produces: ["pdf"], s
 The finished message then offers Share more clearly and stays longer. That's all: the converter does nothing else, macOS asks where to send it, and
 nothing is sent by itself. If several converters share an option, one is enough. It never shows for the watched folder or when nothing was saved.
 
+If the result may still give something away, name it: `Output(url: url, note: "Removed: names", stillInside: ["3 comments"])`. The message shows
+that first, in full, and stays until it is closed.
+
 ## Asking for a size limit
 
 ```swift
