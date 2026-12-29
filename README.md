@@ -68,6 +68,17 @@ Whirlet has no window: look for its icon in the menu bar. It opens when you log 
 **Updates:** Whirlet can look for a new version once a day, and asks before it installs one. You can also choose **Check for Updates…** in its
 menu. Versions 1.0 and 1.1 can't do this, so download the latest version by hand once.
 
+### Or use Homebrew
+
+If you have [Homebrew](https://brew.sh), paste this into Terminal instead of step 1:
+
+```bash
+brew install --cask theoleana/tap/whirlet
+```
+
+This adds [Whirlet's own list](https://github.com/theoleana/homebrew-tap) to Homebrew and trusts only Whirlet from it. Then open Whirlet from
+Applications. macOS may still block it the first time, so you may need **Open Anyway** as in step 3. After that, Whirlet updates itself.
+
 ### Or build it yourself
 
 You need Xcode, opened once so it can finish setting up, and the macOS 26 SDK or later, which current versions of Xcode and its Command Line
