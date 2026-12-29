@@ -114,7 +114,7 @@ final class PageThumbnails {
 }
 
 /// Set on one thread and read on another.
-private final class Flag {
+final class Flag {
     private let lock = NSLock()
     private var value = false
     var isSet: Bool { lock.withLock { value } }

@@ -16,6 +16,10 @@ final class PageCanvas: NSView {
     /// VoiceOver's words for one box.
     var markName = "Black box"
 
+    /// Only shown, in orange: places that could be covered. The strong ones are what is being looked at.
+    var suggestions: [PageArea] = [] { didSet { needsDisplay = true } }
+    var strong: [PageArea] = [] { didSet { needsDisplay = true } }
+
     private let pictures: PageThumbnails
     /// As shown, in points.
     private var sizes: [CGSize] = []
@@ -139,6 +143,15 @@ final class PageCanvas: NSView {
             NSGraphicsContext.restoreGraphicsState()
             if let picture = pictures.picture(of: page) { shown[page] = picture }
             shown[page]?.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        for area in suggestions where visible.contains(area.index) {
+            let rect = frame(of: area), isStrong = strong.contains(area)
+            NSColor.systemOrange.withAlphaComponent(isStrong ? 0.45 : 0.2).setFill()
+            rect.fill(using: .sourceOver)
+            NSColor.systemOrange.setStroke()
+            let edge = NSBezierPath(rect: rect)
+            edge.lineWidth = isStrong ? 3 : 1
+            edge.stroke()
         }
         for mark in list.marks where visible.contains(mark.area.index) && mark.id != list.selected { drawMark(mark.area, isSelected: false) }
         if let mark = list.selectedMark, visible.contains(mark.area.index), draft == nil { drawMark(mark.area, isSelected: true) }
@@ -344,6 +357,8 @@ final class PageCanvas: NSView {
         if let mark = list.selectedMark { scrollToVisible(frame(of: mark.area).insetBy(dx: -30, dy: -60)) }
         changed()
     }
+
+    func show(_ area: PageArea) { if frames.indices.contains(area.index) { scrollToVisible(frame(of: area).insetBy(dx: -30, dy: -60)) } }
 
     override func scroll(_ point: NSPoint) {
         let seen = visibleRect.size

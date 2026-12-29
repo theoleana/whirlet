@@ -12,7 +12,7 @@ class MarkWindow: NSObject, NSWindowDelegate {
     let scroll = NSScrollView()
     private(set) var isUsable = false
     private(set) var buttons: [Command: NSButton] = [:]
-    private let file: URL
+    let file: URL
     private let stamp: FileStamp?
     private var previousApp: NSRunningApplication?
     private var finish: ((AnyObject, InputAnswer?) -> Void)?

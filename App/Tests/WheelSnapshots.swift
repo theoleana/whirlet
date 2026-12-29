@@ -124,6 +124,7 @@ final class WheelSnapshots: XCTestCase {
           }
         }
         for name in [NSAppearance.Name.aqua, .darkAqua] { try capturePages(name, to: "\(folder)/pages-\(name == .aqua ? "light" : "dark").png") }
+        for name in [NSAppearance.Name.aqua, .darkAqua] { try captureSuggestions(name, to: "\(folder)/suggestions-\(name == .aqua ? "light" : "dark").png") }
         for name in [NSAppearance.Name.aqua, .darkAqua] { try captureAreas(name, to: "\(folder)/areas-\(name == .aqua ? "light" : "dark").png") }
         for name in [NSAppearance.Name.aqua, .darkAqua] { for step in ["pad", "place"] { try captureSignature(name, step, to: "\(folder)/signature-\(step)-\(name == .aqua ? "light" : "dark").png") } }
         // The settings, as they are at first and with everything that can need attention.
@@ -169,6 +170,17 @@ final class WheelSnapshots: XCTestCase {
             symbol: "exclamationmark.triangle.fill")
         message.setFrameSize(message.fittingSize)
         try capture(message, over: .stripes, to: "\(folder)/message.png")
+        try finish()
+    }
+
+    /// The windows for marking pages. Runs only with SNAPSHOT_DIR and MARKS set.
+    func testMarkWindows() throws {
+        let given = ProcessInfo.processInfo.environment
+        guard let folder = given["SNAPSHOT_DIR"], given["MARKS"] != nil else { throw XCTSkip("no MARKS") }
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            try captureSuggestions(name, to: "\(folder)/suggestions-\(name == .aqua ? "light" : "dark").png")
+            try captureAreas(name, to: "\(folder)/areas-\(name == .aqua ? "light" : "dark").png")
+        }
         try finish()
     }
 
@@ -255,6 +267,20 @@ final class WheelSnapshots: XCTestCase {
             areas.searchChosen()
             self.wait { !areas.isSearching }
             areas.canvas.add([PageArea(index: 0, rect: CGRect(x: 0.1, y: 0.45, width: 0.3, height: 0.2))])
+        }
+    }
+
+    private func captureSuggestions(_ name: NSAppearance.Name, to path: String) throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try PrivateDetailsTests.letter().write(to: file)
+        let request = InputRequest.areas(of: file, title: "Black out", hint: "Your original stays as it is.")
+        let areas = AreasWindow(request, request.areas!) { _, _ in }
+        pageWindows.append(areas)
+        try show(areas, name, path) {
+            areas.suggestChosen()
+            self.wait { !areas.isSearching }
+            areas.suggestions.table.selectRowIndexes([0], byExtendingSelection: false)
         }
     }
 

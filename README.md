@@ -37,6 +37,9 @@ Drag a PDF in Finder, hold **Shift**, and drop it on a tool. You get a new copy 
 Draw boxes over what should go, or search for a word and cover every match, as above. The words under a box are really gone from the copy: covered
 pages are saved as pictures, and Whirlet checks the finished file before it saves it. You can't search or copy text on those pages afterwards.
 
+It can also suggest what to cover: names, email addresses, phone numbers, addresses, National Insurance numbers and bank details, in scans too. You
+go through the list and choose. Suggestions can miss things, so check the pages yourself as well. It all happens on your Mac.
+
 ### Sign
 
 Draw your signature, put it where it goes, and resize it. It becomes part of the page. It's a picture of your signature, not a digital
