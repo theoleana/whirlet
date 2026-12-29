@@ -127,9 +127,13 @@ to you, a star helps other people find it.
 ## Contributing
 
 [docs/ADDING_A_CONVERTER.md](docs/ADDING_A_CONVERTER.md) explains how to add a converter: each one is a folder of its own, and the build finds
-it. `scripts/test.sh` runs all tests. Most of the code was written with Claude.
+it. `scripts/test.sh` runs all tests.
 
 ## Licence
 
 [MIT](LICENSE): use, change and share it freely, without warranty. The open source it builds on has
 [its own licences](docs/THIRD_PARTY.md).
+
+---
+
+<sub>Whirlet was made with help from AI: most of the code was written with Claude.</sub>
