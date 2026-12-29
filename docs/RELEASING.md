@@ -17,6 +17,7 @@ under the account `whirlet`. The public half is `SUPublicEDKey` in `App/Resource
 6. Open the previous version and choose Check for Updates….
 7. Update Homebrew's copy of the details, in `Casks/whirlet.rb` in [theoleana/homebrew-tap](https://github.com/theoleana/homebrew-tap): `version`, and
    `sha256` from `shasum -a 256 build/release/Whirlet-<version>.dmg`. Do this after publishing, because Homebrew downloads the DMG from the release.
+   `install.sh`, the one-line install on the project page, reads the version and checksum from there too, so it installs the old version until then.
    Then `brew livecheck --cask theoleana/tap/whirlet` must show the same version twice. To test an install without replacing the app on this Mac,
    add `--appdir=<an empty folder>`. Quit Whirlet before `brew uninstall`: that quits every copy, not only the test one.
 

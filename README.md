@@ -1,5 +1,10 @@
+<p align="center"><img src="docs/images/logo.svg" width="84" alt=""></p>
+
+<h1 align="center">Whirlet</h1>
+
 <p align="center">
-  <img src="docs/images/banner.png" alt="Whirlet: convert files by dropping them on a wheel. Free and private, for the Mac.">
+  <b>Black out, sign, compare and convert PDFs from a wheel that opens while you drag.</b><br>
+  Photos, videos, sound and Office files too. Free, and your files never leave your Mac.
 </p>
 
 <p align="center">
@@ -13,39 +18,62 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-19C2B0" alt="MIT licence"></a>
 </p>
 
-**Whirlet is a free, open source file converter for the Mac.** Drag files in Finder, hold **Shift**, and drop them on what you want: HEIC to JPG,
-PDF to Word, video to MP3 and much more. The converted copy appears next to the original.
-
 <p align="center">
-  <img src="docs/images/demo.gif" width="760" alt="Three HEIC photos are dragged onto the wheel and dropped on JPG. Three JPG copies appear next to them.">
+  <img src="docs/images/demo.gif" width="800" alt="A PDF is dragged onto the wheel and dropped on Black out. A window opens, a search covers a name everywhere, and a new copy appears next to the original.">
 </p>
 
-- **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet uses the internet only to look for and download
-  new versions, and to download a free extra program if you agree. It asks first.
-- **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`.
-- **Only what fits.** The wheel shows what works for the files you are dragging.
-- **Many files at once.** Drop a whole selection, and undo the last drop from the menu bar.
-- **By itself, if you like.** Choose a folder to watch, and new files in it are converted as they arrive.
+Or install it with one line in Terminal ([what it does](#install)):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh | bash
+```
+
+## PDF tools
+
+Drag a PDF in Finder, hold **Shift**, and drop it on a tool. You get a new copy next to the original, which is never changed.
+
+### Black out
+
+Draw boxes over what should go, or search for a word and cover every match, as above. The words under a box are really gone from the copy: covered
+pages are saved as pictures, and Whirlet checks the finished file before it saves it. You can't search or copy text on those pages afterwards.
+
+### Sign
+
+Draw your signature, put it where it goes, and resize it. It becomes part of the page. It's a picture of your signature, not a digital
+certificate.
+
+<img src="docs/images/window-sign.jpg" width="640" alt="The Sign window with a signature placed above a line in a PDF">
+
+### Compare
+
+Drop two versions of a PDF, and get one with only the pages that changed. What went is red, and what's new is green. Scans and drawings are
+compared by how they look.
+
+<img src="docs/images/compare.png" width="860" alt="Two versions of a lease side by side. The old rent and notice period are marked red, and the new ones green.">
+
+### Edit pages
+
+See all the pages at once, then drag them into order, turn them or delete them.
+
+<img src="docs/images/window-pages.jpg" width="640" alt="The Edit pages window with the pages of a PDF, two of them selected">
+
+### The rest
+
+- **Convert** to Word, Excel (tables), Markdown, text, JPG or PNG, save the pictures inside, or have it read aloud into a sound file.
+- **Compress**, or give a size in MB to stay under.
+- **Make scans searchable**, so you can select and copy the text.
+- **Add a password**, or remove one you know.
+- **Merge, split, number, watermark or crop** pages, or put 2 or 4 on a sheet.
+
+## Other files
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/wheels-dark.png">
   <img src="docs/images/wheels-light.png" alt="Three wheels: converting a PDF, tools for a PDF, and converting a video">
 </picture>
 
-The wheel is clear glass on macOS 26 and later, and frosted on older versions.
-
-## A closer look
-
-| | |
-|---|---|
-| <img src="docs/images/window-pages.jpg" alt="The Edit pages window with the pages of a PDF, two of them selected"><br>**Edit pages:** drag to reorder, turn or delete. | <img src="docs/images/window-sign.jpg" alt="The Sign window with a signature placed above a line in a PDF"><br>**Sign:** draw your signature and put it where it goes. |
-| <img src="docs/images/window-blackout.jpg" alt="The Black out window with every match of a word covered in black"><br>**Black out:** cover private text, or search for a word and cover every match. | <img src="docs/images/window-settings.jpg" alt="The Wheel tab in Settings, with a star on some choices"><br>**Settings:** choose what the wheel shows, and star what comes first. |
-
-## What it can do
-
 | You drag | You can make | Tools |
 |---|---|---|
-| **PDFs** | Word, Markdown, Excel (tables), text, JPG, PNG, the pictures inside, sound (read aloud) | Delete, turn and reorder pages, compress, fit a size limit, crop margins, make scans searchable, watermark, sign, black out private text, add or remove a password, page numbers, split, compare two versions, 2 or 4 pages per sheet |
 | **Photos**: JPG, PNG, HEIC, TIFF, WebP, AVIF, BMP, GIF | PDF, JPG, PNG, text in the picture, smaller JPG, HEIC or WebP, app icon | Resize to any size or for social media, enlarge 2x or 4x with added detail, join into a long picture or a grid, fit a size limit, cut out the subject, remove the location |
 | **SVG drawings** | PNG, app icon | |
 | **Videos**: MP4, MOV, MKV, WebM, AVI and more | MP4, GIF, MP3, M4A, WAV, transcript\*, subtitles\* | Compress, fit a size limit, trim, mute, 1.5x and 2x speed |
@@ -65,33 +93,58 @@ Several photos and PDFs can also be merged into one PDF.
 The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](https://github.com/rstudio/tinytex-releases) on GitHub, and from
 [LibreOffice's own archive](https://downloadarchive.documentfoundation.org).
 
+## Good to know
+
+- **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet uses the internet only to look for and download
+  new versions, and to download a free extra program if you agree. It asks first.
+- **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. The menu bar icon has
+  **Undo** for the last drop.
+- **To cancel**, press Escape or drop on the middle of the wheel.
+- **Without dragging:** right-click files in Finder and choose **Convert with Whirlet…**, or choose a **watched folder** in Settings. New files in it
+  are converted as they arrive. Files that need an answer from you, such as a password, are left for the wheel.
+- **Your favourites first:** in Settings, choose what the wheel shows and star what you use most.
+- **Limits:** a PDF turned into Word, for example, keeps the text, headings and tables but not the exact layout. Each converter's `NOTES.md` in
+  [Converters](Converters) lists what it can't do.
+
 ## Install
 
-You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
+You need a Mac with Apple silicon (M1 or later) and macOS 14 or later. Whirlet has no window: look for its icon in the menu bar. It opens when you
+log in, which you can switch off in its Settings.
+
+### With one line in Terminal
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh | bash
+```
+
+This downloads the latest version, checks that it's the published one, puts it in the Applications folder and opens it. It needs no password.
+You can [read the script](install.sh) first.
+
+**Why macOS shows no warning this way:** Whirlet isn't registered with Apple, so Apple hasn't checked it. macOS warns about that for apps
+downloaded with a browser, but not for files fetched with `curl`. The app is the same either way, so install it only if you trust it.
+
+### With the download
 
 1. Download **Whirlet.dmg** from the [latest release](https://github.com/theoleana/whirlet/releases/latest), open it, and drag Whirlet onto the
    Applications folder.
-2. Open Whirlet from Applications. macOS says it can't check the app, because Whirlet isn't registered with Apple. Click **Done**.
-3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside the message about Whirlet. You need this
-   only for versions you download by hand, not for updates that Whirlet installs.
+2. Open Whirlet from Applications. macOS says it can't check the app. Click **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** beside the message about Whirlet. You need this only once.
 
-Whirlet has no window: look for its icon in the menu bar. It opens when you log in, which you can switch off in its Settings.
-
-**Updates:** Whirlet can look for a new version once a day, and asks before it installs one. You can also choose **Check for Updates…** in its
-menu. Versions 1.0 and 1.1 can't do this, so download the latest version by hand once.
-
-### Or use Homebrew
-
-If you have [Homebrew](https://brew.sh), paste this into Terminal instead of step 1:
+### With Homebrew
 
 ```bash
 brew install --cask theoleana/tap/whirlet
 ```
 
-This adds [Whirlet's own list](https://github.com/theoleana/homebrew-tap) to Homebrew and trusts only Whirlet from it. Then open Whirlet from
-Applications. macOS may still block it the first time, so you may need **Open Anyway** as in step 3. After that, Whirlet updates itself.
+This adds [Whirlet's own list](https://github.com/theoleana/homebrew-tap) to [Homebrew](https://brew.sh). macOS may still block Whirlet the first
+time, so you may need **Open Anyway** as in step 3.
 
-### Or build it yourself
+### Updates
+
+Whirlet can look for a new version once a day, and asks before it installs one. You can also choose **Check for Updates…** in its menu. Versions 1.0
+and 1.1 can't do this, so install the latest version once by hand.
+
+### Build it yourself
 
 You need Xcode, opened once so it can finish setting up, and the macOS 26 SDK or later, which current versions of Xcode and its Command Line
 Tools include. Then paste this into Terminal:
@@ -104,23 +157,6 @@ scripts/release.sh
 
 This downloads the [open source programs](docs/THIRD_PARTY.md) the app uses, builds it, puts it in the Applications folder of your home folder
 and opens it. A copy you build yourself doesn't look for updates. To update it, run `git pull` and `scripts/release.sh` again. macOS may then ask again for access to your folders.
-
-## Use
-
-1. Start dragging one or more files in Finder.
-2. Hold **Shift**. The wheel opens.
-3. Drop the files on a slice. With many choices, point at a group first and its choices open around it.
-
-You can also right-click files in Finder and choose **Convert with Whirlet…**. In Settings, star the options you use most to see them first.
-
-To convert files without dragging them, choose a **watched folder** in Settings and what each kind of file should become. Files you add from then
-on are converted by themselves, and the originals stay as they are. Files that need an answer from you, such as a password, are left for the wheel.
-
-To cancel, press Escape or drop on the middle. The menu bar icon has **Undo** for the last drop, and **Settings** for where results go, what
-the wheel shows and whether the app opens when you log in.
-
-Conversions have limits. A PDF turned into Word, for example, keeps the text, headings and tables but not the exact layout. Each converter's
-`NOTES.md` in [Converters](Converters) lists what it can't do.
 
 ## Help and ideas
 
