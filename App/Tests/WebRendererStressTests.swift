@@ -25,12 +25,20 @@ final class WebRendererStressTests: XCTestCase {
         wait(for: [finished], timeout: 100)
         // Reports that arrive after stop() must find nothing to break.
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertFalse(WebRenderer.wentToPrinter, "once, a page stopped at the wrong moment went to the printer")
         return (made, late, failed)
     }
 
     func testManyAtOnce() {
         let result = render(Array(repeating: 90, count: 60))
         XCTAssertEqual(result.made, 60)
+    }
+
+    func testLeavesNothingBehind() throws {
+        func folders() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("Whirlet page \(getpid()) ") } }
+        let before = try folders()
+        XCTAssertEqual(render([90, 90, 0.1, 0.2]).failed, 0)
+        XCTAssertEqual(try folders(), before)
     }
 
     func testStoppingAtAnyMoment() {

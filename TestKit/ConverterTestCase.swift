@@ -188,16 +188,18 @@ open class ConverterTestCase: XCTestCase {
         try? Data(contentsOf: pdf).write(to: URL(fileURLWithPath: "\(target)/\(name).pdf"))
     }
 
+    /// Each picture in a test differs, but every run makes the same ones, or a test could fail by chance.
+    private var grain: UInt64 = 1
+
     /// A picture with a smooth gradient and a little grain, like a photo.
     public func grainyPicture(_ side: Int) -> CGImage {
         var pixels = [UInt8](repeating: 255, count: side * side * 4)
-        var seed: UInt64 = 1  // The same grain every time, or a test could fail by chance.
         for i in 0..<(side * side) {
-            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            let grain = Int(seed >> 33) % 17 - 8
-            pixels[i * 4] = UInt8(clamping: (i % side) * 255 / side + grain)
-            pixels[i * 4 + 1] = UInt8(clamping: (i / side) * 255 / side + grain)
-            pixels[i * 4 + 2] = UInt8(clamping: 100 + grain)
+            grain = grain &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let change = Int(grain >> 33) % 17 - 8
+            pixels[i * 4] = UInt8(clamping: (i % side) * 255 / side + change)
+            pixels[i * 4 + 1] = UInt8(clamping: (i / side) * 255 / side + change)
+            pixels[i * 4 + 2] = UInt8(clamping: 100 + change)
         }
         return CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!

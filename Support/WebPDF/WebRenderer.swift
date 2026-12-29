@@ -19,7 +19,14 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
 
     private let html: Data
     private let folder: URL?
-    private let output: URL
+    /// The renderer's own, and there until it is gone itself. If the folder disappears while printing starts, macOS sends the
+    /// page to the printer instead.
+    private let folderForOutput: URL
+    private var output: URL { folderForOutput.appendingPathComponent("page.pdf") }
+    /// Set if macOS ever turned saving into printing. Then nothing more is made until the app is opened again.
+    private(set) static var wentToPrinter = false
+    /// Tests may only run where the printing system is out of reach: scripts/test.sh sees to it.
+    private static let isAllowed = NSClassFromString("XCTestCase") == nil || ProcessInfo.processInfo.environment["FC_PRINTING_BLOCKED"] == "1"
     private let landscape: Bool
     private let rulesFolder: URL
     private var finish: ((Bool) -> Void)?
@@ -37,30 +44,32 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
     /// Tests use shorter limits.
     static func pdf(_ html: String, folder: URL?, landscape: Bool = false, job: Job, timeout: TimeInterval) throws -> Data {
         precondition(!Thread.isMainThread)
+        guard isAllowed else { throw ConversionError("tests that make PDFs from web content need scripts/test.sh") }
         return try job.withTemporaryFolder { temporary in
-            let output = temporary.appendingPathComponent("page.pdf")
             let done = DispatchSemaphore(value: 0)
             var succeeded = false
             let renderer = DispatchQueue.main.sync {
-                WebRenderer(html: html, folder: folder, output: output, landscape: landscape, rulesFolder: temporary)
+                WebRenderer(html: html, folder: folder, landscape: landscape, rulesFolder: temporary)
             }
             DispatchQueue.main.async { renderer.start { succeeded = $0; done.signal() } }
             let inTime = done.wait(timeout: .now() + timeout) == .success
             DispatchQueue.main.sync { renderer.stop() }
             guard inTime else { throw ConversionError.timedOut }
-            guard succeeded, let data = try? Data(contentsOf: output), CGPDFDocument(CGDataProvider(data: data as CFData)!) != nil
+            guard succeeded, let data = try? Data(contentsOf: renderer.output), CGPDFDocument(CGDataProvider(data: data as CFData)!) != nil
             else { throw ConversionError.renderFailed }
             return data
         }
     }
 
-    private init(html: String, folder: URL?, output: URL, landscape: Bool, rulesFolder: URL) {
+    private init(html: String, folder: URL?, landscape: Bool, rulesFolder: URL) {
         self.html = Data(html.utf8)
         self.folder = folder?.resolvingSymlinksInPath()
-        self.output = output
+        folderForOutput = FileManager.default.temporaryDirectory.appendingPathComponent("Whirlet page \(getpid()) \(UUID().uuidString)")
         self.landscape = landscape
         self.rulesFolder = rulesFolder
     }
+
+    deinit { try? FileManager.default.removeItem(at: folderForOutput) }
 
     private func start(_ finish: @escaping (Bool) -> Void) {
         self.finish = finish
@@ -158,6 +167,11 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard finish != nil, let window else { return }
+        guard !Self.wentToPrinter else { return end(false) }
+        do {
+            try FileManager.default.createDirectory(at: folderForOutput, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try Data().write(to: output)
+        } catch { return end(false) }  // Never print without a place for the file.
         let info = NSPrintInfo()
         info.paperSize = NSSize(width: 595.28, height: 841.89)  // A4
         info.orientation = landscape ? .landscape : .portrait
@@ -172,13 +186,18 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
         print.showsPrintPanel = false
         print.showsProgressPanel = false
         print.view?.frame = webView.bounds
+        // Saving to our own file, or not at all.
+        guard print.printInfo.jobDisposition == .save, FileManager.default.isWritableFile(atPath: output.path),
+              print.printInfo.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] as? URL == output else { return end(false) }
         untilPrinted = self
         print.runModal(for: window, delegate: self, didRun: #selector(printed(_:success:context:)), contextInfo: nil)
     }
 
     @objc private func printed(_ operation: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) {
         // Prints on a thread of its own, and reports from there.
+        let isSaved = operation.printInfo.jobDisposition == .save
         DispatchQueue.main.async { [self] in
+            if !isSaved { Self.wentToPrinter = true }
             let isStopped = finish == nil
             end(success)
             if isStopped { close() }

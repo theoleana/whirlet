@@ -1,0 +1,5 @@
+; Tests that make PDFs from web content run in this sandbox. They "print" to a file, and must never reach a printer.
+(version 1)
+(allow default)
+(deny network-outbound (literal "/private/var/run/cupsd") (literal "/var/run/cupsd"))
+(deny network-outbound (remote tcp "*:631") (remote udp "*:631"))
