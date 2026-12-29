@@ -20,8 +20,8 @@ PDF to Word, video to MP3 and much more. The converted copy appears next to the 
   <img src="docs/images/demo.gif" width="760" alt="Three HEIC photos are dragged onto the wheel and dropped on JPG. Three JPG copies appear next to them.">
 </p>
 
-- **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet contacts GitHub only to look for new versions and
-  download them, and asks first whether it may check by itself.
+- **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet uses the internet only to look for and download
+  new versions, and to download a free extra program if you agree. It asks first.
 - **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`.
 - **Only what fits.** The wheel shows what works for the files you are dragging.
 - **Many files at once.** Drop a whole selection, and undo the last drop from the menu bar.
@@ -50,7 +50,7 @@ The wheel is clear glass on macOS 26 and later, and frosted on older versions.
 | **SVG drawings** | PNG, app icon | |
 | **Videos**: MP4, MOV, MKV, WebM, AVI and more | MP4, GIF, MP3, M4A, WAV, transcript\*, subtitles\* | Compress, fit a size limit, trim, mute, 1.5x and 2x speed |
 | **Sound**: MP3, M4A, WAV, FLAC, OGG and more | MP3, M4A, WAV, transcript\* | Join |
-| **Word, PowerPoint, Excel, OpenDocument, RTF** | PDF†, Markdown from `.docx` and `.pptx`§, CSV from spreadsheets† | Compress `.docx` and `.pptx` |
+| **Word, PowerPoint, Excel, OpenDocument, RTF** | PDF†, Markdown from `.docx` and `.pptx`§, CSV from spreadsheets († only for `.xls`, `.xlsb` and `.ods`) | Compress `.docx` and `.pptx` |
 | **CSV** | Excel, PDF | |
 | **Text, Markdown, HTML, code, Jupyter notebooks, LaTeX‡** | PDF, Word and PowerPoint from Markdown§ | |
 | **Ebooks** (EPUB, unlocked Kindle) and **saved emails** | PDF | |
@@ -59,8 +59,11 @@ The wheel is clear glass on macOS 26 and later, and frosted on older versions.
 
 Several photos and PDFs can also be merged into one PDF.
 
-\* Needs macOS 26 or later. † Needs [LibreOffice](https://www.libreoffice.org) in the Applications folder. ‡ Needs TeX Live from Homebrew.
-§ Needs [pandoc](https://pandoc.org/installing.html), which is free.
+\* Needs macOS 26 or later. † Uses [LibreOffice](https://www.libreoffice.org) (302 MB). ‡ Uses LaTeX ([TinyTeX](https://yihui.org/tinytex/),
+210 MB). § Uses [pandoc](https://pandoc.org) (47 MB). If you don't have it, Whirlet offers to download it the first time.
+
+The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](https://github.com/rstudio/tinytex-releases) on GitHub, and from
+[LibreOffice's own archive](https://downloadarchive.documentfoundation.org).
 
 ## Install
 
@@ -136,4 +139,4 @@ it. `scripts/test.sh` runs all tests.
 
 ---
 
-<sub>Whirlet was made with help from AI: most of the code was written with Claude.</sub>
+<sub>AI was used to help write the code for Whirlet.</sub>

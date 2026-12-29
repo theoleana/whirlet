@@ -43,7 +43,8 @@ Installing Whirlet $version (Apple silicon, macOS 14 or later)
 
 Whirlet has no window: look for its icon in the menu bar. To use it, drag files in Finder, hold Shift, and drop them on the wheel.
 It opens when you log in. You can switch that off in its Settings.
-Whirlet asks whether it may look for new versions by itself. It contacts GitHub only for that, and never uploads your files.
+Whirlet asks whether it may look for new versions by itself, and asks before it downloads a free extra program that some choices need.
+It uses the internet only for that, and never uploads your files.
 
 Help and source code: https://github.com/theoleana/whirlet
 EOF
