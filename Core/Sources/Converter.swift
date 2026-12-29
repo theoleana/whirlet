@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where an option goes when the wheel has too many to show at once. Up to 8 fit in one ring;
-/// with more, the wheel first shows the groups. Use one of these three if you can.
+/// with more, the wheel first shows the groups. Use one of these four if you can.
 public struct WheelGroup: Equatable, Sendable {
     /// Lower-case and stable, such as "pages".
     public let id: String
@@ -24,7 +24,9 @@ public struct WheelGroup: Equatable, Sendable {
     public static let convert = WheelGroup(id: "convert", title: "Convert", symbol: "arrow.triangle.2.circlepath", order: 100)
     /// Rearranges pages: split, merge, handouts.
     public static let pages = WheelGroup(id: "pages", title: "Pages", symbol: "doc.on.doc", order: 200)
-    /// Same type of file, but improved or protected: compress, passwords.
+    /// Keeps private things private: passwords, black out, clean for sharing.
+    public static let privacy = WheelGroup(id: "privacy", title: "Private", symbol: "lock.shield", order: 250)
+    /// Same type of file, but improved: compress, sign.
     public static let tools = WheelGroup(id: "tools", title: "Tools", symbol: "wrench.and.screwdriver", order: 300)
 }
 
@@ -99,9 +101,11 @@ public struct ConverterInfo: Sendable {
     public let tools: [Tool]
     /// The result is made to be passed on, so the finished message offers Share more clearly. Nothing is ever sent by itself.
     public let suggestsSharing: Bool
+    /// It asks about one file, such as where to sign, so it isn't offered for several at once.
+    public let oneFileOnly: Bool
 
     public init(id: String, option: WheelOption, accepts: [String], produces: [String], tools: [Tool] = [],
-                acceptsAnyFile: Bool = false, acceptsFolders: Bool = false, suggestsSharing: Bool = false) {
+                acceptsAnyFile: Bool = false, acceptsFolders: Bool = false, suggestsSharing: Bool = false, oneFileOnly: Bool = false) {
         self.id = id
         self.option = option
         self.accepts = accepts
@@ -110,6 +114,7 @@ public struct ConverterInfo: Sendable {
         self.acceptsAnyFile = acceptsAnyFile
         self.acceptsFolders = acceptsFolders
         self.suggestsSharing = suggestsSharing
+        self.oneFileOnly = oneFileOnly
     }
 
     /// True if it names this type of file.

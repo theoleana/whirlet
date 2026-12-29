@@ -8,7 +8,7 @@ struct Sign: FileConverter {
     let info = ConverterInfo(
         id: "pdf-sign",
         option: WheelOption(id: "sign", title: "Sign", symbol: "signature", order: 250, failureTitle: "Couldn't sign {files}", group: .tools),
-        accepts: ["pdf"], produces: ["pdf"])
+        accepts: ["pdf"], produces: ["pdf"], oneFileOnly: true)
 
     func input(for files: [URL]) throws -> InputRequest? {
         guard files.count == 1 else { throw ConversionError.onePDFToSign }

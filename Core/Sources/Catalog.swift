@@ -113,14 +113,14 @@ public struct Catalog {
             if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
                 return combining.fits(known.count) && known.allSatisfy(combining.info.accepts)
             }
-            func converts(_ file: URL) -> Bool { candidates.contains { $0.info.accepts(file) } }
+            func converts(_ file: URL) -> Bool { candidates.contains { $0.info.accepts(file) && (known.count == 1 || !$0.info.oneFileOnly) } }
             return known.contains(where: converts) && known.allSatisfy { converts($0) || option.isAlready($0) }
         }
         if !fitting.isEmpty { return fitting }
         // A mixture that nothing handles completely: offer the first option that helps some of it.
         return options.first { option in
             converters(for: option).contains { converter in
-                !(converter is any CombiningConverter) && known.contains(where: converter.info.accepts)
+                !(converter is any CombiningConverter) && !converter.info.oneFileOnly && known.contains(where: converter.info.accepts)
             }
         }.map { [$0] } ?? []
     }

@@ -11,7 +11,7 @@ struct EditPages: FileConverter {
         id: "edit-pages",
         option: WheelOption(id: "edit-pages", title: "Edit pages", symbol: "rectangle.on.rectangle.angled", order: 290,
                             failureTitle: "Couldn't change the pages of {files}", group: .pages),
-        accepts: ["pdf"], produces: ["pdf"])
+        accepts: ["pdf"], produces: ["pdf"], oneFileOnly: true)
 
     func input(for files: [URL]) throws -> InputRequest? {
         guard files.count == 1 else { throw ConversionError.oneAtATime }

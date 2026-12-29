@@ -10,8 +10,8 @@ struct BlackOut: FileConverter {
     let info = ConverterInfo(
         id: "black-out",
         option: WheelOption(id: "black-out", title: "Black out", symbol: "rectangle.fill", order: 245,
-                            failureTitle: "Couldn't black out {files}", group: .tools),
-        accepts: ["pdf"], produces: ["pdf"])
+                            failureTitle: "Couldn't black out {files}", group: .privacy),
+        accepts: ["pdf"], produces: ["pdf"], oneFileOnly: true)
 
     func input(for files: [URL]) throws -> InputRequest? {
         guard files.count == 1 else { throw ConversionError.oneAtATime }

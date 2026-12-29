@@ -44,7 +44,10 @@ directly, and one with more than 8 continues under "More". Keep titles short: ab
 
 - `.convert`: makes another type of file (PDF, JPG, Word, text)
 - `.pages`: rearranges pages (split, merge, handouts)
-- `.tools`: same type of file, improved or protected (compress, passwords)
+- `.privacy`: keeps private things private (passwords, black out)
+- `.tools`: same type of file, improved (compress, sign)
+
+Set `oneFileOnly: true` in `ConverterInfo` if you ask about one file, such as where to sign. Then the option isn't offered for several files.
 
 ```swift
 option: WheelOption(id: "handout-2", title: "2 per page", symbol: "rectangle.split.1x2", order: 310, group: .pages)

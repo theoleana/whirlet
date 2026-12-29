@@ -10,7 +10,7 @@ struct PDFPassword: FileConverter {
     let info = ConverterInfo(
         id: "pdf-password",
         option: WheelOption(id: "password", title: "Password", symbol: "lock", order: 240,
-                            failureTitle: "Couldn't change the password of {files}", group: .tools),
+                            failureTitle: "Couldn't change the password of {files}", group: .privacy),
         accepts: ["pdf"], produces: ["pdf"])
 
     func input(for files: [URL]) throws -> InputRequest? {

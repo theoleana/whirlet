@@ -45,6 +45,19 @@ final class CatalogTests: ConverterTestCase {
         XCTAssertEqual(catalog.options(for: [URL(fileURLWithPath: "/x/folder.pdf", isDirectory: true)]), [])
     }
 
+    func testOneFileOnly() {
+        struct Asks: FileConverter {
+            let info = ConverterInfo(id: "sign", option: WheelOption(id: "sign", title: "Sign", symbol: "s", order: 1), accepts: ["pdf"], produces: ["pdf"], oneFileOnly: true)
+            func convert(_ file: URL, job: Job) throws -> Output { throw ConversionError.unsupported }
+        }
+        let catalog = Catalog([Asks(), Fake("small", small, ["pdf"]), Fake("img", .pdf, ["img"])])
+        func offered(_ names: String...) -> [String] { catalog.options(for: names.map { URL(fileURLWithPath: "/x/\($0)") }).map(\.id) }
+        XCTAssertEqual(offered("a.pdf"), ["sign", "small"])
+        XCTAssertEqual(offered("a.pdf", "b.pdf"), ["small"])
+        XCTAssertEqual(offered("a.pdf", "b.img"), ["pdf"])
+        XCTAssertEqual(offered("a.pdf", "b.other"), ["sign", "small"], "what nobody reads doesn't count")
+    }
+
     func testPicksTheRightConverterForEachFile() throws {
         let files = try ["a.doc", "b.img", "c.pdf", "mystery"].map { try write("x", $0) }
         let results = catalog.run(.pdf, on: files + [folder, folder.appendingPathComponent("gone.doc")]).map(\.outcome)
