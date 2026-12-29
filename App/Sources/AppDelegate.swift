@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wheelPanel.fadeIn()
     }
 
-    private func closeWheel() { wheelPanel.orderOut(nil) }
+    private func closeWheel() { wheelPanel.fadeOut() }
 
     /// The button came up or Escape was pressed. Over the wheel, the drop itself may arrive a moment
     /// later and needs the window to still be there; anywhere else, close at once.

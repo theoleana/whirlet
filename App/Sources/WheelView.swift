@@ -21,6 +21,9 @@ final class WheelView: NSView {
     private var radius: CGFloat
     private(set) var tracker: WheelTracker
     var highlighted: WheelGeometry.Hit { tracker.hit }
+    /// The wheel opens under the pointer, so resting on Cancel only means something after having been elsewhere.
+    private var hasLeftHub = false
+    var isCancelling: Bool { hasLeftHub && tracker.hit == .hub }
     var faceForTesting: WheelFace { face }
 
     init(segments: [WheelOption], favourites: Set<String> = []) {
@@ -58,6 +61,7 @@ final class WheelView: NSView {
 
     func show(_ segments: [WheelOption], favourites: Set<String> = []) {
         growth?.invalidate()
+        hasLeftHub = false
         tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
         updateFaces()
         radius = tracker.visibleRadius
@@ -73,7 +77,7 @@ final class WheelView: NSView {
     private func layOutGlass() {
         let frame = NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: 2 * radius, height: 2 * radius)
         GlassBackground.resize(glass, to: frame, cornerRadius: radius)
-        let inner = tracker.ring.outerRadius, hasGroups = tracker.menu.hasGroups
+        let hasGroups = tracker.menu.hasGroups, inner = min(tracker.ring.outerRadius, radius)
         GlassBackground.resize(groupGlass, to: NSRect(x: bounds.midX - inner, y: bounds.midY - inner, width: 2 * inner, height: 2 * inner), cornerRadius: inner)
         groupGlass.isHidden = !hasGroups
         glass.isHidden = hasGroups && radius <= inner  // Nothing of it could be seen.
@@ -83,7 +87,10 @@ final class WheelView: NSView {
     private func updateFaces() {
         face.sheet = tracker.menu.hasGroups ? .options : .all
         face.tracker = tracker
-        if tracker.menu.hasGroups { groupFace.tracker = tracker }
+        face.isCancelling = isCancelling
+        guard tracker.menu.hasGroups else { return }
+        groupFace.tracker = tracker
+        groupFace.isCancelling = isCancelling
     }
 
     /// The wheel's own shadow, only around the glass and never under it.
@@ -122,6 +129,13 @@ final class WheelView: NSView {
         growth = timer
     }
 
+    /// Closes towards the centre, from 0 (as it was) to 1. `show` opens it up again.
+    func fold(_ progress: CGFloat) {
+        growth?.invalidate()
+        radius = tracker.visibleRadius * (1 - 0.45 * progress)
+        layOutGlass()
+    }
+
     private func follow(_ sender: NSDraggingInfo) {
         let point = convert(sender.draggingLocation, from: nil)
         move(to: CGPoint(x: point.x - bounds.midX, y: point.y - bounds.midY))
@@ -132,6 +146,7 @@ final class WheelView: NSView {
 
     private func move(to offset: CGPoint) {
         tracker.move(to: offset, at: clock())
+        if tracker.hit != .hub { hasLeftHub = true }
         updateFaces()
         grow()
     }
@@ -178,6 +193,10 @@ final class WheelView: NSView {
 final class WheelFace: NSView {
     var tracker = WheelTracker(WheelMenu([])) { didSet { if tracker.hit != oldValue.hit || tracker.openGroup != oldValue.openGroup || tracker.menu.slices != oldValue.menu.slices { needsDisplay = true } } }
 
+    /// Cancel lights up and everything else steps back, which shows even if the dragged file covers the centre.
+    var isCancelling = false { didSet { if isCancelling != oldValue { needsDisplay = true } } }
+    private var labels: NSColor { isCancelling ? .labelColor.withAlphaComponent(0.35) : .labelColor }
+
     /// Overridden in tests; normally the user's accessibility setting.
     var isOpaqueWanted = { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
 
@@ -216,7 +235,7 @@ final class WheelFace: NSView {
 
     /// Solid colour means "a drop here does this". An open group is only shaded, as a drop on it does nothing.
     private func drawRing(_ ring: WheelGeometry, _ slices: [WheelMenu.Slice]) {
-        if let open = tracker.openGroup {
+        if let open = tracker.openGroup, !isCancelling {
             NSColor.labelColor.withAlphaComponent(isOpaqueWanted() ? 0.14 : 0.10).setFill()
             petal(ring.midAngle(of: open), ring.sweep, ring.hubRadius + 5, ring.outerRadius - 6).fill()
         }
@@ -228,8 +247,8 @@ final class WheelFace: NSView {
             NSColor.labelColor.withAlphaComponent(0.5).setStroke()
             for index in slices.indices { spoke(ring.midAngle(of: index) - ring.sweep / 2, ring.hubRadius, ring.outerRadius) }
         }
-        NSColor.labelColor.withAlphaComponent(tracker.hit == .hub ? 0.18 : 0.07).setFill()
-        circle(ring.hubRadius).fill()
+        (isCancelling ? NSColor.systemRed : .labelColor.withAlphaComponent(tracker.hit == .hub ? 0.18 : 0.07)).setFill()
+        circle(ring.hubRadius + (isCancelling ? 4 : 0)).fill()
         let middle = (ring.hubRadius + ring.outerRadius) / 2 + (ring.segmentCount > 6 ? 14 : ring.segmentCount > 3 ? 3 : 0)  // Narrow slices have more room further out.
         for (index, slice) in slices.enumerated() {
             let title: String, symbol: String
@@ -239,9 +258,9 @@ final class WheelFace: NSView {
             }
             let isChosen = tracker.option != nil && tracker.hit == .segment(index)
             drawLabel(title, symbol: symbol, at: point(ring.midAngle(of: index), middle), symbolSize: 19, textSize: 13, width: room(ring.sweep, middle),
-                      color: isChosen ? .white : .labelColor)
+                      color: isChosen ? .white : labels)
         }
-        drawLabel("Cancel", symbol: "xmark", at: center, symbolSize: 12, textSize: 11, width: 66, color: .labelColor)
+        drawLabel("Cancel", symbol: "xmark", at: center, symbolSize: 12, textSize: 11, width: 66, color: isCancelling ? .white : .labelColor)
     }
 
     private func drawFan(_ fan: WheelFan) {
@@ -257,7 +276,7 @@ final class WheelFace: NSView {
         let middle = (fan.innerRadius + fan.outerRadius) / 2
         for (index, option) in tracker.menu.options(inGroup: tracker.openGroup).enumerated() {
             drawLabel(option.title, symbol: option.symbol, at: point(fan.midAngle(of: index), middle), symbolSize: 20, textSize: 13,
-                      width: room(fan.sweep, middle), color: tracker.hit == .outer(index) ? .white : .labelColor)
+                      width: room(fan.sweep, middle), color: tracker.hit == .outer(index) ? .white : labels)
         }
     }
 

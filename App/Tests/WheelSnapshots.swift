@@ -87,7 +87,7 @@ final class WheelSnapshots: XCTestCase {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let mode = name == .aqua ? "light" : "dark"
             for (label, path) in [("closed", []), ("convert", [(0, 70)]), ("convert-hot", [(0, 70), (-57, 150)]),
-                                  ("pages-hot", [(120, 70), (120, 150)]), ("tools-hot", [(240, 70), (240, 150)])] as [(String, [(Double, Double)])] {
+                                  ("cancel", [(0, 70), (0, 5)]), ("pages-hot", [(120, 70), (120, 150)]), ("tools-hot", [(240, 70), (240, 150)])] as [(String, [(Double, Double)])] {
                 for background in label == "convert-hot" ? Background.allCases : [name == .aqua ? .light : .dark] {
                     let wheel = WheelView(segments: Self.twelve)
                     wheel.reducesMotion = { true }

@@ -51,8 +51,38 @@ final class WheelPanel: FloatingPanel {
 
     /// Two levels need a larger window, so call this before `show(near:)`.
     func offer(_ options: [WheelOption], favourites: Set<String> = []) {
+        closing?.invalidate()
+        closing = nil
+        ignoresMouseEvents = false
+        alphaValue = 1
         wheel.show(options, favourites: favourites)
         setContentSize(wheel.wantedSize)
+    }
+
+    private var closing: Timer?
+    var isClosing: Bool { closing != nil }
+
+    /// The wheel folds towards its centre and fades, or is gone at once with Reduce Motion. It takes no more drops meanwhile.
+    func fadeOut() {
+        guard isVisible, !isClosing else { return }
+        guard !wheel.reducesMotion() else { return orderOut(nil) }
+        ignoresMouseEvents = true
+        let length = 0.18, began = ProcessInfo.processInfo.systemUptime
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = length
+            animator().alphaValue = 0
+        }
+        let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            let progress = min((ProcessInfo.processInfo.systemUptime - began) / length, 1)
+            self.wheel.fold(CGFloat(progress * progress))
+            guard progress == 1 else { return }
+            timer.invalidate()
+            self.closing = nil
+            self.orderOut(nil)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        closing = timer
     }
 }
 

@@ -126,6 +126,44 @@ final class WheelViewTests: XCTestCase {
         XCTAssertEqual(panel.wheel.faceForTesting.bounds.width, 380, "the drawing must follow the glass")
     }
 
+    func testCancelLightsUpOnlyAfterLeavingIt() {
+        panel.offer(many(12))
+        _ = panel.wheel.draggingUpdated(drag(0, 5))
+        XCTAssertFalse(panel.wheel.isCancelling, "the wheel opens under the pointer")
+        _ = panel.wheel.draggingUpdated(drag(0, 70))
+        XCTAssertFalse(panel.wheel.isCancelling)
+        _ = panel.wheel.draggingUpdated(drag(0, 5))
+        XCTAssertTrue(panel.wheel.isCancelling)
+        XCTAssertTrue(panel.wheel.faceForTesting.isCancelling)
+        panel.offer(many(12))
+        XCTAssertFalse(panel.wheel.isCancelling, "the next drag starts afresh")
+    }
+
+    func testClosing() {
+        panel.wheel.reducesMotion = { false }
+        panel.offer(many(12))
+        panel.setFrameOrigin(NSPoint(x: -9000, y: -9000))
+        panel.orderFrontRegardless()
+        panel.fadeOut()
+        XCTAssertTrue(panel.isClosing)
+        XCTAssertTrue(panel.ignoresMouseEvents, "no drop while it closes")
+        panel.fadeOut()
+        panel.offer(many(12))  // Another drag begins before it is gone.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        XCTAssertEqual(panel.wheel.subviews[1].frame.width, 208)
+        panel.fadeOut()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertFalse(panel.isClosing)
+        panel.wheel.reducesMotion = { true }
+        panel.offer(many(12))
+        panel.orderFrontRegardless()
+        panel.fadeOut()
+        XCTAssertFalse(panel.isVisible, "at once")
+    }
+
     func testPanelNeverTakesFocus() {
         XCTAssertFalse(panel.canBecomeKey)
         XCTAssertFalse(panel.hidesOnDeactivate)
