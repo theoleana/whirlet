@@ -235,9 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The icon is filled while something is being converted, also if the message was dismissed.
     private func showActivity() {
-        let base = Build.isDevelopment ? "hammer.circle" : "arrow.triangle.2.circlepath.circle"
-        statusItem?.button?.image = NSImage(systemSymbolName: !running.isEmpty ? base + ".fill" : base,
-                                            accessibilityDescription: !running.isEmpty ? "\(Build.name), working" : Build.name)
+        statusItem?.button?.image = MenuBarIcon.image(isWorking: !running.isEmpty)
     }
 
     private func showWelcome() {
