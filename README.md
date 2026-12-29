@@ -62,6 +62,7 @@ See all the pages at once, then drag them into order, turn them or delete them.
 - **Convert** to Word, Excel (tables), Markdown, text, JPG or PNG, save the pictures inside, or have it read aloud into a sound file.
 - **Compress**, or give a size in MB to stay under.
 - **Make scans searchable**, so you can select and copy the text.
+- **Turn a PDF dark** for reading at night. Photos keep their colours.
 - **Add a password**, or remove one you know.
 - **Merge, split, number, watermark or crop** pages, or put 2 or 4 on a sheet.
 
