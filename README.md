@@ -40,6 +40,8 @@ pages are saved as pictures, and Whirlet checks the finished file before it save
 It can also suggest what to cover: names, email addresses, phone numbers, addresses, National Insurance numbers and bank details, in scans too. You
 go through the list and choose. Suggestions can miss things, so check the pages yourself as well. It all happens on your Mac.
 
+<img src="docs/images/window-suggestions.jpg" width="640" alt="The Black out window with a letter. A name, an email address, a phone number and bank details are marked, and listed below with ticks.">
+
 ### Sign
 
 Draw your signature, put it where it goes, and resize it. It becomes part of the page. It's a picture of your signature, not a digital
@@ -51,12 +53,19 @@ certificate. If you tick a box, Whirlet remembers it on your Mac for the next ti
 
 Fill in a PDF form, or type, tick and cross anywhere on a PDF that has no form fields. To sign it as well, drop the result on Sign.
 
+<img src="docs/images/window-fill.jpg" width="640" alt="The Fill in window with a form: a name and a phone number typed in, a box ticked, and words typed beside a question">
+
 ### Compare
 
 Drop two versions of a PDF, and get one with only the pages that changed. What went is red, and what's new is green. Scans and drawings are
 compared by how they look.
 
 <img src="docs/images/compare.png" width="860" alt="Two versions of a lease side by side. The old rent and notice period are marked red, and the new ones green.">
+
+### Clean copy
+
+Files carry details you don't see: who made them, when, and where a photo was taken. **Clean copy** saves a copy without them, from a photo, a PDF, or a
+Word, Excel or PowerPoint file. It leaves things like comments, tracked changes and hidden sheets in, and tells you that they are still inside.
 
 ### Edit pages
 
@@ -69,7 +78,7 @@ See all the pages at once, then drag them into order, turn them or delete them.
 - **Convert** to Word, Excel (tables), Markdown, text, JPG or PNG, save the pictures inside, or have it read aloud into a sound file.
 - **Compress**, or give a size in MB to stay under.
 - **Make scans searchable**, so you can select and copy the text.
-- **Turn a PDF dark** for reading at night. Photos keep their colours.
+- **Turn a PDF dark** for reading at night. Photos keep their colours, except on scanned pages.
 - **Add a password**, or remove one you know.
 - **Merge, split, number, watermark or crop** pages, or put 2 or 4 on a sheet.
 
@@ -77,16 +86,16 @@ See all the pages at once, then drag them into order, turn them or delete them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/wheels-dark.png">
-  <img src="docs/images/wheels-light.png" alt="Three wheels: converting a PDF, tools for a PDF, and converting a video">
+  <img src="docs/images/wheels-light.png" alt="Three wheels: converting a PDF, the private tools for a PDF, and converting a video">
 </picture>
 
 | You drag | You can make | Tools |
 |---|---|---|
-| **Photos**: JPG, PNG, HEIC, TIFF, WebP, AVIF, BMP, GIF | PDF, JPG, PNG, text in the picture, smaller JPG, HEIC or WebP, app icon | Resize to any size or for social media, enlarge 2x or 4x with added detail, join into a long picture or a grid, fit a size limit, cut out the subject, remove the location |
+| **Photos**: JPG, PNG, HEIC, TIFF, WebP, AVIF, BMP, GIF | PDF, JPG, PNG, text in the picture, smaller JPG, HEIC or WebP, app icon | Resize to any size or for social media, enlarge 2x or 4x with added detail, join into a long picture or a grid, fit a size limit, cut out the subject, remove the location, clean copy |
 | **SVG drawings** | PNG, app icon | |
 | **Videos**: MP4, MOV, MKV, WebM, AVI and more | MP4, GIF, MP3, M4A, WAV, transcript\*, subtitles\* | Compress, fit a size limit, trim, mute, 1.5x and 2x speed |
 | **Sound**: MP3, M4A, WAV, FLAC, OGG and more | MP3, M4A, WAV, transcript\* | Join |
-| **Word, PowerPoint, Excel, OpenDocument, RTF** | PDF†, Markdown from `.docx` and `.pptx`§, CSV from spreadsheets († only for `.xls`, `.xlsb` and `.ods`) | Compress `.docx` and `.pptx` |
+| **Word, PowerPoint, Excel, OpenDocument, RTF** | PDF†, Markdown from `.docx` and `.pptx`§, CSV from spreadsheets († only for `.xls`, `.xlsb` and `.ods`) | Compress `.docx` and `.pptx`, clean copy of `.docx`, `.xlsx` and `.pptx` |
 | **CSV** | Excel, PDF | |
 | **Text, Markdown, HTML, code, Jupyter notebooks, LaTeX‡** | PDF, Word and PowerPoint from Markdown§ | |
 | **Ebooks** (EPUB, unlocked Kindle) and **saved emails** | PDF | |
@@ -108,11 +117,17 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
 - **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. The menu bar icon has
   **Undo** for the last drop.
 - **To cancel**, press Escape or drop on the middle of the wheel.
-- **Without dragging:** right-click files in Finder and choose **Convert with Whirlet…**, or choose a **watched folder** in Settings. New files in it
-  are converted as they arrive. Files that need an answer from you, such as a password, are left for the wheel.
+- **Without dragging:** select files in Finder and press **Control + Command + W**, or right-click them and choose **Convert with Whirlet…**. The wheel
+  opens for them.
+- **By itself:** choose a **watched folder** in Settings, and new files in it are converted as they arrive. Files that need an answer from you, such as
+  a password, are left for the wheel.
+- **Share** on the wheel, or on a finished result, opens macOS's own list, such as AirDrop, Mail and Messages. Whirlet sends nothing by itself.
 - **Your favourites first:** in Settings, choose what the wheel shows and star what you use most.
+- **Your colours:** five themes, or any colour you pick, under General in Settings.
 - **Limits:** a PDF turned into Word, for example, keeps the text, headings and tables but not the exact layout. Each converter's `NOTES.md` in
   [Converters](Converters) lists what it can't do.
+
+<img src="docs/images/window-colours.jpg" width="560" alt="Whirlet's Settings with the colours Indigo, Ink, Moss, Ochre, Plum and one of your own">
 
 ## Install
 
