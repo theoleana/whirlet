@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/images/logo.svg" width="84" alt=""></p>
-
-<h1 align="center">Whirlet</h1>
+<p align="center">
+  <img src="docs/images/banner.png" alt="Whirlet: convert files by dropping them on a wheel. Free and private, for the Mac.">
+</p>
 
 <p align="center">
   <b>Black out, sign, compare and convert PDFs from a wheel that opens while you drag.</b><br>
