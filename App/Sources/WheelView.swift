@@ -252,7 +252,7 @@ final class WheelFace: NSView {
         let ring = tracker.ring, slices = tracker.menu.slices, isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         // A faint wash keeps labels readable over busy backgrounds; solid with Reduce Transparency.
         let wash: CGFloat = sheet == .options ? (isDark ? 0.16 : 0.14) : (isDark ? 0.26 : 0.40)
-        NSColor.windowBackgroundColor.withAlphaComponent(isOpaqueWanted() ? 1 : wash).setFill()
+        Look.theme.glass.withAlphaComponent(isOpaqueWanted() ? 1 : wash).setFill()
         let edge = circle(bounds.width / 2)
         edge.fill()
         edge.addClip()  // While the wheel grows, the outer ring appears from the inside out.
@@ -290,7 +290,7 @@ final class WheelFace: NSView {
             }
             let isChosen = tracker.option != nil && tracker.hit == .segment(index)
             drawLabel(title, symbol: symbol, at: point(ring.midAngle(of: index), middle), symbolSize: 19, textSize: 13, width: room(ring.sweep, middle),
-                      color: isChosen ? .white : labels)
+                      color: isChosen ? Look.theme.letters : labels)
         }
         drawLabel("Cancel", symbol: "xmark", at: center, symbolSize: 12, textSize: 11, width: 66, color: isCancelling ? .white : .labelColor)
     }
@@ -308,7 +308,7 @@ final class WheelFace: NSView {
         let middle = (fan.innerRadius + fan.outerRadius) / 2
         for (index, option) in tracker.menu.options(inGroup: tracker.openGroup).enumerated() {
             drawLabel(option.title, symbol: option.symbol, at: point(fan.midAngle(of: index), middle), symbolSize: 20, textSize: 13,
-                      width: room(fan.sweep, middle), color: tracker.hit == .outer(index) ? .white : labels)
+                      width: room(fan.sweep, middle), color: tracker.hit == .outer(index) ? Look.theme.letters : labels)
         }
     }
 

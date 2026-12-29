@@ -101,6 +101,18 @@ public final class AppSettings {
         set { defaults.set(Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.rawValue, $0.value) }), forKey: "WatchedOptions") }
     }
 
+    /// The ID of the colour theme; nil means the usual one.
+    public var theme: String? {
+        get { defaults.object(forKey: "Theme") as? String }
+        set { defaults.set(newValue, forKey: "Theme") }
+    }
+
+    /// The owner's own colour, such as "2E7D5B". Kept while another theme is in use.
+    public var ownColor: String? {
+        get { defaults.object(forKey: "OwnColor") as? String }
+        set { defaults.set(newValue, forKey: "OwnColor") }
+    }
+
     public var hidden: HiddenOptions {
         get { HiddenOptions(Set((defaults.object(forKey: "HiddenOptions") as? [Any] ?? []).compactMap { $0 as? String })) }
         set { defaults.set(newValue.keys.sorted(), forKey: "HiddenOptions") }

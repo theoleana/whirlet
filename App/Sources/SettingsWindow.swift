@@ -29,6 +29,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var hasSignature = false
     @Published private(set) var signatureProblem: String?
 
+    @Published private(set) var theme = Theme.indigo
     @Published private(set) var starred: Set<String> = []
     @Published private(set) var countsUses = true
     @Published private(set) var hasUses = false
@@ -61,6 +62,7 @@ final class SettingsModel: ObservableObject {
         isWatchedFolderThere = watchedFolder.map { FileManager.default.isReadableFile(atPath: $0.path) } ?? true
         watchedOptions = settings.watchedOptions
         starred = settings.starred
+        theme = .chosen(in: settings)
         countsUses = settings.countsUses
         hasUses = !settings.uses.isEmpty
         loginState = login.state
@@ -148,6 +150,21 @@ final class SettingsModel: ObservableObject {
         refresh()
     }
 
+    var ownColor: NSColor { Theme.color(settings.ownColor ?? Theme.firstOwnColor) }
+
+    /// Seen at once in every open window.
+    func use(_ id: String) {
+        settings.theme = id
+        Look.theme = .chosen(in: settings)
+        refresh()
+    }
+
+    func pick(_ color: NSColor) {
+        guard let hex = Theme.hex(color) else { return }
+        settings.ownColor = hex
+        use(Theme.ownID)
+    }
+
     func countUses(_ on: Bool) {
         settings.countsUses = on
         refresh()
@@ -230,7 +247,7 @@ struct SettingsView: View {
                         Image(systemName: one.symbol).font(.system(size: 15, weight: .medium)).frame(height: 18)
                         Text(one.rawValue).font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundStyle(tab == one ? .white : .primary)
+                    .foregroundStyle(tab == one ? Color(nsColor: Look.theme.letters) : .primary)
                     .frame(width: 110, height: 48)
                     .background { if tab == one { Capsule().fill(Self.accent) } }
                     .contentShape(Capsule())
@@ -255,6 +272,20 @@ struct SettingsView: View {
             }
             if let words = loginWords { note(words, warning: model.loginState == .needsApproval || model.loginProblem != nil) }
             if model.loginState == .needsApproval { Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() } }
+        }
+        card("Colours") {
+            HStack(spacing: 18) {
+                WheelPreview(theme: model.theme).frame(width: 168, height: 168).accessibilityHidden(true)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 8) {
+                    ForEach(Theme.all + [Theme.own(Theme.hex(model.ownColor) ?? Theme.firstOwnColor)]) { swatch($0) }
+                }
+            }
+            if model.theme.id == Theme.ownID {
+                Divider()
+                row("Your colour", "Some colours are adjusted a little, so that everything stays easy to read.") {
+                    ColorPicker("Your colour", selection: Binding(get: { Color(nsColor: model.ownColor) }, set: { model.pick(NSColor($0)) }), supportsOpacity: false).labelsHidden()
+                }
+            }
         }
         if model.canUpdate {
             card("Updates") {
@@ -283,6 +314,23 @@ struct SettingsView: View {
                 if let problem = model.signatureProblem { note(problem, warning: true) }
             }
         }
+    }
+
+    private func swatch(_ theme: Theme) -> some View {
+        let isChosen = model.theme.id == theme.id, colors = [theme.top, theme.bottom].map { Color(nsColor: $0) }
+        return Button { model.use(theme.id) } label: {
+            VStack(spacing: 5) {
+                Circle().fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)).frame(width: 34, height: 34)
+                    .overlay { if theme.id == Theme.ownID { Image(systemName: "eyedropper").font(.system(size: 13, weight: .medium)).foregroundStyle(Color(nsColor: theme.letters)) } }
+                    .padding(4)
+                    .overlay(Circle().strokeBorder(isChosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear), lineWidth: 2))
+                Text(theme.name).font(.system(size: 12, weight: isChosen ? .semibold : .regular)).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(theme.name)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     @ViewBuilder private var folders: some View {
@@ -395,7 +443,7 @@ struct SettingsView: View {
 
     // MARK: Parts
 
-    private static let accent = LinearGradient(colors: Look.accentGradient.map { Color(nsColor: $0) }, startPoint: .top, endPoint: .bottom)
+    private static var accent: LinearGradient { LinearGradient(colors: Look.accentGradient.map { Color(nsColor: $0) }, startPoint: .top, endPoint: .bottom) }
     private static var line: Color { Color(nsColor: Look.isContrastWanted ? .labelColor : Look.hairline) }
 
     private func card<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -439,6 +487,36 @@ struct SettingsView: View {
         }
         .font(.callout).fixedSize(horizontal: false, vertical: true)
     }
+}
+
+/// A small wheel in the chosen colours, with one slice picked. Drawn once, without glass.
+private struct WheelPreview: NSViewRepresentable {
+    let theme: Theme
+
+    final class Holder: NSView {
+        let face = WheelFace()
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            var tracker = WheelTracker(WheelMenu([.pdf, .jpg, .png, .text]))
+            tracker.move(to: CGPoint(x: 0, y: (tracker.ring.hubRadius + tracker.ring.outerRadius) / 2), at: 0)
+            face.tracker = tracker
+            face.isOpaqueWanted = { true }
+            addSubview(face)
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func layout() {
+            super.layout()
+            let side = 2 * face.tracker.ring.outerRadius
+            face.frame = bounds
+            face.setBoundsSize(NSSize(width: side, height: side))
+        }
+    }
+
+    func makeNSView(context: Context) -> Holder { Holder() }
+    func updateNSView(_ view: Holder, context: Context) { view.face.needsDisplay = true }
 }
 
 final class SettingsWindow: NSWindow {

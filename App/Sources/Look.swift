@@ -2,28 +2,35 @@ import AppKit
 
 /// The colours and shapes that every window of the app shares.
 enum Look {
-    static let accent = NSColor(srgbRed: 0.31, green: 0.35, blue: 0.96, alpha: 1)
-    private static let accentTop = NSColor(srgbRed: 0.47, green: 0.45, blue: 1, alpha: 1)
-    private static let accentBottom = NSColor(srgbRed: 0.27, green: 0.34, blue: 1, alpha: 1)
-    static let accentGradient = [accentTop, accentBottom]
+    /// Windows that are open change at once.
+    static var theme = Theme.indigo {
+        didSet {
+            guard theme != oldValue else { return }
+            func redraw(_ view: NSView) {
+                view.needsDisplay = true
+                view.subviews.forEach(redraw)
+            }
+            NSApplication.shared.windows.compactMap(\.contentView).forEach(redraw)
+        }
+    }
+    static var accent: NSColor { theme.accent }
+    static var accentGradient: [NSColor] { [theme.top, theme.bottom] }
     static let greenGradient = [NSColor(srgbRed: 0.24, green: 0.78, blue: 0.54, alpha: 1), NSColor(srgbRed: 0.09, green: 0.62, blue: 0.42, alpha: 1)]
     static let orangeGradient = [NSColor(srgbRed: 1, green: 0.65, blue: 0.25, alpha: 1), NSColor(srgbRed: 0.93, green: 0.45, blue: 0.13, alpha: 1)]
 
     static var isOpaqueWanted: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
     static var isContrastWanted: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
 
-    private static func pair(_ light: NSColor, _ dark: NSColor) -> NSColor {
-        NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
-    }
+    private static func pair(_ light: NSColor, _ dark: NSColor) -> NSColor { Theme.pair(light, dark) }
     /// Over the blurred desktop, so that windows stay readable.
-    static let windowWash = pair(NSColor(srgbRed: 0.965, green: 0.97, blue: 1, alpha: 0.72), NSColor(srgbRed: 0.13, green: 0.14, blue: 0.23, alpha: 0.72))
-    static let windowSolid = pair(NSColor(srgbRed: 0.955, green: 0.96, blue: 0.985, alpha: 1), NSColor(srgbRed: 0.14, green: 0.15, blue: 0.22, alpha: 1))
+    static var windowWash: NSColor { theme.windowWash }
+    static var windowSolid: NSColor { theme.windowSolid }
     /// Behind the pages.
-    static let bodyShade = pair(NSColor(srgbRed: 0.35, green: 0.4, blue: 0.66, alpha: 0.13), NSColor(white: 0, alpha: 0.24))
+    static var bodyShade: NSColor { theme.bodyShade }
     static let pill = pair(NSColor(white: 1, alpha: 0.38), NSColor(white: 1, alpha: 0.07))
     static let card = pair(NSColor(white: 1, alpha: 0.62), NSColor(white: 1, alpha: 0.08))
     static let hairline = pair(NSColor(white: 0, alpha: 0.13), NSColor(white: 1, alpha: 0.14))
-    static let button = pair(.white, NSColor(srgbRed: 0.3, green: 0.32, blue: 0.41, alpha: 1))
+    static var button: NSColor { theme.button }
     static let track = pair(NSColor(srgbRed: 0.2, green: 0.22, blue: 0.45, alpha: 0.16), NSColor(white: 1, alpha: 0.18))
 
     static func gradient(_ colors: [NSColor], in path: NSBezierPath) { NSGradient(colors: colors)?.draw(in: path, angle: NSGraphicsContext.current?.isFlipped == true ? 90 : -90) }
@@ -156,7 +163,7 @@ class LookButton: NSButton {
         let color: NSColor
         switch kind {
         case .main:
-            color = isEnabled ? .white : .secondaryLabelColor
+            color = isEnabled ? Look.theme.letters : .secondaryLabelColor
             if isEnabled { Look.gradient(Look.accentGradient, in: path) } else { fill(Look.track) }
         case .plain:
             color = isEnabled ? .labelColor : .secondaryLabelColor
@@ -264,9 +271,10 @@ final class ProgressRing: NSView {
 
 /// A round sign beside a message: green when it worked, orange when it didn't.
 final class Badge: NSView {
-    private let symbol: String, colors: [NSColor]
+    private let symbol: String, colors: [NSColor], letters: NSColor
 
     init(_ symbol: String, isFailure: Bool) {
+        letters = isFailure || symbol.hasPrefix("checkmark") ? .white : Look.theme.letters
         colors = isFailure ? Look.orangeGradient : symbol.hasPrefix("checkmark") ? Look.greenGradient : Look.accentGradient
         self.symbol = symbol.hasPrefix("exclamationmark") ? "exclamationmark" : symbol.replacingOccurrences(of: ".circle.fill", with: "")
         super.init(frame: NSRect(x: 0, y: 0, width: 38, height: 38))
@@ -278,7 +286,7 @@ final class Badge: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         Look.gradient(colors, in: NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)))
-        guard let icon = Look.icon(symbol, 16, .bold, .white) else { return }
+        guard let icon = Look.icon(symbol, 16, .bold, letters) else { return }
         icon.draw(in: NSRect(x: bounds.midX - icon.size.width / 2, y: bounds.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height))
     }
 }

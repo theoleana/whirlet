@@ -94,6 +94,57 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(model.loginState, .needsApproval)
     }
 
+    func testThemes() {
+        defer { Look.theme = .indigo }
+        let model = model(), wheel = WheelView(segments: [.pdf, .jpg])
+        XCTAssertEqual(model.theme, .indigo)
+        for theme in Theme.all {
+            model.use(theme.id)
+            XCTAssertEqual(Look.theme, theme)
+            XCTAssertEqual(Theme.chosen(in: AppSettings(defaults)), theme)
+        }
+        model.pick(NSColor(srgbRed: 1, green: 0, blue: 0.2, alpha: 1))
+        XCTAssertEqual(AppSettings(defaults).ownColor, "FF0033")
+        let first = model.theme
+        XCTAssertEqual(first.id, Theme.ownID)
+        model.pick(.yellow)
+        XCTAssertNotEqual(model.theme, first, "another colour is another theme")
+        XCTAssertEqual(Look.theme, model.theme)
+        model.use("moss")
+        XCTAssertEqual(AppSettings(defaults).ownColor, "FFFF00", "kept for later")
+        for damaged in ["nonsense", ""] {
+            defaults.set(damaged, forKey: "Theme")
+            XCTAssertEqual(Theme.chosen(in: AppSettings(defaults)), .indigo)
+        }
+        defaults.set(["own"], forKey: "Theme")
+        XCTAssertEqual(Theme.chosen(in: AppSettings(defaults)), .indigo)
+        defaults.set("own", forKey: "Theme")
+        for damaged in ["+12345", "12345", "red", ""] {
+            defaults.set(damaged, forKey: "OwnColor")
+            _ = Theme.chosen(in: AppSettings(defaults))
+        }
+        withExtendedLifetime(wheel) {}
+    }
+
+    /// Any colour at all: the letters must show on it, and it must show on the wheel.
+    func testOwnColoursStayReadable() {
+        func look(_ color: NSColor, _ mode: NSAppearance.Name) -> (CGFloat, CGFloat, CGFloat) {
+            var c = NSColor.black
+            NSAppearance(named: mode)!.performAsCurrentDrawingAppearance { c = color.usingColorSpace(.sRGB)! }
+            return (c.redComponent, c.greenComponent, c.blueComponent)
+        }
+        var themes = Theme.all.filter { $0 != .indigo }
+        for r in stride(from: 0, through: 255, by: 51) { for g in stride(from: 0, through: 255, by: 51) { for b in stride(from: 0, through: 255, by: 51) { themes.append(.own(String(format: "%02X%02X%02X", r, g, b))) } } }
+        for theme in themes {
+            for mode in [NSAppearance.Name.aqua, .darkAqua] {
+                for color in [theme.accent, theme.top, theme.bottom] { XCTAssertGreaterThanOrEqual(Theme.contrast(look(color, mode), look(theme.letters, mode)), 4.5, "\(theme.name) \(theme.seed ?? "")") }
+                let paper = look(theme.windowSolid, mode)
+                XCTAssertGreaterThan(Theme.contrast(paper, mode == .aqua ? (0, 0, 0) : (1, 1, 1)), 12)
+                XCTAssertGreaterThan(Theme.contrast(paper, look(theme.accent, mode)), 1.6, "\(theme.name) \(theme.seed ?? "")")
+            }
+        }
+    }
+
     func testFavouritesAndCounts() {
         let model = model(), settings = AppSettings(defaults)
         model.star(.png, true)

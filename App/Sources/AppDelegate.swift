@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = usesAtStart
+        Look.theme = .chosen(in: settings)
         makeMenu()
         watcher.onOpen = { [weak self] in self?.openWheel() }
         watcher.onClose = { [weak self] in self?.dragReleased() }

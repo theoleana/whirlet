@@ -172,6 +172,49 @@ final class WheelSnapshots: XCTestCase {
         try finish()
     }
 
+    /// One theme in light and dark. Runs only with SNAPSHOT_DIR and THEME set.
+    func testTheme() throws {
+        let given = ProcessInfo.processInfo.environment
+        guard let folder = given["SNAPSHOT_DIR"], let id = given["THEME"] else { throw XCTSkip("no THEME") }
+        _ = NSApplication.shared
+        let theme = Theme.all.first { $0.id == id } ?? Theme.own(id)  // Or a colour, such as FFE600.
+        Look.theme = theme
+        defer { Look.theme = .indigo }
+        let catalog = Catalog(ConverterRegistry.allConverters)
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let mode = name == .aqua ? "light" : "dark"
+            let wheel = WheelView(segments: catalog.options(for: [URL(fileURLWithPath: "/a.pdf")]))
+            wheel.reducesMotion = { true }
+            wheel.appearance = NSAppearance(named: name)
+            point(wheel, 0, 70)
+            point(wheel, 5, 150)
+            try capture(wheel, over: name == .aqua ? .desk : .night, to: "\(folder)/\(id)-wheel-\(mode).png")
+            let question = InputWindow(.pictureSize(presets: [SizePreset(title: "Instagram portrait", width: 1080, height: 1350)], original: (4032, 3024))) { _, _ in }
+            questions.append(question)
+            question.width.stringValue = "1080"
+            question.height.stringValue = "1350"
+            question.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+            let content = question.panel.contentView!
+            question.panel.contentView = nil
+            let ask = FloatingPanel(size: content.frame.size)
+            ask.appearance = NSAppearance(named: name)
+            ask.contentView = content
+            try capture(ask, over: name == .aqua ? .desk : .night, to: "\(folder)/\(id)-question-\(mode).png")
+            let suite = "FileConverterTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let settings = AppSettings(defaults)
+            (settings.theme, settings.ownColor) = (theme.id, theme.seed)
+            let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(defaults: defaults, isAllowed: false, build: "x"))
+            let view = NSHostingView(rootView: SettingsView(model: model))
+            view.setFrameSize(NSSize(width: SettingsWindow.width, height: 470))
+            let front = FloatingPanel(size: view.frame.size)
+            front.appearance = NSAppearance(named: name)
+            front.contentView = Backdrop(view)
+            try capture(front, over: name == .aqua ? .desk : .night, to: "\(folder)/\(id)-settings-\(mode).png")
+        }
+        try finish()
+    }
+
     /// The page window with pages turned, moved, deleted and selected.
     private func capturePages(_ name: NSAppearance.Name, to path: String) throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
@@ -263,13 +306,17 @@ final class WheelSnapshots: XCTestCase {
         ("Smaller", "arrow.down.right.and.arrow.up.left", .tools), ("Searchable", "text.magnifyingglass", .tools), ("Password", "lock", .tools),
     ] as [(String, String, WheelGroup)]).enumerated().map { WheelOption(id: "o\($0)", title: $1.0, symbol: $1.1, order: $0, group: $1.2) }
 
-    private enum Background: CaseIterable { case light, dark, stripes }
+    private enum Background { case light, dark, stripes, desk, night; static let allCases = [light, dark, stripes] }
 
     private final class BackgroundView: NSView {
         var kind = Background.light
         override func draw(_ dirtyRect: NSRect) {
             (kind == .dark ? NSColor(white: 0.08, alpha: 1) : .white).setFill()
             bounds.fill()
+            if kind == .desk || kind == .night {
+                let colors = kind == .desk ? [(0.80, 0.84, 0.88), (0.60, 0.68, 0.76)] : [(0.20, 0.23, 0.28), (0.09, 0.10, 0.13)]
+                NSGradient(colors: colors.map { NSColor(srgbRed: $0.0, green: $0.1, blue: $0.2, alpha: 1) })?.draw(in: bounds, angle: -60)
+            }
             guard kind == .stripes else { return }
             for (i, color) in [NSColor.systemRed, .black, .systemYellow, .systemTeal, .white, .systemPurple].enumerated() {
                 color.setFill()
