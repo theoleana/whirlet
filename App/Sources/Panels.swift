@@ -53,7 +53,6 @@ final class WheelPanel: FloatingPanel {
     func offer(_ options: [WheelOption], favourites: Set<String> = []) {
         closing?.invalidate()
         closing = nil
-        ignoresMouseEvents = false
         alphaValue = 1
         wheel.show(options, favourites: favourites)
         setContentSize(wheel.wantedSize)
@@ -62,20 +61,25 @@ final class WheelPanel: FloatingPanel {
     private var closing: Timer?
     var isClosing: Bool { closing != nil }
 
-    /// The wheel folds towards its centre and fades, or is gone at once with Reduce Motion. It takes no more drops meanwhile.
-    func fadeOut() {
+    func isOnHub(_ point: NSPoint) -> Bool { wheel.isOnHub(convertPoint(fromScreen: point)) }
+
+    /// The wheel closes into its middle, a little slower after Cancel, or is gone at once with Reduce Motion.
+    func fadeOut(cancelled: Bool = false) {
         guard isVisible, !isClosing else { return }
         guard !wheel.reducesMotion() else { return orderOut(nil) }
-        ignoresMouseEvents = true
-        let length = 0.18, began = ProcessInfo.processInfo.systemUptime
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = length
-            animator().alphaValue = 0
+        if cancelled { wheel.showCancelled() }
+        NSAnimationContext.runAnimationGroup { context in  // Ends the fade from opening.
+            context.duration = 0
+            animator().alphaValue = 1
         }
+        wheel.fold(0)
+        let length = cancelled ? 0.34 : 0.22, began = ProcessInfo.processInfo.systemUptime
         let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] timer in
             guard let self else { return timer.invalidate() }
             let progress = min((ProcessInfo.processInfo.systemUptime - began) / length, 1)
-            self.wheel.fold(CGFloat(progress * progress))
+            self.wheel.fold(CGFloat(progress * progress * (3 - 2 * progress)))
+            // Solid until it is small: a fade from the start would hide the movement.
+            self.alphaValue = CGFloat(min((1 - progress) / 0.25, 1))
             guard progress == 1 else { return }
             timer.invalidate()
             self.closing = nil

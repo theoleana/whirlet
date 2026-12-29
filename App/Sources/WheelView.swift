@@ -62,6 +62,7 @@ final class WheelView: NSView {
     func show(_ segments: [WheelOption], favourites: Set<String> = []) {
         growth?.invalidate()
         hasLeftHub = false
+        isFolding = false
         tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
         updateFaces()
         radius = tracker.visibleRadius
@@ -129,11 +130,32 @@ final class WheelView: NSView {
         growth = timer
     }
 
-    /// Closes towards the centre, from 0 (as it was) to 1. `show` opens it up again.
+    /// While it closes, the wheel still catches the drag, so that nothing lands in the folder underneath, but it takes no drop.
+    private(set) var isFolding = false
+    private var unfolded: CGFloat = 0
+
+    /// Closes into the middle, from 0 (as it was) to 1, when only a dot is left. `show` opens it up again.
     func fold(_ progress: CGFloat) {
-        growth?.invalidate()
-        radius = tracker.visibleRadius * (1 - 0.45 * progress)
+        if !isFolding {
+            growth?.invalidate()
+            isFolding = true
+            unfolded = radius
+        }
+        radius = unfolded + (tracker.ring.hubRadius * 0.5 - unfolded) * progress
         layOutGlass()
+    }
+
+    /// Let go in the middle: that is what Cancel means, also if the pointer never left it.
+    func showCancelled() {
+        tracker.move(to: .zero, at: clock())
+        hasLeftHub = true
+        updateFaces()
+    }
+
+    /// `point` is in the window.
+    func isOnHub(_ point: NSPoint) -> Bool {
+        let point = convert(point, from: nil)
+        return hypot(point.x - bounds.midX, point.y - bounds.midY) <= tracker.ring.hubRadius
     }
 
     private func follow(_ sender: NSDraggingInfo) {
@@ -157,6 +179,7 @@ final class WheelView: NSView {
     override func wantsPeriodicDraggingUpdates() -> Bool { true }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !isFolding else { return [] }
         follow(sender)
         guard tracker.option != nil else { return [] }
         // Only ever offer operations that leave the original where it is (never .move or .delete).
@@ -165,6 +188,7 @@ final class WheelView: NSView {
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
+        guard !isFolding else { return }  // Keep what it showed.
         tracker.leave()
         updateFaces()
     }
@@ -173,7 +197,7 @@ final class WheelView: NSView {
 
     /// Uses what was highlighted last, so a drop always does what the wheel showed.
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let option = tracker.option else { return false }
+        guard !isFolding, let option = tracker.option else { return false }
         let urls = Self.files(on: sender.draggingPasteboard)
         guard !urls.isEmpty else { return false }
         onDrop?(option, urls)

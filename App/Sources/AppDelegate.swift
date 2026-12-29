@@ -47,7 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.closeWheel()
             self.convert(files, with: option, near: place)
         }
-        wheelPanel.wheel.onDragFinished = { [weak self] in self?.closeWheel() }
+        wheelPanel.wheel.onDragFinished = { [weak self] in
+            guard let self else { return }
+            self.wheelPanel.fadeOut(cancelled: self.wheelPanel.isOnHub(NSEvent.mouseLocation))
+        }
         watcher.start()
         finder.onFiles = { [weak self] in self?.chooseFromMenu($0) }
         NSApp.servicesProvider = finder
@@ -126,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard wheelPanel.frame.contains(NSEvent.mouseLocation), NSEvent.pressedMouseButtons & 1 == 0 else {
             return closeWheel()
         }
+        guard !wheelPanel.isOnHub(NSEvent.mouseLocation) else { return wheelPanel.fadeOut(cancelled: true) }
         let current = openCount
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             if self?.openCount == current { self?.closeWheel() }
