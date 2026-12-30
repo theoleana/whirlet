@@ -51,8 +51,8 @@ A drop on a folder moves the file, and no copy stays behind. Whirlet tells you s
 is overwritten: if the folder already has a file with that name, both are kept. If the folder is on another disk, Whirlet copies the file, checks the
 copy, and puts the original in the Trash.
 
-The first time you open a folder this way, macOS asks if Whirlet may control Finder. That lets the window open where your pointer is. If you say no,
-the folder still opens, in its usual place.
+The first time you open a folder this way, macOS asks if Whirlet may control Finder. That lets the window open where your pointer is, or move there if
+it's already open. If you say no, the folder still opens, in its usual place. macOS may ask again after an update.
 
 <img src="docs/images/window-folders.jpg" width="640" alt="Whirlet's Settings with four favourite folders and the shortcut, which can be changed">
 
