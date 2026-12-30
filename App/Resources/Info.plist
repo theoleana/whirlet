@@ -63,6 +63,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>To open your favourite folders where the pointer is. If you say no, they open where Finder puts them.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>To turn recordings into text. This happens on your Mac.</string>
 	<key>SUAllowsAutomaticUpdates</key>

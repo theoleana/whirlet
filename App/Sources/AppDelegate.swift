@@ -189,12 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func open(_ folder: URL, near place: NSPoint) {
-        NSWorkspace.shared.open(folder, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, error in
-            guard error != nil else { return }
-            DispatchQueue.main.async {
-                self?.message.show(Feedback(title: "Couldn't open \(folder.lastPathComponent)", details: ["It was moved, renamed or can't be read. Choose it again in Settings, under Folders."], isFailure: true),
-                                   symbol: "folder.badge.questionmark", near: place, for: 8)
-            }
+        FolderWindow.open(folder, at: place) { [weak self] in
+            self?.message.show(Feedback(title: "Couldn't open \(folder.lastPathComponent)", details: ["It was moved, renamed or can't be read. Choose it again in Settings, under Folders."], isFailure: true),
+                               symbol: "folder.badge.questionmark", near: place, for: 8)
         }
     }
 
