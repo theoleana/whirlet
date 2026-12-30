@@ -35,6 +35,8 @@ final class WheelView: NSView {
             updateTrackingAreas()
         }
     }
+    /// Without files: a click opens a favourite folder.
+    var opensFolders = false
     /// Nil means Cancel.
     var onChoose: (WheelOption?) -> Void = { _ in }
     private var items: [String: WheelItem] = [:]
@@ -267,7 +269,7 @@ final class WheelView: NSView {
 
     override func isAccessibilityElement() -> Bool { isChoosing }
     override func accessibilityRole() -> NSAccessibility.Role? { isChoosing ? .group : super.accessibilityRole() }
-    override func accessibilityLabel() -> String? { "What to make. Arrow keys move, Return chooses, Escape cancels." }
+    override func accessibilityLabel() -> String? { "\(opensFolders ? "Folder to open" : "What to make"). Arrow keys move, Return chooses, Escape cancels." }
 
     override func accessibilityChildren() -> [Any]? {
         guard isChoosing else { return super.accessibilityChildren() }
@@ -323,9 +325,10 @@ final class WheelView: NSView {
         guard !isFolding else { return [] }
         follow(sender)
         guard tracker.option != nil else { return [] }
-        // Only ever offer operations that leave the original where it is (never .move or .delete).
-        let allowed = sender.draggingSourceOperationMask
-        return [.copy, .generic, .link].first { allowed.contains($0) } ?? []
+        // Only ever offer operations with which the other app leaves the original where it is (never .move or .delete).
+        // Into a favourite folder, Whirlet moves it itself, so that nothing can be overwritten. Then no plus sign, which would promise a copy.
+        let allowed = sender.draggingSourceOperationMask, isMove = tracker.option.flatMap(FavouriteFolders.folder) != nil
+        return (isMove ? [.generic, .copy, .link] : [.copy, .generic, .link]).first { allowed.contains($0) } ?? []
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {

@@ -138,6 +138,22 @@ public final class AppSettings {
         set { if newValue.isEmpty { defaults.removeObject(forKey: "Uses") } else { defaults.set(newValue, forKey: "Uses") } }
     }
 
+    /// True once the owner has agreed that a drop on a favourite folder moves files.
+    public var knowsAboutMoving: Bool {
+        get { defaults.object(forKey: "KnowsAboutMoving") as? Bool ?? false }
+        set { defaults.set(newValue, forKey: "KnowsAboutMoving") }
+    }
+
+    /// Opens the favourite folders from anywhere: a key code and the keys held with it, as the system counts them.
+    /// Nil means never changed; an empty list means switched off.
+    public var folderKeys: [Int]? {
+        get { defaults.object(forKey: "FolderKeys") as? [Int] }
+        set { defaults.set(newValue, forKey: "FolderKeys") }
+    }
+
+    func strings(_ key: String) -> [String] { (defaults.object(forKey: key) as? [Any] ?? []).compactMap { $0 as? String } }
+    func store(_ strings: [String], _ key: String) { defaults.set(strings, forKey: key) }
+
     public func countUse(of option: WheelOption) { if countsUses { uses[option.id, default: 0] += 1 } }
 }
 

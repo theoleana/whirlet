@@ -27,10 +27,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Switched off or reset in Settings: then at once.
         WheelRanking(starred: settings.starred, uses: settings.uses.isEmpty ? [:] : usesAtStart)
     }
+    /// Opens the favourite folders from any app.
+    private let hotKey = HotKey()
+    private let moves = DispatchQueue(label: "moving", qos: .userInitiated)
+    private var folders: [WheelOption] { FavouriteFolders.options(settings.favouriteFolders) }
     private let login = LoginItem(defaults: .standard)
     private var settingsWindow: SettingsWindow?
     /// The most recent drop that saved something. Forgotten when the app quits.
-    private var lastDrop: UndoRecord?
+    private var lastDrop: Undoable?
     /// What the most recent drop made, for sharing. Never from the watched folder.
     private var lastResult: [URL] = []
     private var lastWarnings: [String] = []
@@ -64,6 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.appStarted()
         updates?.start()
         watchFolder()
+        hotKey.onPress = { [weak self] in self?.chooseFolder() }
+        useHotKey()
         if !Self.wasOpenedAtLogin { showWelcome() }
     }
 
@@ -118,11 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         message.orderOut(nil)
         let files = WheelView.files(on: NSPasteboard(name: .drag))
         let hidden = settings.hidden
-        if let explanation = catalog.allHidden(for: files, hiding: hidden) {
+        let folders = files.isEmpty ? [] : folders
+        if folders.isEmpty, let explanation = catalog.allHidden(for: files, hiding: hidden) {
             return message.show(explanation, symbol: "eye.slash", near: NSEvent.mouseLocation, for: 5)
         }
         let ranking = ranking
-        wheelPanel.offer(ranking.sorted(catalog.options(for: files, hiding: hidden)), favourites: ranking.starred)
+        wheelPanel.offer(ranking.sorted(catalog.options(for: files, hiding: hidden)) + folders, favourites: ranking.starred)
         wheelPanel.show(near: NSEvent.mouseLocation)
         wheelPanel.fadeIn()
     }
@@ -150,8 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !files.isEmpty else {
             return message.show(Feedback(title: "Nothing is selected", details: ["Select files in Finder first, then try again."]), symbol: "cursorarrow.click", near: place, for: 4)
         }
-        if let explanation = catalog.allHidden(for: files, hiding: hidden) { return message.show(explanation, symbol: "eye.slash", near: place, for: 5) }
-        let options = ranking.sorted(catalog.options(for: files, hiding: hidden))
+        if folders.isEmpty, let explanation = catalog.allHidden(for: files, hiding: hidden) { return message.show(explanation, symbol: "eye.slash", near: place, for: 5) }
+        let options = ranking.sorted(catalog.options(for: files, hiding: hidden)) + folders
         guard !options.isEmpty else {
             return message.show(Feedback(title: "Can't convert this", details: [], isFailure: true), symbol: "nosign", near: place, for: 4)
         }
@@ -162,8 +169,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wheelPanel.fadeIn()
     }
 
+    // MARK: Favourite folders
+
+    /// Only while there are favourite folders, so that the keys stay free for other apps otherwise.
+    private func useHotKey() { hotKey.use(settings.favouriteFolders.isEmpty ? nil : settings.folderCombination) }
+
+    /// The shortcut was pressed: the wheel shows the favourite folders, and the chosen one opens in Finder. Pressed again, it closes.
+    private func chooseFolder() {
+        guard NSEvent.pressedMouseButtons == 0 else { return }  // Not in the middle of a drag.
+        if wheelPanel.isChoosing { return wheelPanel.cancelChoice() }
+        let place = NSEvent.mouseLocation
+        openCount += 1
+        message.orderOut(nil)
+        wheelPanel.offer(folders)
+        wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
+            if let folder = option.flatMap(FavouriteFolders.folder) { self?.open(folder, near: place) }
+        }
+        wheelPanel.fadeIn()
+    }
+
+    private func open(_ folder: URL, near place: NSPoint) {
+        NSWorkspace.shared.open(folder, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, error in
+            guard error != nil else { return }
+            DispatchQueue.main.async {
+                self?.message.show(Feedback(title: "Couldn't open \(folder.lastPathComponent)", details: ["It was moved, renamed or can't be read. Choose it again in Settings, under Folders."], isFailure: true),
+                                   symbol: "folder.badge.questionmark", near: place, for: 8)
+            }
+        }
+    }
+
+    /// The first time, it says that files are moved and not copied. If the answer is Cancel, it asks again the next time.
+    private func move(_ files: [URL], to folder: URL, near place: NSPoint) {
+        guard settings.knowsAboutMoving else {
+            return ask(.moving(files, to: folder), near: place) { [weak self] answer in
+                guard let self, answer != nil else { return }
+                self.settings.knowsAboutMoving = true
+                self.move(files, to: folder, near: place)
+            }
+        }
+        let job = Job(), entry = RunningJob(job)
+        running.append(entry)
+        showActivity()
+        // Nearly always done at once. Only a copy to another disk takes long enough for a message.
+        let patience = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            entry.message.showWorking("Moving to \(folder.lastPathComponent)…", near: self.freePlace(place)) { job.cancel() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: patience)
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Moving files")
+        moves.async {
+            let (feedback, record) = FolderMove(to: folder).run(files, job: job)
+            DispatchQueue.main.async { [weak self] in
+                ProcessInfo.processInfo.endActivity(activity)
+                patience.cancel()
+                guard let self else { return }
+                let frame = entry.message.frame, spot = entry.message.working == nil ? place : NSPoint(x: frame.midX, y: frame.midY)
+                entry.message.show(feedback, symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : job.isCancelled ? "xmark.circle.fill" : "checkmark.circle.fill",
+                                   near: spot, for: feedback.isFailure ? 8 : feedback.details.isEmpty ? 2.5 : 5)
+                self.running.removeAll { $0 === entry }
+                if let record { self.lastDrop = record }
+                self.showActivity()
+                if self.isQuitting, self.running.isEmpty { return NSApp.reply(toApplicationShouldTerminate: true) }
+                self.convertNextWatched()
+            }
+        }
+    }
+
     /// `agreed`: programs that the owner said may be downloaded for this.
     private func convert(_ files: [URL], with option: WheelOption, near place: NSPoint, agreed: [Download] = []) {
+        if let folder = FavouriteFolders.folder(option) { return move(files, to: folder, near: place) }
         if option == .share {
             settings.countUse(of: option)
             return share(files, near: place)
@@ -355,7 +429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.contents = { [weak self] in
             guard let self else { return StatusMenu.Contents() }
             let result = self.lastResult.filter { FileManager.default.fileExists(atPath: $0.path) }
-            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, isWorking: !self.running.isEmpty, share: result.isEmpty ? nil : ShareOffer.name(result), shortcut: FinderShortcut.current)
+            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, undoWords: self.lastDrop?.explanation, isWorking: !self.running.isEmpty, share: result.isEmpty ? nil : ShareOffer.name(result), shortcut: FinderShortcut.current, folderShortcut: self.hotKey.combination?.words)
         }
         menu.onUndo = { [weak self] in self?.undo() }
         menu.onShare = { [weak self] in
@@ -381,6 +455,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeSettingsWindow() -> SettingsWindow {
         let model = SettingsModel(catalog: catalog, settings: settings, login: login, signatures: .own, updates: updates)
         model.isWorking = { [weak self] in self?.running.isEmpty == false }
+        model.onFavouritesChange = { [weak self] in self?.useHotKey() }
+        model.tryKeys = { [weak self] in self?.hotKey.use($0) ?? false }
         model.onWatchChange = { [weak self] in self?.watchFolder() }
         return SettingsWindow(model: model)
     }
@@ -391,7 +467,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastDrop = nil
         // The Trash can be slow on other disks.
         DispatchQueue.global(qos: .userInitiated).async {
-            let (feedback, rest) = record.undo()
+            let (feedback, rest) = record.takeBack()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.isUndoing = false

@@ -6,11 +6,15 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
     struct Contents {
         /// What Undo would take back, such as "photo.pdf".
         var undo: String?
+        /// What it would do, in a sentence.
+        var undoWords: String?
         var isWorking = false
         /// What the last drop made, if it is still there, such as "photo.pdf".
         var share: String?
         /// Opens the wheel for files selected in Finder.
         var shortcut: String?
+        /// Opens the favourite folders; nil if there are none.
+        var folderShortcut: String?
     }
 
     var contents: () -> Contents = { Contents() }
@@ -32,12 +36,13 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
         let now = contents()
         removeAllItems()
         let undo = add(now.undo.map { "Undo: \(Self.short($0))" } ?? "Undo", #selector(undoChosen), "z", enabled: now.undo != nil && !now.isWorking)
-        undo.toolTip = now.isWorking ? "Available when nothing is being converted." : now.undo == nil ? "Nothing to undo." : "Moves what the last drop made to the Trash. Your originals stay."
+        undo.toolTip = now.isWorking ? "Available when nothing is being converted." : now.undo == nil ? "Nothing to undo." : now.undoWords
         add("Share Last Result…", #selector(shareChosen), "", enabled: now.share != nil).toolTip = now.share.map { "Share \($0)" } ?? "Nothing to share yet."
         add("Show Running Conversions", #selector(showChosen), "", enabled: now.isWorking)
         addItem(.separator())
         addItem(withTitle: "Drag a file and hold \(Build.key)", action: nil, keyEquivalent: "").isEnabled = false
         if let shortcut = now.shortcut { addItem(withTitle: "Or select files and press \(shortcut)", action: nil, keyEquivalent: "").isEnabled = false }
+        if let shortcut = now.folderShortcut { addItem(withTitle: "Press \(shortcut) for your folders", action: nil, keyEquivalent: "").isEnabled = false }
         addItem(.separator())
         add("Settings…", #selector(settingsChosen), ",")
         if onUpdate != nil { add("Check for Updates…", #selector(updateChosen), "") }

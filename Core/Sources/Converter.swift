@@ -29,6 +29,8 @@ public struct WheelGroup: Equatable, Sendable {
     /// Same type of file, but improved: compress, sign.
     public static let tools = WheelGroup(id: "tools", title: "Tools", symbol: "wrench.and.screwdriver", order: 300)
     /// Only the app's own Share, so that it stays outside the groups.
+    /// The owner's favourite folders; no converter belongs here.
+    static let folders = WheelGroup(id: "folders", title: "Folders", symbol: "folder", order: 350)
     static let share = WheelGroup(id: "share", title: "Share", symbol: "square.and.arrow.up", order: 900)
 }
 

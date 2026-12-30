@@ -58,6 +58,16 @@ final class WheelViewTests: XCTestCase {
         XCTAssertEqual(panel.wheel.draggingUpdated(drag), [])
     }
 
+    /// Whirlet moves it itself, so the other app must not.
+    func testAFavouriteFolderShowsNoPlusSign() throws {
+        try fill([URL(fileURLWithPath: "/tmp/a.pdf")])
+        panel.offer(FavouriteFolders.options([URL(fileURLWithPath: "/a/Invoices", isDirectory: true)]))
+        let drag = FakeDrag(pasteboard, panel, onSegment)
+        XCTAssertEqual(panel.wheel.draggingUpdated(drag), .generic)
+        drag.draggingSourceOperationMask = [.move, .delete]
+        XCTAssertEqual(panel.wheel.draggingUpdated(drag), [])
+    }
+
     /// Finder puts the same kind of file link on the drag clipboard whatever the type, also for types macOS doesn't know.
     func testMediaFilesReachTheWheelByTheirExtension() throws {
         struct Media: FileConverter {

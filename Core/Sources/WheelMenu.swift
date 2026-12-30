@@ -16,8 +16,15 @@ public struct WheelMenu {
     /// `options` in wheel order. If there are too many for one ring, `favourites` get a group of their own at the top,
     /// and stay in their usual groups too, so that nothing is ever missing from its place.
     public init(_ options: [WheelOption], favourites: Set<String> = []) {
-        guard options.count > Self.ringLimit else {
-            slices = options.map(Slice.option)
+        let folders = options.filter { $0.group == .folders }, others = options.filter { $0.group != .folders }
+        guard others.count > (folders.isEmpty ? Self.ringLimit : 5) else {
+            // Favourite folders stay together beside a few options, unless there is nothing else.
+            var single = (others.isEmpty ? folders : others).map(Slice.option)
+            if !others.isEmpty, !folders.isEmpty {
+                let slice = folders.count == 1 ? Slice.option(folders[0]) : .group(title: WheelGroup.folders.title, symbol: WheelGroup.folders.symbol, options: folders)
+                single.insert(slice, at: others.last == .share ? others.count - 1 : others.count)
+            }
+            slices = single
             return
         }
         var groups: [WheelGroup] = []

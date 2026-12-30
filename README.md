@@ -114,8 +114,10 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
 
 - **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet uses the internet only to look for and download
   new versions, and to download a free extra program if you agree. It asks first.
-- **Safe for originals.** They are never changed, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. The menu bar icon has
-  **Undo** for the last drop.
+- **Safe for originals.** Converting never changes them, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. Only a drop on one
+  of your favourite folders moves a file, and Whirlet tells you so the first time. The menu bar icon has **Undo** for the last drop.
+- **Favourite folders:** pick up to eight in Settings. Drop a file on one to move it there, or press **Control + Option + W** in any app and click one
+  to open it in Finder. You can change the keys.
 - **To cancel**, press Escape or drop on the middle of the wheel.
 - **Without dragging:** select files in Finder and press **Control + Command + W**, or right-click them and choose **Convert with Whirlet…**. The wheel
   opens for them.

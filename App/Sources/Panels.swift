@@ -57,15 +57,18 @@ final class WheelPanel: FloatingPanel {
     override var canBecomeKey: Bool { isChoosing }
 
     /// After `offer`. Calls back once, with nil for Cancel, Escape or a click somewhere else.
-    func choose(near point: NSPoint, then use: @escaping (WheelOption?) -> Void) {
+    func choose(near point: NSPoint, opensFolders: Bool = false, then use: @escaping (WheelOption?) -> Void) {
         onChoice = use
         isChoosing = true
+        wheel.opensFolders = opensFolders
         wheel.isChoosing = true
         show(near: point)
         makeKey()
         makeFirstResponder(wheel)
         NSAccessibility.post(element: wheel, notification: .focusedUIElementChanged)
     }
+
+    func cancelChoice() { finish(nil) }
 
     private func finish(_ option: WheelOption?) {
         guard isChoosing else { return }

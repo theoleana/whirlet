@@ -29,6 +29,17 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var hasSignature = false
     @Published private(set) var signatureProblem: String?
 
+    @Published private(set) var favourites: [(folder: URL, isThere: Bool)] = []
+    @Published private(set) var folderKeys: KeyCombination?
+    /// The next keys pressed become the shortcut.
+    @Published private(set) var isRecording = false
+    @Published private(set) var keyProblem: String?
+    private var keyMonitor: Any?
+    /// The favourite folders or their shortcut were changed.
+    var onFavouritesChange = {}
+    /// Replaced by the app: starts to use these keys, or none. False if that isn't possible.
+    var tryKeys: (KeyCombination?) -> Bool = { _ in true }
+
     @Published private(set) var theme = Theme.indigo
     @Published private(set) var starred: Set<String> = []
     @Published private(set) var countsUses = true
@@ -41,6 +52,7 @@ final class SettingsModel: ObservableObject {
     var readShortcut = { FinderShortcut.current }
     var isShortcutMissing = { FinderShortcut.isMissing }
     var pickFolder: () -> URL? = { SettingsModel.askForFolder("Choose where Whirlet saves its results.") }
+    var pickFavourite: () -> URL? = { SettingsModel.askForFolder("Choose a folder for the wheel.") }
     var pickWatchedFolder: () -> URL? = { SettingsModel.askForFolder("Choose a folder. Whirlet converts new files in it by itself.") }
 
     init(catalog: Catalog, settings: AppSettings, login: LoginItem, signatures: SignatureStore? = nil, updates: Updates? = nil) {
@@ -65,6 +77,11 @@ final class SettingsModel: ObservableObject {
         watchedFolder = settings.watchedFolder
         isWatchedFolderThere = watchedFolder.map { FileManager.default.isReadableFile(atPath: $0.path) } ?? true
         watchedOptions = settings.watchedOptions
+        favourites = settings.favouriteFolders.map { folder in
+            var isFolder: ObjCBool = false
+            return (folder, FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder) && isFolder.boolValue)
+        }
+        folderKeys = settings.folderCombination
         starred = settings.starred
         theme = .chosen(in: settings)
         shortcut = readShortcut()
@@ -168,6 +185,61 @@ final class SettingsModel: ObservableObject {
         guard let hex = Theme.hex(color) else { return }
         settings.ownColor = hex
         use(Theme.ownID)
+    }
+
+    // MARK: Favourite folders
+
+    /// Changes nothing if the owner cancels.
+    func addFavourite() {
+        guard favourites.count < FavouriteFolders.limit, let folder = pickFavourite() else { return }
+        useFavourites(settings.favouriteFolders + [folder])
+    }
+
+    func removeFavourite(_ folder: URL) { useFavourites(settings.favouriteFolders.filter { $0.path != folder.path }) }
+
+    /// Puts the folder with this path where `place` is now.
+    func moveFavourite(_ path: String, to place: Int) {
+        var folders = settings.favouriteFolders
+        guard let from = folders.firstIndex(where: { $0.path == path }), folders.indices.contains(place), from != place else { return }
+        folders.insert(folders.remove(at: from), at: place)
+        useFavourites(folders)
+    }
+
+    private func useFavourites(_ folders: [URL]) {
+        settings.favouriteFolders = folders
+        refresh()
+        onFavouritesChange()
+    }
+
+    func startRecording() {
+        guard !isRecording else { return }
+        _ = tryKeys(nil)  // Otherwise the present keys would open the wheel.
+        (isRecording, keyProblem) = (true, nil)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.isRecording else { return event }
+            self.record(KeyCombination(code: Int(event.keyCode), held: event.modifierFlags))
+            return nil
+        }
+    }
+
+    /// Escape cancels, and Delete switches the shortcut off.
+    func record(_ keys: KeyCombination) {
+        guard isRecording else { return }
+        if keys.held.isEmpty, keys.code == 53 { return stopRecording() }
+        if keys.held.isEmpty, keys.code == 51 { settings.folderCombination = nil; return stopRecording() }
+        guard keys.isUsable else { return keyProblem = "Hold Control, Option or Command as well." }
+        guard !keys.isTakenByMacOS, keys != KeyCombination(code: 13, held: [.control, .command]) else { return keyProblem = "\(keys.words) is already used by \(keys.isTakenByMacOS ? "macOS" : Build.name). Try others." }
+        guard tryKeys(keys) else { return keyProblem = "Another app uses \(keys.words). Try others." }
+        settings.folderCombination = keys
+        stopRecording()
+    }
+
+    func stopRecording() {
+        guard isRecording else { return }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        (keyMonitor, isRecording, keyProblem) = (nil, false, nil)
+        refresh()
+        onFavouritesChange()
     }
 
     func countUses(_ on: Bool) {
@@ -338,7 +410,56 @@ struct SettingsView: View {
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
+    @ViewBuilder private var favourites: some View {
+        card("Favourite folders") {
+            ForEach(Array(model.favourites.enumerated()), id: \.element.folder) { place, item in
+                favourite(item.folder, item.isThere, place)
+                Divider()
+            }
+            if model.favourites.isEmpty {
+                row("Folders on the wheel", "Drop a file on one to move it there, or open one from any app with a shortcut.") {
+                    Button("Add a Folder…") { model.addFavourite() }
+                }
+            } else {
+                Button("Add a Folder…") { model.addFavourite() }.disabled(model.favourites.count >= FavouriteFolders.limit)
+                Divider()
+                row("Open the folder wheel", model.isRecording ? "Press the new keys. Escape cancels, Delete turns it off." : "Works in any app, with no file.") {
+                    Text(model.isRecording ? "…" : model.folderKeys?.words ?? "Off").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: Look.pill)))
+                    Button(model.isRecording ? "Cancel" : "Change…") { if model.isRecording { model.stopRecording() } else { model.startRecording() } }
+                        .accessibilityLabel(model.isRecording ? "Keep the shortcut as it was" : "Change the shortcut for the folder wheel")
+                }
+                if let problem = model.keyProblem { note(problem, warning: true) }
+            }
+        }
+        if !model.favourites.isEmpty { caption("Drop a file on a folder to move it there. Click a folder to open it. Drag them here to change the order. Up to \(FavouriteFolders.limit).") }
+    }
+
+    private func favourite(_ folder: URL, _ isThere: Bool, _ place: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true)
+                Label(folder.lastPathComponent, systemImage: FavouriteFolders.symbol(folder)).lineLimit(1).layoutPriority(1)
+                Text((folder.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                Button("Remove") { model.removeFavourite(folder) }.accessibilityLabel("Remove \(folder.lastPathComponent) from the wheel")
+            }
+            if !isThere { note("This folder was moved, renamed or can't be read.", warning: true) }
+        }
+        .contentShape(Rectangle())
+        .draggable(folder.path)
+        .dropDestination(for: String.self) { paths, _ in
+            guard let path = paths.first else { return false }
+            model.moveFavourite(path, to: place)
+            return true
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Move up") { model.moveFavourite(folder.path, to: place - 1) }
+        .accessibilityAction(named: "Move down") { model.moveFavourite(folder.path, to: place + 1) }
+    }
+
     @ViewBuilder private var folders: some View {
+        favourites
         card("Save results") {
             Picker("Save results", selection: Binding(get: { model.saveFolder != nil }, set: { $0 ? model.chooseFolder() : model.saveBesideOriginals() })) {
                 Text("Next to the original").tag(false)
@@ -563,6 +684,11 @@ final class SettingsWindow: NSWindow {
     override func becomeKey() {
         super.becomeKey()
         model.refresh()
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        model.stopRecording()
     }
 
     /// This app has no menu bar of its own, so Command-W needs help.

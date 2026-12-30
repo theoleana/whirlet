@@ -1,0 +1,75 @@
+import AppKit
+import ConverterRegistry
+import XCTest
+@testable import ConverterCore
+@testable import FileConverter
+
+final class FolderWheelTests: XCTestCase {
+    private var defaults: UserDefaults!, suite = ""
+
+    override func setUp() {
+        _ = NSApplication.shared
+        suite = "FileConverterTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+    override func tearDown() { defaults.removePersistentDomain(forName: suite) }
+
+    func testKeys() {
+        XCTAssertTrue(KeyCombination.usual.words.hasPrefix("⌃⌥"))
+        XCTAssertEqual(KeyCombination(stored: KeyCombination.usual.stored), .usual)
+        XCTAssertEqual(KeyCombination(code: 49, held: [.command, .shift, .capsLock]).words, "⇧⌘Space")
+        for damaged in [[], [1], [500, 256], [13, 0], [13, 512], [1, 2, 3]] { XCTAssertNil(KeyCombination(stored: damaged)) }
+        let settings = AppSettings(defaults)
+        XCTAssertEqual(settings.folderCombination, .usual)
+        settings.folderCombination = nil
+        XCTAssertNil(settings.folderCombination, "switched off stays off")
+        defaults.set([999, 1], forKey: "FolderKeys")
+        XCTAssertEqual(settings.folderCombination, .usual)
+    }
+
+    func testSettings() {
+        let model = SettingsModel(catalog: Catalog([]), settings: AppSettings(defaults), login: LoginItem(defaults: defaults, isAllowed: false, build: "x")), there = FileManager.default.temporaryDirectory
+        var changes = 0, tried: [KeyCombination?] = [], isFree = true
+        model.onFavouritesChange = { changes += 1 }
+        model.tryKeys = { tried.append($0); return isFree }
+        for path in ["/nowhere/One", there.path, "/nowhere/Two"] { model.pickFavourite = { URL(fileURLWithPath: path, isDirectory: true) }; model.addFavourite() }
+        model.addFavourite()
+        XCTAssertEqual(model.favourites.map(\.folder.path), ["/nowhere/One", there.path, "/nowhere/Two"], "nothing twice")
+        XCTAssertEqual(model.favourites.map(\.isThere), [false, true, false])
+        model.moveFavourite("/nowhere/Two", to: 0)
+        model.moveFavourite("/nowhere/Two", to: -1)
+        model.removeFavourite(there)
+        XCTAssertEqual(AppSettings(defaults).favouriteFolders.map(\.path), ["/nowhere/Two", "/nowhere/One"])
+        XCTAssertGreaterThan(changes, 4)
+
+        model.startRecording()
+        XCTAssertEqual(tried, [nil], "the present keys must not open the wheel now")
+        model.record(KeyCombination(code: 0, held: .shift))
+        XCTAssertNotNil(model.keyProblem)
+        model.record(KeyCombination(code: 13, held: [.control, .command]))
+        XCTAssertTrue(model.isRecording, "opens the wheel for files")
+        let free = KeyCombination(code: 111, held: [.control, .option, .shift, .command])
+        isFree = false
+        model.record(free)
+        XCTAssertTrue(model.isRecording)
+        XCTAssertEqual(AppSettings(defaults).folderCombination, .usual)
+        isFree = true
+        model.record(free)
+        XCTAssertFalse(model.isRecording)
+        XCTAssertEqual(model.folderKeys, free)
+        model.startRecording()
+        model.record(KeyCombination(code: 53, held: []))
+        XCTAssertEqual(model.folderKeys, free, "Escape")
+        model.startRecording()
+        model.record(KeyCombination(code: 51, held: []))
+        XCTAssertNil(model.folderKeys)
+    }
+
+    func testMenu() {
+        let menu = StatusMenu()
+        menu.contents = { StatusMenu.Contents(undo: "a.pdf", undoWords: "Puts it back.", folderShortcut: "⌃⌥W") }
+        menu.rebuild()
+        XCTAssertEqual(menu.items[0].toolTip, "Puts it back.")
+        XCTAssertTrue(menu.items.contains { $0.title == "Press ⌃⌥W for your folders" })
+    }
+}
