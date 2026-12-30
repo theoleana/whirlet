@@ -88,7 +88,10 @@ final class HotKey {
         guard handler == nil else { return }
         var pressed = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetEventDispatcherTarget(), { _, _, context in
-            if let context { Unmanaged<HotKey>.fromOpaque(context).takeUnretainedValue().onPress() }
+            guard let context else { return OSStatus(eventNotHandledErr) }
+            let key = Unmanaged<HotKey>.fromOpaque(context).takeUnretainedValue()
+            guard key.combination != nil else { return OSStatus(eventNotHandledErr) }  // Meant for another one.
+            key.onPress()
             return noErr
         }, 1, &pressed, Unmanaged.passUnretained(self).toOpaque(), &handler)
     }

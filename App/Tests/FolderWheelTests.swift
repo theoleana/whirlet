@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import ConverterRegistry
 import XCTest
 @testable import ConverterCore
@@ -63,6 +64,24 @@ final class FolderWheelTests: XCTestCase {
         model.startRecording()
         model.record(KeyCombination(code: 51, held: []))
         XCTAssertNil(model.folderKeys)
+    }
+
+    /// Registers rare keys for a moment, and sends the event that macOS would send.
+    func testHotKey() throws {
+        let first = HotKey(), second = HotKey(), rare = KeyCombination(code: kVK_F16, held: [.control, .option, .shift, .command])
+        var presses = 0
+        first.onPress = { presses += 1 }
+        XCTAssertTrue(first.use(rare))
+        XCTAssertFalse(second.use(rare), "taken")
+        XCTAssertNil(second.combination)
+        var event: EventRef?
+        CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, EventAttributes(kEventAttributeNone), &event)
+        SendEventToEventTarget(try XCTUnwrap(event), GetEventDispatcherTarget())
+        ReleaseEvent(event)
+        XCTAssertEqual(presses, 1)
+        XCTAssertTrue(first.use(nil))
+        XCTAssertTrue(second.use(rare), "free again")
+        XCTAssertTrue(second.use(nil))
     }
 
     func testMenu() {
