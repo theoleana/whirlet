@@ -124,7 +124,7 @@ final class WheelPanel: FloatingPanel {
     }
 }
 
-/// The small message shown after a drop. Click it to dismiss it.
+/// The small message shown after a drop. It goes by itself; Close or a click anywhere on it does it sooner.
 final class MessagePanel: FloatingPanel {
     private var hideTimer: Timer?
 
@@ -136,24 +136,33 @@ final class MessagePanel: FloatingPanel {
     private var isSharing = false
     private(set) var warnings: [String] = []
 
-    /// With `share`, there is a Share button. The message then stays while the pointer is on it or the list of ways to share is open.
+    /// It often appears right under the pointer, where the files were dropped. That alone doesn't keep it open.
+    private var beganUnderPointer = false
+    private var buttons: [NSButton] = []
+    /// Replaced in tests. On the screen.
+    var pointer = { NSEvent.mouseLocation }
+
+    /// With `share`, there is a Share button. The message then stays while someone points at it or the list of ways to share is open.
     func show(_ feedback: Feedback, symbol: String, near point: NSPoint, for seconds: TimeInterval?, share: ShareOffer? = nil) {
         hideTimer?.invalidate()
         isSharing = false
         offer = share
         warnings = feedback.warnings
-        let close = warnings.isEmpty ? nil : PanelButton("Close", target: self, action: #selector(closePressed))
+        let close = warnings.isEmpty ? PanelButton(symbol: "xmark", "Close", target: self, action: #selector(closePressed)) : PanelButton("Close", target: self, action: #selector(closePressed))
+        close.toolTip = "Close"
         shareButton = share.map { $0.isSuggested ? PanelButton("Share…", .main, target: self, action: #selector(sharePressed)) : PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(sharePressed)) }
         shareButton?.setAccessibilityLabel(share.map { "Share \(ShareOffer.name($0.files))" })
         shareButton?.toolTip = shareButton?.accessibilityLabel()
-        self.seconds = seconds.map { share == nil ? $0 : max($0, share?.isSuggested == true ? 15 : 5) }
+        self.seconds = seconds.map { share == nil ? $0 : max($0, share?.isSuggested == true ? 8 : 3) }
         working = nil
         isMovableByWindowBackground = !warnings.isEmpty
-        let content = Self.makeView(feedback, symbol: symbol, buttons: [shareButton, close].compactMap { $0 })
+        buttons = [shareButton, close].compactMap { $0 }
+        let content = Self.makeView(feedback, symbol: symbol, buttons: buttons)
         contentView = content
         if share != nil { content.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)) }
         setContentSize(content.fittingSize)
         show(near: point)
+        beganUnderPointer = frame.contains(pointer())
         invalidateShadow()
         hide(after: self.seconds)
         if !warnings.isEmpty, let app = NSApp {
@@ -168,12 +177,24 @@ final class MessagePanel: FloatingPanel {
     private func hide(after seconds: TimeInterval?) {
         hideTimer?.invalidate()
         hideTimer = seconds.map { seconds in
-            Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self?.orderOut(nil) }
+            Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self?.hideUnlessAboutToClick() }
         }
     }
 
-    override func mouseEntered(with event: NSEvent) { if offer != nil, working == nil { hideTimer?.invalidate() } }
-    override func mouseExited(with event: NSEvent) { if offer != nil, working == nil, !isSharing { hide(after: seconds.map { min($0, 2.5) }) } }
+    /// Never from under a pointer that is on one of the buttons.
+    private func hideUnlessAboutToClick() {
+        let point = convertPoint(fromScreen: pointer())
+        if buttons.contains(where: { $0.window === self && $0.convert($0.bounds, to: nil).contains(point) }) { hide(after: 1) } else { orderOut(nil) }
+    }
+
+    override func mouseEntered(with event: NSEvent) { pointerEntered() }
+    override func mouseExited(with event: NSEvent) { pointerLeft() }
+
+    func pointerEntered() { if offer != nil, working == nil, !beganUnderPointer { hideTimer?.invalidate() } }
+    func pointerLeft() {
+        beganUnderPointer = false
+        if offer != nil, working == nil, !isSharing { hide(after: seconds.map { min($0, 1.5) }) }
+    }
 
     @objc func sharePressed() {
         guard let offer, let shareButton, !isSharing else { return }
@@ -260,15 +281,17 @@ final class MessagePanel: FloatingPanel {
             title.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
         ])
         if !buttons.isEmpty {
+            // A picture goes beside the other button; two buttons with words go above each other.
+            let isRow = buttons.contains { ($0 as? LookButton)?.symbol != nil }
             let column = NSStackView(views: buttons)
-            column.orientation = .vertical
-            column.spacing = 6
+            column.orientation = isRow ? .horizontal : .vertical
+            column.spacing = isRow ? 2 : 6
             column.translatesAutoresizingMaskIntoConstraints = false
             background.addSubview(column)
             let width = buttons.map(\.intrinsicContentSize.width).max()!
             for button in buttons {
                 button.translatesAutoresizingMaskIntoConstraints = false
-                NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: width), button.heightAnchor.constraint(equalToConstant: button.intrinsicContentSize.height)])
+                NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: isRow ? button.intrinsicContentSize.width : width), button.heightAnchor.constraint(equalToConstant: button.intrinsicContentSize.height)])
             }
             NSLayoutConstraint.activate([
                 column.leadingAnchor.constraint(equalTo: text.trailingAnchor, constant: 12), column.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -14),

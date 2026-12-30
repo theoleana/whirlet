@@ -120,6 +120,39 @@ final class SharingTests: XCTestCase {
         XCTAssertFalse(catalog.options(for: [photo], hiding: AppSettings(defaults).hidden).contains { $0.id == "no-location" })
     }
 
+    func testItCanBeClosedAndGoesByItself() throws {
+        panel.pointer = { NSPoint(x: 9000, y: 9000) }
+        panel.show(Feedback(title: "Undone"), symbol: "checkmark", near: NSPoint(x: -9000, y: -9000), for: 60)
+        let close = try XCTUnwrap(find(NSButton.self, in: panel.contentView).first { $0.title == "Close" })
+        XCTAssertTrue(close.acceptsFirstMouse(for: nil), "one click must do, as the app isn't active")
+        close.performClick(nil)
+        XCTAssertFalse(panel.isVisible)
+        panel.show(Feedback(title: "Undone"), symbol: "checkmark", near: NSPoint(x: -9000, y: -9000), for: 0.05)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertFalse(panel.isVisible)
+    }
+
+    func testThePointerKeepsItOpenOnlyOnPurpose() throws {
+        let files = [try file("a.pdf")]
+        panel.pointer = { [unowned self] in NSPoint(x: panel.frame.midX, y: panel.frame.midY) }  // Where the files were dropped.
+        show(files)
+        panel.pointerEntered()
+        XCTAssertFalse(panel.isStaying, "it only appeared there")
+        panel.pointerLeft()
+        panel.pointerEntered()
+        XCTAssertTrue(panel.isStaying, "someone came back to it")
+        panel.pointerLeft()
+        XCTAssertFalse(panel.isStaying)
+        // About to click Close: wait.
+        panel.show(Feedback(title: "Undone"), symbol: "checkmark", near: NSPoint(x: -9000, y: -9000), for: 0.05)
+        panel.pointer = { [unowned self] in
+            let close = find(NSButton.self, in: panel.contentView).first { $0.title == "Close" }!
+            return panel.convertPoint(toScreen: close.convert(NSPoint(x: close.bounds.midX, y: close.bounds.midY), to: nil))
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertTrue(panel.isVisible)
+    }
+
     func testWithoutAnOffer() {
         panel.show(Feedback(title: "Stopped"), symbol: "xmark", near: .zero, for: 3)
         XCTAssertNil(panel.shareButton)

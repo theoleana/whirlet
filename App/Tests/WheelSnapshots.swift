@@ -235,9 +235,10 @@ final class WheelSnapshots: XCTestCase {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             for (label, feedback, button) in [("plain", Feedback(title: "Saved Report.pdf"), PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(NSObject.description))),
                                               ("long", Feedback(title: "Converted 12 files", details: ["Holiday photo from the beach.heic was left alone: already JPG.", "Saved in “Results”."]), PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(NSObject.description))),
+                                              ("quiet", Feedback(title: "Saved Report clean.docx", details: ["Removed: names and dates"]), PanelButton("Share…", .main)),
                                               ("suggested", Feedback(title: "Saved Report clean.docx", details: ["Removed: location, names, company, dates and edit history"], warnings: ["Still inside: 3 comments and hidden text"]), PanelButton("Share…", .main)),
                                               ("many", Feedback(title: "Converted 12 files", details: ["Report 1 clean.docx: Removed: names", "…and 11 more"], warnings: (1...12).map { "Report \($0) clean.docx: Still inside: 12 comments, tracked changes, with the old wording, hidden text and 2 embedded files" }), PanelButton("Share…", .main))] {
-                let message = MessagePanel.makeView(feedback, symbol: "checkmark.circle.fill", buttons: button.title == "Share…" ? [button, PanelButton("Close")] : [button])
+                let message = MessagePanel.makeView(feedback, symbol: "checkmark.circle.fill", buttons: feedback.warnings.isEmpty ? [button, PanelButton(symbol: "xmark", "Close", target: self, action: #selector(NSObject.description))] : [button, PanelButton("Close")])
                 message.setFrameSize(message.fittingSize)
                 message.appearance = NSAppearance(named: name)
                 try capture(message, over: name == .aqua ? .desk : .night, to: "\(folder)/share-\(label)-\(name == .aqua ? "light" : "dark").png")
