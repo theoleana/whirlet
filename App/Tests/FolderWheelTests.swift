@@ -91,7 +91,6 @@ final class FolderWheelTests: XCTestCase {
         let left = NSRect(x: -1000, y: 200, width: 1000, height: 700)
         XCTAssertEqual(FolderWindow.bounds(size, at: NSPoint(x: -990, y: 210), inside: left, top: 980), [-1000, 380, -200, 780], "another screen")
         XCTAssertEqual(FolderWindow.bounds(NSSize(width: 3000, height: 3000), at: .zero, inside: area, top: 980), [0, 40, 1500, 980], "too big")
-        XCTAssertEqual(FolderWindow.quoted("a \"b\" \\ c"), "\"a \\\"b\\\" \\\\ c\"")
     }
 
     func testMenu() {

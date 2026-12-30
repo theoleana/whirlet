@@ -181,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let place = NSEvent.mouseLocation
         openCount += 1
         message.orderOut(nil)
+        FolderWindow.prepare()
         wheelPanel.offer(folders)
         wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
             if let folder = option.flatMap(FavouriteFolders.folder) { self?.open(folder, near: place) }
