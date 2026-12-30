@@ -1,10 +1,11 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="Whirlet: convert files by dropping them on a wheel. Free and private, for the Mac.">
+  <img src="docs/images/banner.png" alt="Whirlet: folders and file tools, right at your cursor. Free and private, for the Mac.">
 </p>
 
 <p align="center">
-  <b>Black out, sign, compare and convert PDFs from a wheel that opens while you drag.</b><br>
-  Photos, videos, sound and Office files too. Free, and your files never leave your Mac.
+  <b>A wheel that opens at your cursor, for your folders and your files.</b><br>
+  Jump to a folder, move a file there, or black out, sign, compare and convert PDFs, photos, videos and more.<br>
+  Free, and your files are never uploaded.
 </p>
 
 <p align="center">
@@ -19,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="800" alt="A PDF is dragged onto the wheel and dropped on Black out. A window opens, a search covers a name everywhere, and a new copy appears next to the original.">
+  <img src="docs/images/demo.gif" width="800" alt="A wheel of folders opens at the pointer, and a click opens the Invoices folder. A PDF is dragged onto the Taxes folder on the wheel and moves there. Then a photo is dropped on JPG, and a copy appears next to the original.">
 </p>
 
 Or install it with one line in Terminal ([what it does](#install)):
@@ -28,13 +29,40 @@ Or install it with one line in Terminal ([what it does](#install)):
 curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh | bash
 ```
 
+## How it works
+
+| | |
+|---|---|
+| **Go to a folder** | Press **Control + Option + W** in any app, and click one of your favourite folders. It opens in Finder. |
+| **Move a file there** | Drag the file, hold **Shift**, and drop it on the folder. |
+| **Convert or edit a file** | Drag it, hold **Shift**, and drop it on what you want. You get a new copy, and the original stays as it was. |
+
+## Your folders
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/folders-dark.png">
+  <img src="docs/images/folders-light.png" width="860" alt="Left: the wheel with six folders, opened with the shortcut. Right: the wheel for a PDF, with the same folders in its Folders group.">
+</picture>
+
+Pick up to eight favourite folders in Settings. The shortcut on the left works without a file. On the right, a PDF is being dragged, and the folders
+are a group beside the tools.
+
+A drop on a folder moves the file, and no copy stays behind. Whirlet tells you so the first time, and **Undo** in its menu puts the file back. Nothing
+is overwritten: if the folder already has a file with that name, both are kept. If the folder is on another disk, Whirlet copies the file, checks the
+copy, and puts the original in the Trash.
+
+The first time you open a folder this way, macOS asks if Whirlet may control Finder. That lets the window open where your pointer is. If you say no,
+the folder still opens, in its usual place.
+
+<img src="docs/images/window-folders.jpg" width="640" alt="Whirlet's Settings with four favourite folders and the shortcut, which can be changed">
+
 ## PDF tools
 
-Drag a PDF in Finder, hold **Shift**, and drop it on a tool. You get a new copy next to the original, which is never changed.
+Drop a PDF on a tool, and you get a new copy next to the original, which is never changed.
 
 ### Black out
 
-Draw boxes over what should go, or search for a word and cover every match, as above. The words under a box are really gone from the copy: covered
+Draw boxes over what should go, or search for a word and cover every match. The words under a box are really gone from the copy: covered
 pages are saved as pictures, and Whirlet checks the finished file before it saves it. You can't search or copy text on those pages afterwards.
 
 It can also suggest what to cover: names, email addresses, phone numbers, addresses, National Insurance numbers and bank details, in scans too. You
@@ -99,6 +127,7 @@ See all the pages at once, then drag them into order, turn them or delete them.
 | **CSV** | Excel, PDF | |
 | **Text, Markdown, HTML, code, Jupyter notebooks, LaTeX‡** | PDF, Word and PowerPoint from Markdown§ | |
 | **Ebooks** (EPUB, unlocked Kindle) and **saved emails** | PDF | |
+| **Subtitles**: SRT | Text, without the times | |
 | **Archives**: ZIP, 7Z, RAR, TAR and more | A folder | |
 | **Any files and folders** | ZIP, with a password if you like | |
 
@@ -115,12 +144,9 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
 - **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet uses the internet only to look for and download
   new versions, and to download a free extra program if you agree. It asks first.
 - **Safe for originals.** Converting never changes them, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. Only a drop on one
-  of your favourite folders moves a file, and Whirlet tells you so the first time. The menu bar icon has **Undo** for the last drop.
-- **Favourite folders:** pick up to eight in Settings. Drop a file on one to move it there, or press **Control + Option + W** in any app and click one
-  to open it in Finder. You can change the keys. macOS asks once if Whirlet may control Finder, so that the window opens where your pointer is; if
-  you say no, the folder still opens.
+  of your [folders](#your-folders) moves a file. The menu bar icon has **Undo** for the last drop.
 - **To cancel**, press Escape or drop on the middle of the wheel.
-- **Without dragging:** select files in Finder and press **Control + Command + W**, or right-click them and choose **Convert with Whirlet…**. The wheel
+- **Without dragging:** to convert, select files in Finder and press **Control + Command + W**, or right-click them and choose **Convert with Whirlet…**. The wheel
   opens for them.
 - **By itself:** choose a **watched folder** in Settings, and new files in it are converted as they arrive. Files that need an answer from you, such as
   a password, are left for the wheel.
