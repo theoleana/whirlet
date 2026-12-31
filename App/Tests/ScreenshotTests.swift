@@ -112,10 +112,12 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testCopyText() throws {
-        shots.read = { image, waits in waits(true); return try TextReader.read(image) }
+        let gate = DispatchSemaphore(value: 0)
+        shots.read = { image, waits in waits(true); gate.wait(); return try TextReader.read(image) }
         let panel = try taken()
         panel.textButton.performClick(nil)
         XCTAssertFalse(panel.textButton.isEnabled)
+        gate.signal()
         wait(120) { !messages.isEmpty }
         XCTAssertEqual(board.string(forType: .string), "Hello, this is text")
         XCTAssertEqual(messages.map(\.title), ["Copied the text"])
