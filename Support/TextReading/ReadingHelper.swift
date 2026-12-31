@@ -41,7 +41,8 @@ final class ReadingHelper {
             try Self.send(JSONEncoder().encode(Order(width: image.width, height: image.height, wish: wish)), to)
             try Self.write(UnsafeRawBufferPointer(start: pixels, count: canvas.bytesPerRow * canvas.height), to)
         }
-        guard let answer = try Self.receive(output.fileHandleForReading.fileDescriptor) else { throw Broken() }
+        guard var answer = try Self.receive(output.fileHandleForReading.fileDescriptor) else { throw Broken() }
+        defer { answer.wipe() }
         return try JSONDecoder().decode(Answer.self, from: answer).lines
     }
 
@@ -118,5 +119,12 @@ final class ReadingHelper {
             done += count
         }
         return true
+    }
+}
+
+extension Data {
+    /// Overwrites it, for words out of someone's picture. Memory that a program has finished with otherwise keeps its contents for a while.
+    public mutating func wipe() {
+        withUnsafeMutableBytes { if let start = $0.baseAddress { _ = memset_s(start, $0.count, 0, $0.count) } }
     }
 }

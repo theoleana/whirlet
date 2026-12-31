@@ -11,9 +11,13 @@ struct PhotoText: FileConverter {
     func convert(_ file: URL, job: Job) throws -> Output {
         let photo = try Photo(file, format: .jpg)
         job.report(nil, "Reading the text")
-        let text = Self.layOut(try lines(in: photo.image, job: job))
-        guard !text.isEmpty else { throw ConversionError.noText }
-        return Output(url: try job.save(Data(text.utf8), beside: file, type: "txt"))
+        let pieces = Self.pieces(try lines(in: photo.image, job: job))
+        guard !pieces.isEmpty else { throw ConversionError.noText }
+        // In one place that can be wiped, so that the words don't stay behind in memory.
+        var text = Data(capacity: pieces.reduce(0) { $0 + $1.utf8.count })
+        defer { text.wipe() }
+        for piece in pieces { text.append(contentsOf: piece.utf8) }
+        return Output(url: try job.save(text, beside: file, type: "txt"))
     }
 
     struct Line { let text: String, box: CGRect }  // The box is in fractions of the picture, from the bottom left.
@@ -24,22 +28,24 @@ struct PhotoText: FileConverter {
     }
 
     /// Keeps the lines of the picture, joins pieces that stand side by side, and leaves an empty line at larger gaps.
-    static func layOut(_ lines: [Line]) -> String {
-        var text = "", last: CGRect?
+    static func layOut(_ lines: [Line]) -> String { pieces(lines).joined() }
+
+    private static func pieces(_ lines: [Line]) -> [String] {
+        var text: [String] = [], last: CGRect?
         for line in lines {
             if let last {
                 let overlap = min(last.maxY, line.box.maxY) - max(last.minY, line.box.minY)
                 if overlap > min(last.height, line.box.height) * 0.6, line.box.minX >= last.maxX {
-                    text += "  "
+                    text.append("  ")
                 } else {
                     let gap = last.minY - line.box.maxY
-                    text += gap > max(last.height, line.box.height) * 0.9 || gap < -last.height * 2 ? "\n\n" : "\n"
+                    text.append(gap > max(last.height, line.box.height) * 0.9 || gap < -last.height * 2 ? "\n\n" : "\n")
                 }
             }
-            text += line.text
+            text.append(line.text)
             last = line.box
         }
-        return text.isEmpty ? "" : text + "\n"
+        return text.isEmpty ? [] : text + ["\n"]
     }
 }
 

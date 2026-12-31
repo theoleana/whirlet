@@ -115,6 +115,19 @@ final class TextReaderTests: XCTestCase {
         XCTAssertEqual(try TextReader.read(picture).map(\.text), ["Come and go"], "without a helper, here")
     }
 
+    /// The real thing: the helper ends in the middle of it, and reading works again afterwards.
+    func testStoppingRealPreparation() throws {
+        TextReader.program = program
+        defer { TextReader.program = nil }
+        let ended = expectation(description: "stopped"), start = Date()
+        TextReader.prepare { XCTAssertFalse($0); ended.fulfill() }
+        Thread.sleep(forTimeInterval: 0.05)
+        TextReader.stopPreparing()
+        wait(for: [ended], timeout: 5)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        XCTAssertEqual(try TextReader.read(page(["After that"])).map(\.text), ["After that"])
+    }
+
     func testPreparingStopsWhenUnplugged() throws {
         let suite = "FileConverterTests.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: suite)), settings = AppSettings(defaults)
         defer { defaults.removePersistentDomain(forName: suite) }
