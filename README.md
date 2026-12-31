@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh |
 | **Move a file** | Drag it, hold **Shift**, and drop it on a folder, or on the Bin below the wheel. |
 | **Convert or edit a file** | Drag it, hold **Shift**, and drop it on what you want. You get a new copy, and the original stays as it was. |
 
-Add your folders first, in Settings under **Folders**. You can change the shortcut there too. If you'd rather click, tap the shortcut instead of holding it, and the wheel stays open.
+Add your folders first, in Settings under **Folders**, or turn on **Open apps** there. You can change the shortcut there too. If you'd rather click, tap the shortcut instead of holding it, and the wheel stays open.
 
 ## Your folders, at your cursor
 
@@ -63,7 +63,12 @@ A file you drag to another folder is moved, as in Finder, and apps such as Mail 
 ### Your open apps
 
 The apps you have open appear below the wheel. Click one to go to it, or hold the shortcut, point at it and let go, just as with a folder. In Settings
-you can put them beside the wheel instead, or turn them off. **Screenshot** is after the apps, or on the wheel if the apps are off.
+you can put them beside the wheel instead, or turn them off.
+
+### Screenshot
+
+Choose **Screenshot** after your open apps, or in Whirlet's menu, and select part of the screen. Then copy its text, save it or drag it out. The first
+time, macOS asks whether Whirlet may record the screen. Whirlet only takes the part you select. If you say no, everything else still works.
 
 ### Use what you copied
 
@@ -190,11 +195,13 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
   new versions, and to download a free extra program if you agree. It asks first.
 - **Safe for originals.** Converting never changes them, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. A file only leaves
   its place if you drop it on one of your [folders](#your-folders-at-your-cursor) or the Bin, or drag it out of a folder on the wheel.
+  **Rename** changes a file's name where it is.
 - **To cancel**, press Escape or drop on the middle of the wheel.
 - **Without dragging:** to convert, select files in Finder and press **Control + Command + W**, or right-click them and choose **Convert with Whirlet…**. The wheel
   opens for them.
 - **By itself:** choose a **watched folder** in Settings, and new files in it are converted as they arrive. Files that need an answer from you, such as
   a password, are left for the wheel.
+- **My steps:** make your own option in Settings that does several things in one drop, such as clean, compress and move to a folder.
 - **Rename** gives one file or a whole batch new names, such as "Lecture 1", "Lecture 2" and so on. You see every new name first, a name that is taken is
   never used, and **Undo** gives the old names back. This changes the files themselves, not copies.
 - **Share** on the wheel, or on a finished result, opens macOS's own list, such as AirDrop, Mail and Messages. Whirlet sends nothing by itself.
