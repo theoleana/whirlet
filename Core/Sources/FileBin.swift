@@ -102,6 +102,9 @@ public struct BinReveal {
         if distance <= radius { (hasBeenOn, isShown) = (true, false) } else if hasBeenOn, distance > radius + Self.slack { isShown = true }
     }
 
+    /// The drag is over, but the wheel stays. It must be on the wheel again before the bin can show.
+    public mutating func end() { (hasBeenOn, isShown) = (false, false) }
+
     /// The middle of the bin: below the wheel at its full size, so that it never moves while someone aims at it. Above, if there is no room.
     public static func center(wheel: CGPoint, fullRadius: CGFloat, binRadius: CGFloat, inside area: CGRect) -> CGPoint {
         let away = fullRadius + 10 + binRadius, below = wheel.y - away

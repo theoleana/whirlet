@@ -33,6 +33,7 @@ final class SettingsModel: ObservableObject {
     /// The paths of those that get a copy.
     @Published private(set) var copying: Set<String> = []
     @Published private(set) var binPlace = BinPlace.below
+    @Published private(set) var recentStyle = RecentFilesStyle.ring
     @Published private(set) var folderKeys: KeyCombination?
     /// The next keys pressed become the shortcut.
     @Published private(set) var isRecording = false
@@ -86,6 +87,7 @@ final class SettingsModel: ObservableObject {
         }
         copying = settings.foldersThatCopy
         binPlace = settings.binPlace
+        recentStyle = settings.recentFilesStyle
         folderKeys = settings.folderCombination
         starred = settings.starred
         theme = .chosen(in: settings)
@@ -198,12 +200,23 @@ final class SettingsModel: ObservableObject {
     func addFavourite() {
         guard favourites.count < FavouriteFolders.limit, let folder = pickFavourite() else { return }
         useFavourites(settings.favouriteFolders + [folder])
+        if recentStyle != .off { askAhead(folder) }
     }
 
     func setCopies(_ folder: URL, _ copies: Bool) {
         if copies { settings.foldersThatCopy.insert(folder.path) } else { settings.foldersThatCopy.remove(folder.path) }
         refresh()
     }
+
+    func setRecentStyle(_ style: RecentFilesStyle) {
+        settings.recentFilesStyle = style
+        refresh()
+        favourites.forEach { askAhead($0.folder) }
+    }
+
+    /// Replaced in tests. For Desktop, Documents and Downloads, macOS asks before an app may look inside. Better here than in the
+    /// middle of using the wheel, which its question would close.
+    var askAhead: (URL) -> Void = { folder in DispatchQueue.global(qos: .utility).async { _ = try? FileManager.default.contentsOfDirectory(atPath: folder.path) } }
 
     func setBinPlace(_ place: BinPlace) {
         settings.binPlace = place
@@ -445,6 +458,11 @@ struct SettingsView: View {
                         .accessibilityLabel(model.isRecording ? "Keep the shortcut as it was" : "Change the shortcut for the folder wheel")
                 }
                 if let problem = model.keyProblem { note(problem, warning: true) }
+                Divider()
+                row("Recent files", "Rest on a folder to see its newest files.") {
+                    Picker("Recent files", selection: Binding(get: { model.recentStyle }, set: { model.setRecentStyle($0) })) { ForEach(RecentFilesStyle.allCases, id: \.self) { Text($0.title).tag($0) } }
+                        .labelsHidden().fixedSize()
+                }
             }
             Divider()
             row("Bin", binWords) {

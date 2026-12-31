@@ -47,6 +47,9 @@ curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh |
 Pick up to eight favourite folders in Settings. The shortcut on the left works without a file. On the right, a PDF is being dragged, and the folders
 are a group beside the tools.
 
+Rest on a folder in the shortcut's wheel for a moment, and its five newest files appear around it. Click one to open it, or drag it out to wherever you
+need it, such as an email or another folder. In Settings, you can have a list beside the wheel instead, or turn this off.
+
 A drop on a folder moves the file, and no copy stays behind. Whirlet tells you so the first time, and **Undo** in its menu puts the file back. Nothing
 is overwritten: if the folder already has a file with that name, both are kept. If the folder is on another disk, Whirlet copies the file, checks the
 copy, and puts the original in the Trash.

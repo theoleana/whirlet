@@ -66,7 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.closeWheel()
             self.putInBin(files, near: place)
         }
-        wheelPanel.bin.bin.onDragFinished = { [weak self] in self?.closeWheel() }
+        wheelPanel.bin.bin.onDragFinished = { [weak self] in if self?.wheelPanel.isDraggingOut == false { self?.closeWheel() } }
+        wheelPanel.onOpenFile = { [weak self] in self?.open($0) }
         watcher.onFollow = { [weak self] in self?.wheelPanel.follow(NSEvent.mouseLocation) }
         watcher.start()
         finder.onFiles = { [weak self] in self?.chooseForSelected($0) }
@@ -188,17 +189,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The shortcut was pressed: the wheel shows the favourite folders, and the chosen one opens in Finder. Pressed again, it closes.
     private func chooseFolder() {
+        guard !wheelPanel.isDraggingOut else { return }  // A recent file is still on its way out of the wheel.
         guard NSEvent.pressedMouseButtons == 0 else { return }  // Not in the middle of a drag.
         if wheelPanel.isChoosing { return wheelPanel.cancelChoice() }
         let place = NSEvent.mouseLocation
         openCount += 1
         message.orderOut(nil)
         FolderWindow.prepare()
-        wheelPanel.offer(withBin(folders))
+        wheelPanel.offer(withBin(folders), files: settings.recentFilesStyle)
         wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
             if let folder = option.flatMap(FavouriteFolders.folder) { self?.open(folder, near: place) }
             if option?.isBin == true { self?.openBin(near: place) }
         }
+        if settings.binPlace == .below { wheelPanel.offerBin() }  // For a recent file that is dragged out.
         wheelPanel.fadeIn()
     }
 
@@ -206,6 +209,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FolderWindow.open(folder, at: place) { [weak self] in
             self?.message.show(Feedback(title: "Couldn't open \(folder.lastPathComponent)", details: ["It was moved, renamed or can't be read. Choose it again in Settings, under Folders."], isFailure: true),
                                symbol: "folder.badge.questionmark", near: place, for: 8)
+        }
+    }
+
+    /// A recent file on the folder wheel was clicked: the same as a double click in Finder.
+    private func open(_ file: URL) {
+        let place = NSEvent.mouseLocation
+        NSWorkspace.shared.open(file, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            guard error != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.message.show(Feedback(title: "Couldn't open \(file.lastPathComponent)", details: ["It was moved or deleted, or no app on this Mac opens it."], isFailure: true), symbol: "questionmark.folder", near: place, for: 5)
+            }
         }
     }
 

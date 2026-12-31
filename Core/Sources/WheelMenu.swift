@@ -93,7 +93,17 @@ public struct WheelTracker {
     public private(set) var hit = WheelGeometry.Hit.outside
     private var waiting: (group: Int, since: TimeInterval)?
 
-    public init(_ menu: WheelMenu) { self.menu = menu }
+    /// How recent files are shown, if this wheel shows them.
+    public let style: RecentFilesStyle
+    /// The folder whose recent files are shown, and how many there are.
+    public private(set) var files: (slice: Int, count: Int)?
+
+    public init(_ menu: WheelMenu, files style: RecentFilesStyle = .off) { (self.menu, self.style) = (menu, menu.hasGroups ? .off : style) }
+
+    /// The slices lie on a sheet of their own, with room around them.
+    public var hasOuterRing: Bool { menu.hasGroups || style == .ring }
+    /// The slice that the outer ring or the list belongs to.
+    public var openSlice: Int? { openGroup ?? files?.slice }
 
     /// The groups, or all options if there are no groups.
     public var ring: WheelGeometry {
@@ -101,16 +111,19 @@ public struct WheelTracker {
     }
 
     /// Radius of the whole wheel with a group open.
-    public var fullRadius: CGFloat { menu.hasGroups ? (isTight ? 202 : 190) : singleRadius }
+    public var fullRadius: CGFloat { menu.hasGroups ? (isTight ? 202 : 190) : style == .ring ? singleRadius + 106 : singleRadius }
     /// More slices than groups usually have, such as with the bin as a slice of its own.
     private var isTight: Bool { menu.slices.count > 6 }
     /// Seven or eight slices are narrow, so the ring grows a little to keep the labels clear of the lines.
     private var singleRadius: CGFloat { menu.slices.count > 8 ? 172 : menu.slices.count > 6 ? 156 : 130 }
     /// Radius of what is visible now.
-    public var visibleRadius: CGFloat { openGroup == nil ? ring.outerRadius : fullRadius }
+    public var visibleRadius: CGFloat { openGroup == nil && (files == nil || style != .ring) ? ring.outerRadius : fullRadius }
 
     /// The outer ring of the open group.
     public var fan: WheelFan? {
+        if let files, style == .ring {
+            return WheelFan(count: files.count, middle: ring.midAngle(of: files.slice), atLeast: ring.sweep, each: 32, innerRadius: ring.outerRadius, outerRadius: fullRadius)
+        }
         guard let openGroup else { return nil }
         return WheelFan(count: menu.options(inGroup: openGroup).count, middle: ring.midAngle(of: openGroup),
                         atLeast: ring.sweep, innerRadius: ring.outerRadius, outerRadius: fullRadius)
@@ -127,6 +140,18 @@ public struct WheelTracker {
             return options.indices.contains(index) ? options[index] : nil
         case .hub, .outside: return nil
         }
+    }
+
+    /// The recent file that is highlighted.
+    public var file: Int? {
+        if case .outer(let index) = hit, let files, index < files.count { return index }
+        return nil
+    }
+
+    /// Shows the recent files of the folder in this slice, or none.
+    public mutating func show(files count: Int, of slice: Int) {
+        files = count > 0 && style != .off ? (slice, count) : nil
+        if case .outer = hit { hit = .segment(slice) }
     }
 
     /// `offset` is measured from the wheel's centre, y pointing up. Call it repeatedly, also while the pointer rests.
@@ -149,14 +174,14 @@ public struct WheelTracker {
     /// With the arrow keys: around the ring, out into the open group, and back.
     public mutating func step(_ step: Step) {
         waiting = nil
-        let count = menu.slices.count, inside = menu.options(inGroup: openGroup).count
+        let count = menu.slices.count, inside = files?.count ?? menu.options(inGroup: openGroup).count
         guard count > 0 else { return }
         func around(_ index: Int, _ count: Int) -> Int { (index + (step == .next ? 1 : count - 1)) % count }
         switch (hit, step) {
         case (.segment(let index), .next), (.segment(let index), .previous): hit = .segment(around(index, count))
         case (.outer(let index), .next), (.outer(let index), .previous): hit = .outer(around(index, inside))
         case (.segment, .outward): return enterGroup()
-        case (.outer, .inward): hit = .segment(openGroup ?? 0)
+        case (.outer, .inward): hit = .segment(openSlice ?? 0)
         case (.outer, .outward), (.segment, .inward): return
         case (.hub, _), (.outside, _): hit = .segment(step == .previous ? count - 1 : 0)
         }
@@ -165,7 +190,9 @@ public struct WheelTracker {
 
     /// Goes to the first option of the group that is highlighted, if it is one.
     public mutating func enterGroup() {
-        guard case .segment(let index) = hit, !menu.options(inGroup: index).isEmpty else { return }
+        guard case .segment(let index) = hit else { return }
+        if files?.slice == index { hit = .outer(0); return }
+        guard !menu.options(inGroup: index).isEmpty else { return }
         open(index)
         hit = .outer(0)
     }
@@ -223,11 +250,11 @@ public struct WheelFan {
     private let start: CGFloat
 
     /// It spans at least `atLeast`, the group's own width, so going straight out always meets an option.
-    init(count: Int, middle: CGFloat, atLeast: CGFloat, innerRadius: CGFloat, outerRadius: CGFloat) {
+    init(count: Int, middle: CGFloat, atLeast: CGFloat, each degrees: CGFloat = 38, innerRadius: CGFloat, outerRadius: CGFloat) {
         self.count = count
         self.innerRadius = innerRadius
         self.outerRadius = outerRadius
-        let comfortable = CGFloat(count) * 38 * .pi / 180
+        let comfortable = CGFloat(count) * degrees * .pi / 180
         let span = min(max(comfortable, atLeast), 2 * .pi)
         sweep = span / CGFloat(max(count, 1))
         start = middle + span / 2
