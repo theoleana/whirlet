@@ -4,7 +4,8 @@ import ConverterRegistry
 import TextReading
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
+    /// With the owner's own options; made again when those change in Settings.
+    private lazy var catalog = Catalog(ConverterRegistry.allConverters, extras: [.share]).with(settings.combinedOptions)
     private let watcher = DragWatcher()
     private let wheelPanel = WheelPanel(segments: [])
     private let message = MessagePanel()
@@ -424,8 +425,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     feedback,
                     symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : job.isCancelled ? "xmark.circle.fill" : "checkmark.circle.fill",
                     near: NSPoint(x: frame.midX, y: frame.midY), for: !feedback.warnings.isEmpty ? (isWatched ? 20 : nil) : feedback.isFailure || job.missedFolder ? 8 : (feedback.details.isEmpty ? 2.5 : 4),
-                    share: isWatched || job.isCancelled || job.saved.isEmpty ? nil : ShareOffer(files: job.saved.map(\.url), isSuggested: suggestsSharing, sheet: self.shareSheet))
-                if !isWatched, !job.saved.isEmpty { (self.lastResult, self.lastWarnings) = (job.saved.map(\.url), feedback.warnings) }
+                    share: isWatched || job.isCancelled || job.saved.isEmpty ? nil : ShareOffer(files: job.results, isSuggested: suggestsSharing, sheet: self.shareSheet))
+                if !isWatched, !job.saved.isEmpty { (self.lastResult, self.lastWarnings) = (job.results, feedback.warnings) }
                 self.running.removeAll { $0 === entry }
                 if self.folderWatcher != nil { self.watched.made(job.saved) }
                 if isWatched, !job.isCancelled { results.filter { (try? $0.outcome.get()) == nil }.forEach { self.folderWatcher?.couldNotUse($0.source) } }
@@ -522,6 +523,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.tryKeys = { [weak self] in self?.shortcuts.try($0) ?? false }
         model.isFolderKeyTaken = { [weak self] in self?.shortcuts.isFolderKeyTaken ?? false }
         model.onWatchChange = { [weak self] in self?.watchFolder() }
+        model.onStepsChange = { [weak self] in self?.catalog = $0 }
         let window = SettingsWindow(model: model)
         window.onClose = { [weak self] in
             self?.settingsWindow = nil

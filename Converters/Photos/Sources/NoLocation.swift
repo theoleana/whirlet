@@ -100,6 +100,6 @@ struct NoLocation: FileConverter {
 }
 
 extension ConversionError {
-    static let noLocation = ConversionError("it has no location in it, so it's fine to share as it is")
+    static let noLocation = ConversionError.nothingToDo("it has no location in it, so it's fine to share as it is")
     static let locationStays = ConversionError("the location couldn't be removed, so nothing was saved")
 }

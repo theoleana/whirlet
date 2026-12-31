@@ -28,9 +28,11 @@ public struct WheelGroup: Equatable, Sendable {
     public static let privacy = WheelGroup(id: "privacy", title: "Private", symbol: "lock.shield", order: 250)
     /// Same type of file, but improved: compress, sign.
     public static let tools = WheelGroup(id: "tools", title: "Tools", symbol: "wrench.and.screwdriver", order: 300)
-    /// Only the app's own Share, so that it stays outside the groups.
+    /// The options that the owner made in Settings; no converter belongs here.
+    static let steps = WheelGroup(id: "steps", title: "My steps", symbol: "checklist", order: 340)
     /// The owner's favourite folders; no converter belongs here.
     static let folders = WheelGroup(id: "folders", title: "Folders", symbol: "folder", order: 350)
+    /// Only the app's own Share, so that it stays outside the groups.
     static let share = WheelGroup(id: "share", title: "Share", symbol: "square.and.arrow.up", order: 900)
 }
 

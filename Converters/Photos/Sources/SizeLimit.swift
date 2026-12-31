@@ -66,6 +66,6 @@ struct PhotoSizeLimit {
 }
 
 extension ConversionError {
-    static let photoFits = ConversionError("it's already under that size, so nothing was saved")
+    static let photoFits = ConversionError.nothingToDo("it's already under that size, so nothing was saved")
     static let photoLimitTooSmall = ConversionError("it can't be made that small, so try a higher limit")
 }

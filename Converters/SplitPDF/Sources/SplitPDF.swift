@@ -28,5 +28,5 @@ struct SplitPDF: FileConverter {
 }
 
 extension ConversionError {
-    static let onlyOnePage = ConversionError("it only has one page")
+    static let onlyOnePage = ConversionError.nothingToDo("it only has one page")
 }

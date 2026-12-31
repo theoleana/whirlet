@@ -36,6 +36,6 @@ struct CompressOffice: FileConverter {
 }
 
 extension ConversionError {
-    static let nothingToShrink = ConversionError("its pictures are already about as small as they get, so nothing was saved")
+    static let nothingToShrink = ConversionError.nothingToDo("its pictures are already about as small as they get, so nothing was saved")
     static let signed = ConversionError("it has a digital signature, which changing it would break")
 }

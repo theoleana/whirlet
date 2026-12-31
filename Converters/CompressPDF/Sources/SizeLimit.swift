@@ -45,7 +45,7 @@ enum SizeLimit {
 }
 
 extension ConversionError {
-    static func alreadyUnder(_ limit: Int) -> ConversionError { .init("it's already under \(SizeLimit.words(limit))") }
+    static func alreadyUnder(_ limit: Int) -> ConversionError { .nothingToDo("it's already under \(SizeLimit.words(limit))") }
     static func cannotFit(_ limit: Int, smallest: Int) -> ConversionError {
         .init("the smallest I can make it is \(SizeLimit.words(smallest)), so nothing was saved. Splitting it may help")
     }

@@ -4,7 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 final class SettingsModel: ObservableObject {
-    let choices: [(kind: FileKind, options: [WheelOption])]
+    var choices: [(kind: FileKind, options: [WheelOption])] { catalog.choices }
     private let settings: AppSettings
     private let login: LoginItem
     private let signatures: SignatureStore?
@@ -13,9 +13,19 @@ final class SettingsModel: ObservableObject {
     /// The one that is open.
     var tab = SettingsView.Tab.general
     private let updates: Updates?
-    let watchedChoices: [(kind: FileKind, options: [WheelOption])]
+    /// Takes a moment to find out, so only when it is shown.
+    private(set) lazy var watchedChoices = catalog.unattended
     private let programs: [Download]
-    private let catalog: Catalog
+    @Published private var catalog: Catalog
+    /// The owner's combined options.
+    private(set) lazy var steps = StepsModel(catalog, settings) { [weak self] in
+        guard let self else { return }
+        self.catalog = self.catalog.with(self.settings.combinedOptions)
+        self.watchedChoices = self.catalog.unattended
+        self.onStepsChange(self.catalog)
+        self.refresh()
+    }
+    var onStepsChange: (Catalog) -> Void = { _ in }
     /// Replaced by the app: true while files are being converted.
     var isWorking = { false }
     /// Programs that Whirlet downloaded.
@@ -83,10 +93,8 @@ final class SettingsModel: ObservableObject {
     var pickWatchedFolder: () -> URL? = { SettingsModel.askForFolder("Choose a folder. Whirlet converts new files in it by itself.") }
 
     init(catalog: Catalog, settings: AppSettings, login: LoginItem, signatures: SignatureStore? = nil, updates: Updates? = nil) {
-        choices = catalog.choices
         programs = catalog.downloads
         self.catalog = catalog
-        watchedChoices = catalog.unattended
         self.settings = settings
         self.login = login
         self.signatures = signatures
@@ -366,12 +374,13 @@ struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
     enum Tab: String, CaseIterable {
-        case general = "General", wheel = "Wheel", folders = "Folders"
+        case general = "General", wheel = "Wheel", steps = "My steps", folders = "Folders"
 
         var symbol: String {
             switch self {
             case .general: "gearshape"
             case .wheel: "circle.hexagongrid"
+            case .steps: "checklist"
             case .folders: "folder"
             }
         }
@@ -394,6 +403,7 @@ struct SettingsView: View {
                     switch tab {
                     case .general: general
                     case .wheel: wheel
+                    case .steps: StepsView(model: model.steps)
                     case .folders: folders
                     }
                 }
@@ -417,7 +427,7 @@ struct SettingsView: View {
                         Text(one.rawValue).font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(tab == one ? Color(nsColor: Look.theme.letters) : .primary)
-                    .frame(width: 110, height: 48)
+                    .frame(width: 104, height: 48)
                     .background { if tab == one { Capsule().fill(Self.accent) } }
                     .contentShape(Capsule())
                 }

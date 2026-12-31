@@ -3,7 +3,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 /// The kinds of files that people tell apart, for the settings.
-public enum FileKind: String, CaseIterable, Sendable {
+public enum FileKind: String, CaseIterable, Codable, Sendable {
     case photo, video, sound, pdf, document
     /// Folders, and types that no converter names.
     case other
@@ -48,6 +48,8 @@ public struct HiddenOptions: Equatable {
     public mutating func set(_ option: WheelOption, for kind: FileKind, hidden: Bool) {
         if hidden { keys.insert("\(kind.rawValue)/\(option.id)") } else { keys.remove("\(kind.rawValue)/\(option.id)") }
     }
+    /// Forgets an option that no longer exists.
+    public mutating func forget(_ option: String) { keys = keys.filter { !$0.hasSuffix("/\(option)") } }
 }
 
 /// Which options come first on the wheel: starred ones, then the most used, then the usual order.

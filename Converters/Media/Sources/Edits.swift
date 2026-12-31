@@ -80,5 +80,5 @@ struct SpeedUpVideo: FileConverter {
 
 extension ConversionError {
     static let trimBeyondEnd = ConversionError("it's shorter than the time you typed")
-    static let alreadySilent = ConversionError("it has no sound already")
+    static let alreadySilent = ConversionError.nothingToDo("it has no sound already")
 }

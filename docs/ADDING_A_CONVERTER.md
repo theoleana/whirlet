@@ -35,6 +35,7 @@ One folder can hold a family (see `PDFToImages`): put several converters in the 
 - `job.isCancelled`: check it in long loops.
 
 Throw a `ConversionError` in words the owner understands; it is shown as "movie.mov: *your words*". Add your own in your folder.
+If the file simply needs no work, such as a PDF that can't get smaller, throw `ConversionError.nothingToDo("…")`: options that combine several steps then go on with the file as it is.
 
 ## Something to change in Settings
 

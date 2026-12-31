@@ -76,7 +76,8 @@ public struct Catalog {
     /// The programs that this option needs for these files and that must be downloaded first. Looks at the disk.
     public func missing(for option: WheelOption, files: [URL]) -> [Download] {
         let files = files.map(Inputs.marked)
-        return Self.downloads(converters(for: option).filter { converter in files.contains(where: converter.info.takes) }).filter { $0.find() == nil }
+        let all = converters(for: option).filter { converter in files.contains(where: converter.info.takes) }
+        return Self.downloads(all.flatMap { ($0 as? any StepsConverter)?.steps.workers(for: files) ?? [$0] }).filter { $0.find() == nil }
     }
 
     private static func downloads(_ converters: [any Converter]) -> [Download] {
@@ -164,7 +165,9 @@ public struct Catalog {
     public func workers(for option: WheelOption, files: [URL]) -> Set<String> {
         let all = converters(for: option)
         guard files.allSatisfy({ file in all.contains { $0.info.takes(file) } }) else { return Set(all.map(\.info.id)) }
-        return Set(all.filter { converter in files.contains(where: converter.info.takes) }.map(\.info.id))
+        return Set(all.filter { converter in files.contains(where: converter.info.takes) }.flatMap { converter in
+            [converter.info.id] + ((converter as? any StepsConverter)?.steps.workers(for: files).map(\.info.id) ?? [])
+        })
     }
 
     private func converters(for option: WheelOption) -> [any Converter] { converters.filter { $0.info.option.id == option.id } }

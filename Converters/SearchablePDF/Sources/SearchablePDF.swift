@@ -54,6 +54,6 @@ struct SearchablePDF: FileConverter {
 }
 
 extension ConversionError {
-    static let alreadySearchable = ConversionError("you can already select and search its text")
+    static let alreadySearchable = ConversionError.nothingToDo("you can already select and search its text")
     static let noTextFound = ConversionError("I couldn't find any text in it")
 }

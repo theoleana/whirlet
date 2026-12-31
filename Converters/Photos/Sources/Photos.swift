@@ -76,5 +76,5 @@ enum PhotoResult {
 }
 
 extension ConversionError {
-    static let photoAlreadySmall = ConversionError("it's already about as small as it gets, so nothing was saved")
+    static let photoAlreadySmall = ConversionError.nothingToDo("it's already about as small as it gets, so nothing was saved")
 }
