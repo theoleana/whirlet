@@ -35,8 +35,17 @@ final class WebRendererStressTests: XCTestCase {
     }
 
     func testLeavesNothingBehind() throws {
-        func folders() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("Whirlet page \(getpid()) ") } }
+        func folders() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("whirlet-work-\(getpid())-") } }
         let before = try folders()
+        // Gone at once, not only when macOS lets go of the page: quitting right after a conversion would leave it behind.
+        let page = page, finished = expectation(description: "Made")
+        var after: [String]?
+        DispatchQueue.global().async {
+            if (try? WebRenderer.pdf(page, folder: nil, job: Job())) != nil { after = try? folders() }
+            finished.fulfill()
+        }
+        wait(for: [finished], timeout: 100)
+        XCTAssertEqual(after, before)
         XCTAssertEqual(render([90, 90, 0.1, 0.2]).failed, 0)
         XCTAssertEqual(try folders(), before)
     }
