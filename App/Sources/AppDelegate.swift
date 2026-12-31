@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let line = WorkLine()
     private let conversions = DispatchQueue(label: "conversions", qos: .userInitiated, attributes: .concurrent)
     private var running: [RunningJob] = []
+    var isWorking: Bool { !running.isEmpty }
     private var questions: [AnyObject] = []
     private var statusItem: NSStatusItem?
     private var openCount = 0
@@ -22,7 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var folderWatcher: FolderWatcher?
     private var watched = WatchedQueue()
     private var isAskingAboutWatched = false
-    private let settings = AppSettings(.standard)
+    private let settings: AppSettings
+    /// Tests must replace it, so that they never touch what the owner copied.
+    var clipboard = NSPasteboard.general
     /// How often each option was used up to when the app started. Not brought up to date after each drop, so that
     /// options don't change places while someone is getting used to them.
     private lazy var usesAtStart = settings.uses
@@ -39,15 +42,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let spareMemory = SpareMemory()
     private lazy var screenshots = Screenshots(settings)
     /// The most recent drop that saved something. Forgotten when the app quits.
-    private var lastDrop: Undoable?
+    private(set) var lastDrop: Undoable?
     /// What the most recent drop made, for sharing. Never from the watched folder.
     private var lastResult: [URL] = []
     private var lastWarnings: [String] = []
     private let shareSheet: ShareSheet = SystemShareSheet()
     private var isUndoing = false
+    private let copiedLabel = CopiedLabel()
+    /// Kept while its files may still be pasted or shared.
+    private(set) var lastCopied: CopiedItem?
     private var quitWhenDone = false
     private var isQuitting = false
     private var quitSignal: DispatchSourceSignal?
+
+    /// Tests must pass their own defaults.
+    init(_ defaults: UserDefaults = .standard) {
+        settings = AppSettings(defaults)
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = usesAtStart
@@ -75,6 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         wheelPanel.bin.bin.onDragFinished = { [weak self] in if self?.wheelPanel.isDraggingOut == false { self?.closeWheel() } }
         wheelPanel.onOpenFile = { [weak self] in self?.open($0) }
+        wheelPanel.onOpenApp = { [weak self] app in
+            let place = NSEvent.mouseLocation
+            OpenApp.bringForward(app) {
+                self?.message.show(Feedback(title: "Couldn't open \(app.name)", details: ["Open it from the Dock instead."], isFailure: true), symbol: "questionmark.app", near: place, for: 5)
+            }
+        }
         watcher.onFollow = { [weak self] in self?.wheelPanel.follow(NSEvent.mouseLocation) }
         watcher.start()
         finder.onFiles = { [weak self] in self?.chooseForSelected($0) }
@@ -212,16 +230,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         message.orderOut(nil)
         FolderWindow.prepare()
         wheelPanel.wheel.drag.copies = settings.recentFilesCopy
-        wheelPanel.offer(withBin(folders + (settings.offersScreenshot ? [.screenshot] : [])), files: settings.recentFilesStyle)
+        let copied = settings.copiedResult != .off && CopiedItem.kind(clipboard.types) != nil ? [WheelOption.copied] : []
+        let choices = folders + copied + (settings.offersScreenshot ? [.screenshot] : [])
+        // Without folders, one slice would be the whole wheel.
+        wheelPanel.offer(folders.isEmpty && choices.count < 2 ? choices + [.addFolders] : withBin(choices), files: settings.recentFilesStyle)
         wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
             self?.shortcuts.wheelClosed()
             if let folder = option.flatMap(FavouriteFolders.folder) { self?.open(folder, near: place) }
             if option?.isBin == true { self?.openBin(near: place) }
             if option == .screenshot { self?.takeScreenshot(near: place) }
+            if option == .copied { self?.chooseForCopied(near: place) }
+            if option == .addFolders { self?.openSettings(.folders) }
         }
         if settings.binPlace == .below { wheelPanel.offerBin() }  // For a recent file that is dragged out.
         shortcuts.wheelOpened { [weak self] in self?.wheelPanel.letGo(at: $0) }
         wheelPanel.fadeIn()
+        if settings.openAppsPlace != .off { wheelPanel.offer(apps: OpenApp.all(), isBeside: settings.openAppsPlace == .beside) }
+    }
+
+    // MARK: What was copied
+
+    /// Opens the ordinary wheel for the picture or text that was copied last. This is the only place where the app reads it.
+    private func chooseForCopied(near place: NSPoint) {
+        openCount += 1
+        let current = openCount
+        // macOS may ask the owner first.
+        DispatchQueue.global(qos: .userInitiated).async { [clipboard] in
+            let item = CopiedItem(from: clipboard)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.openCount == current else { return }
+                guard let item else {
+                    return self.message.show(Feedback(title: "Couldn't use what you copied", details: ["Copy it again and try once more. If macOS asked and you said no, allow \(Build.name) in System Settings, under Privacy & Security, Paste from Other Apps."], isFailure: true),
+                                             symbol: "doc.on.clipboard", near: place, for: 8)
+                }
+                self.choose(for: item, near: place)
+            }
+        }
+    }
+
+    private func choose(for item: CopiedItem, near place: NSPoint) {
+        let hidden = settings.hidden, ranking = ranking, options = ranking.sorted(options(for: [item.file], hiding: hidden).filter { $0 != .rename }) + folders  // It has no name of its own.
+        if options.isEmpty, let explanation = catalog.allHidden(for: [item.file], hiding: hidden) { return message.show(explanation, symbol: "eye.slash", near: place, for: 5) }
+        message.orderOut(nil)
+        wheelPanel.offer(options, favourites: ranking.starred)
+        wheelPanel.choose(near: place) { [weak self] option in
+            self?.copiedLabel.disappear()
+            if let option { self?.convert([item.file], with: option, near: place, copied: item) }
+        }
+        copiedLabel.show(item, wheel: NSPoint(x: wheelPanel.frame.midX, y: wheelPanel.frame.midY), fullRadius: wheelPanel.wheel.tracker.fullRadius, inside: (wheelPanel.screen ?? NSScreen.main)?.visibleFrame ?? wheelPanel.frame)
+        wheelPanel.fadeIn()
+    }
+
+    /// The copied thing itself, as a file in a favourite folder.
+    private func save(_ item: CopiedItem, in folder: URL, near place: NSPoint) {
+        carry("Saving in \(folder.lastPathComponent)…", near: place) { job in
+            let (feedback, record) = FolderMove(to: folder, keepsOriginal: true).run([item.file], job: job)
+            let isSaved = !feedback.isFailure && record != nil
+            return (isSaved ? Feedback(title: "Saved \(item.file.lastPathComponent) in \(folder.lastPathComponent)", details: feedback.details) : feedback, record)
+        }
+    }
+
+    /// Puts the results on the clipboard, and keeps `item` if they are in its folder.
+    private func makeReadyToPaste(_ files: [URL], of item: CopiedItem?) {
+        let needsFiles = CopiedItem.copy(files, to: clipboard)
+        lastCopied = needsFiles ? item : nil
+    }
+
+    private static func readyToPaste(_ files: [URL], _ feedback: Feedback?, isSaved: Bool) -> Feedback {
+        Feedback(title: "Ready to paste", details: ["\(ShareOffer.name(files)).\(isSaved ? "" : " Nothing was saved.")"] + (feedback?.details ?? []), isFailure: feedback?.isFailure ?? false, warnings: feedback?.warnings ?? [])
     }
 
     private func takeScreenshot(near place: NSPoint) {
@@ -319,7 +395,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// `agreed`: programs that the owner said may be downloaded for this.
-    private func convert(_ files: [URL], with option: WheelOption, near place: NSPoint, agreed: [Download] = []) {
+    /// `copied` if the file is only what the owner copied, and there is no original.
+    func convert(_ files: [URL], with option: WheelOption, near place: NSPoint, agreed: [Download] = [], copied: CopiedItem? = nil) {
+        if let copied, let folder = FavouriteFolders.folder(option) { return save(copied, in: folder, near: place) }
         if let folder = FavouriteFolders.folder(option) { return move(files, to: folder, keepsOriginals: FavouriteFolders.copies(option), near: place) }
         if option.isBin { return putInBin(files, near: place) }
         if option == .rename {
@@ -328,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if option == .share {
             settings.countUse(of: option)
+            if let copied { lastCopied = copied }  // Until the next one, because nobody says when sharing is done.
             return share(files, near: place)
         }
         // A converter may look into the files to decide what to ask, so not on the main thread.
@@ -338,7 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard unasked.isEmpty else {
                 return DispatchQueue.main.async { [weak self] in
                     self?.ask(.downloads(unasked), near: place) { answer in
-                        if answer != nil { self?.convert(files, with: option, near: place, agreed: agreed + unasked) }
+                        if answer != nil { self?.convert(files, with: option, near: place, agreed: agreed + unasked, copied: copied) }
                     }
                 }
             }
@@ -346,11 +425,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 switch question {
-                case .success(nil): self.start(option, on: files, job: Job(), near: place, downloading: missing)
+                case .success(nil): self.start(option, on: files, job: Job(), near: place, downloading: missing, copied: copied)
                 case .success(let request?):
                     self.ask(request, near: place) { [weak self] answer in
                         // No answer means Cancel: nothing starts and nothing is saved.
-                        if let answer { self?.start(option, on: files, job: Job(answer: answer), near: place, downloading: missing) }
+                        if let answer { self?.start(option, on: files, job: Job(answer: answer), near: place, downloading: missing, copied: copied) }
                     }
                 case .failure(let error):
                     let refused = Feedback(option, files: files.count, refused: error as? ConversionError ?? .unreadable(error.localizedDescription))
@@ -437,8 +516,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint, isWatched: Bool = false, downloading programs: [Download] = []) {
-        job.destination = settings.saveFolder
+    private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint, isWatched: Bool = false, downloading programs: [Download] = [], copied: CopiedItem? = nil) {
+        // Nothing is ever saved next to a copied thing: its folder goes when the work is done.
+        let folder = copied == nil ? settings.saveFolder : settings.copiedResult == .paste ? nil : CopiedItem.place(settings.saveFolder)
+        job.destination = folder ?? copied?.results
         job.settings = settings.converterSettings
         if !isWatched { settings.countUse(of: option) }
         let entry = RunningJob(job)
@@ -460,16 +541,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ProcessInfo.processInfo.endActivity(activity)
                 guard let self else { return }
                 let frame = entry.message.frame  // It may have been moved.
+                let made = job.results
+                // Combined steps can end in a folder of the owner's, also when the rest is only pasted.
+                let kept = job.saved.filter { copied?.holds($0.url) != true }, isReady = copied.map { item in !made.isEmpty && made.allSatisfy(item.holds) } ?? false
+                if isReady { self.makeReadyToPaste(made, of: copied) }
+                let shown = isReady ? Self.readyToPaste(made, Feedback(option, combines: catalog.combines(option), files: files.count, results: results), isSaved: !kept.isEmpty) : feedback
                 entry.message.show(
-                    feedback,
+                    shown,
                     symbol: feedback.isFailure ? "exclamationmark.triangle.fill" : job.isCancelled ? "xmark.circle.fill" : "checkmark.circle.fill",
-                    near: NSPoint(x: frame.midX, y: frame.midY), for: !feedback.warnings.isEmpty ? (isWatched ? 20 : nil) : feedback.isFailure || job.missedFolder ? 8 : (feedback.details.isEmpty ? 2.5 : 4),
-                    share: isWatched || job.isCancelled || job.saved.isEmpty ? nil : ShareOffer(files: job.results, isSuggested: suggestsSharing, sheet: self.shareSheet))
-                if !isWatched, !job.saved.isEmpty { (self.lastResult, self.lastWarnings) = (job.results, feedback.warnings) }
+                    near: NSPoint(x: frame.midX, y: frame.midY), for: !feedback.warnings.isEmpty ? (isWatched ? 20 : nil) : feedback.isFailure || job.missedFolder ? 8 : (copied != nil && !isReady && !made.isEmpty ? 8 : feedback.details.isEmpty ? 2.5 : 4),
+                    share: copied != nil || isWatched || job.isCancelled || job.saved.isEmpty ? nil : ShareOffer(files: made, isSuggested: suggestsSharing, sheet: self.shareSheet),
+                    copy: copied == nil || isReady || made.isEmpty ? nil : { [weak self, weak panel = entry.message] in
+                        guard let self, let panel else { return }
+                        let present = made.filter { FileManager.default.fileExists(atPath: $0.path) }, middle = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+                        guard !present.isEmpty else { return panel.show(Feedback(title: "Nothing to copy", details: ["\(ShareOffer.name(made)) isn't there any more."], isFailure: true), symbol: "questionmark", near: middle, for: 5) }
+                        self.makeReadyToPaste(present, of: nil)
+                        panel.show(Self.readyToPaste(present, nil, isSaved: true), symbol: "checkmark.circle.fill", near: middle, for: 2.5)
+                    })
+                if !isWatched, !isReady, !job.saved.isEmpty { (self.lastResult, self.lastWarnings) = (made, feedback.warnings) }
                 self.running.removeAll { $0 === entry }
                 if self.folderWatcher != nil { self.watched.made(job.saved) }
                 if isWatched, !job.isCancelled { results.filter { (try? $0.outcome.get()) == nil }.forEach { self.folderWatcher?.couldNotUse($0.source) } }
-                if let record = UndoRecord(job.saved) { self.lastDrop = record }
+                if let record = UndoRecord(kept) { self.lastDrop = record }
                 self.showActivity()
                 self.textReader.workEnded()
                 if self.running.isEmpty { self.spareMemory.handBack() }
@@ -549,7 +642,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showActivity()
     }
 
-    private func openSettings() {
+    private func openSettings(_ tab: SettingsView.Tab? = nil) {
+        if let tab, settingsWindow == nil { SettingsWindow.start(at: tab) }
         let window = settingsWindow ?? makeSettingsWindow()
         settingsWindow = window
         shortcuts.apply()  // Keys that another app had may be free now.

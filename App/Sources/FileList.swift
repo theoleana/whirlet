@@ -123,10 +123,10 @@ extension Look {
         picture.draw(in: fitted(picture, in: box), from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
     }
 
-    /// One line, shortened in the middle, so that the end of a file's name stays readable.
-    static func drawLine(_ text: String, size: CGFloat, weight: NSFont.Weight, _ color: NSColor, in box: NSRect, _ alignment: NSTextAlignment) {
+    /// One line, usually shortened in the middle, so that the end of a file's name stays readable.
+    static func drawLine(_ text: String, size: CGFloat, weight: NSFont.Weight, _ color: NSColor, in box: NSRect, _ alignment: NSTextAlignment, shortened: NSLineBreakMode = .byTruncatingMiddle) {
         let style = NSMutableParagraphStyle()
-        (style.alignment, style.lineBreakMode) = (alignment, .byTruncatingMiddle)
+        (style.alignment, style.lineBreakMode) = (alignment, shortened)
         NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .paragraphStyle: style]).draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 }

@@ -288,6 +288,7 @@ final class WheelSnapshots: XCTestCase {
         let speed = try XCTUnwrap(plain.options.first { $0.id == "speed-2" })
         settings.combinedOptions = [examples[0], CombinedOption(name: "Quick clip", kind: .video, steps: [.init(speed)], ending: .init(folder: URL(fileURLWithPath: "/nowhere/Clips")))]
         settings.converterSettings = ["video-speed-2/speed": "3x"]
+        settings.favouriteFolders = [FileManager.default.temporaryDirectory]
         let own = (1...8).map { CombinedOption(name: "My choice \($0)", kind: .pdf, steps: examples[0].steps) }
         let folders = FavouriteFolders.options((1...8).map { URL(fileURLWithPath: "/nowhere/Folder \($0)", isDirectory: true) })
         let options = plain.with(own).options(for: [URL(fileURLWithPath: "/a.pdf")]) + folders + [BinPlace.slice.option!]
@@ -299,6 +300,12 @@ final class WheelSnapshots: XCTestCase {
             front.appearance = NSAppearance(named: name)
             front.contentView = Backdrop(view)
             try capture(front, over: name == .aqua ? .light : .dark, to: "\(folder)/steps-\(mode).png")
+            let page = NSHostingView(rootView: SettingsView(model: model, tab: .folders))
+            page.setFrameSize(NSSize(width: SettingsWindow.width, height: 1150))
+            let second = FloatingPanel(size: page.frame.size)
+            second.appearance = NSAppearance(named: name)
+            second.contentView = Backdrop(page)
+            try capture(second, over: name == .aqua ? .light : .dark, to: "\(folder)/folders-\(mode).png")
             let slices = WheelMenu(options, favourites: ["compress", "sign"]).slices
             for place in slices.indices {
                 let wheel = WheelView(segments: options, favourites: ["compress", "sign"])
@@ -318,7 +325,7 @@ final class WheelSnapshots: XCTestCase {
         _ = NSApplication.shared
         for (count, name, background) in [(3, NSAppearance.Name.aqua, Background.desk), (8, .darkAqua, .night)] {
             let folders = FavouriteFolders.options((1...count).map { URL(fileURLWithPath: "/nowhere/Folder \($0)", isDirectory: true) })
-            let wheel = WheelView(segments: folders + [.screenshot] + (count == 8 ? [BinPlace.slice.option!] : []))
+            let wheel = WheelView(segments: folders + [.copied, .screenshot] + (count == 8 ? [BinPlace.slice.option!] : []))
             wheel.appearance = NSAppearance(named: name)
             let slices = CGFloat(wheel.tracker.menu.slices.count)
             point(wheel, Double(CGFloat(count) * 360 / slices), 90)

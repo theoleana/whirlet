@@ -51,7 +51,11 @@ final class WheelPanel: FloatingPanel {
         // would land in whatever Finder folder is underneath.
         ignoresMouseEvents = false
         wheel.onChoose = { [weak self] in self?.finish($0) }
-        wheel.onFiles = { [weak self] in self?.updateList() }
+        wheel.onFiles = { [weak self] in
+            guard let self else { return }
+            if self.wheel.tracker.hit != .outside { self.apps.row.chosen = nil }  // Only one thing is highlighted.
+            self.updateList()
+        }
         wheel.onOpenFile = { [weak self] file in
             guard let self else { return }
             self.finish(nil)
@@ -68,7 +72,14 @@ final class WheelPanel: FloatingPanel {
             guard let self else { return }
             self.wheel.dragFile(row, from: self.files.list, frame, event)
         }
-        wheel.drag.onMove = { [weak self] in self?.follow($0) }
+        wheel.drag.onMove = { [weak self] in
+            self?.apps.close(forgetting: false)  // An app takes no files, and the bin may need the room.
+            self?.follow($0)
+        }
+        wheel.onResize = { [weak self] in self?.updateApps() }
+        wheel.takesKey = { [weak self] in self?.appsTake($0) ?? false }
+        apps.row.onPoint = { [weak self] in self?.pointAtApp($0) }
+        apps.row.onOpen = { [weak self] in self?.openApp($0) }
         wheel.drag.onEnd = { [weak self] in self?.dragEnded($0, $1) }
     }
 
@@ -81,13 +92,75 @@ final class WheelPanel: FloatingPanel {
     /// The list beside the wheel, if the owner chose that instead of the ring.
     let files = FileListPanel()
 
+    // MARK: Open apps
+
+    /// An open app was clicked, or the shortcut was let go over it.
+    var onOpenApp: ((OpenApp) -> Void)?
+    let apps = OpenAppsPanel()
+    private var middle: NSPoint { NSPoint(x: frame.midX, y: frame.midY) }
+    private var area: NSRect { (screen ?? NSScreen.main)?.visibleFrame ?? frame }
+
+    /// After `choose`: shows them as long as the wheel is open.
+    func offer(apps open: [OpenApp], isBeside: Bool) {
+        guard isChoosing, !open.isEmpty else { return }
+        apps.show(open, isBeside: isBeside, wheel: middle, radius: wheel.tracker.visibleRadius, fullRadius: wheel.tracker.fullRadius, inside: area)
+    }
+
+    private func updateApps() { if apps.isVisible, isChoosing { apps.follow(middle, radius: wheel.glassRadius, inside: area) } }
+
+    private func pointAtApp(_ place: Int?) {
+        guard isChoosing, !isDraggingOut else { return }
+        if place != nil { wheel.leaveWheel() }
+        apps.row.chosen = place
+    }
+
+    private func openApp(_ place: Int) {
+        guard isChoosing, apps.row.apps.indices.contains(place) else { return }
+        let app = apps.row.apps[place]
+        finish(nil)
+        onOpenApp?(app)
+    }
+
+    /// Down goes from the wheel to the apps, the arrows move among them, and up from the first line goes back.
+    private func appsTake(_ event: NSEvent) -> Bool {
+        guard apps.isVisible, !isDraggingOut else { return false }
+        let row = apps.row
+        guard let chosen = row.chosen else {
+            guard event.keyCode == 125, case .segment = wheel.tracker.hit else { return false }
+            pointAtApp(0)
+            return sayApp()
+        }
+        switch event.keyCode {
+        case 123: _ = row.step(-1, 0)
+        case 124: _ = row.step(1, 0)
+        case 125: _ = row.step(0, 1)
+        case 126: if !row.step(0, -1) { row.chosen = nil; return false }
+        case 48: row.chosen = (chosen + (event.modifierFlags.contains(.shift) ? row.apps.count - 1 : 1)) % row.apps.count
+        case 36, 76, 49: openApp(chosen); return true
+        default: return false
+        }
+        return sayApp()
+    }
+
+    /// The keyboard stays with the wheel, so VoiceOver is told which app it is.
+    private func sayApp() -> Bool {
+        if let place = apps.row.chosen { NSAccessibility.post(element: wheel, notification: .announcementRequested, userInfo: [.announcement: apps.row.apps[place].name, .priority: NSAccessibilityPriorityLevel.high.rawValue]) }
+        return true
+    }
+
     private func updateList() {
         guard wheel.tracker.style == .list, isChoosing, let open = wheel.tracker.files?.slice, !wheel.files.isEmpty else {
             if wheel.tracker.style == .list, files.isVisible { files.orderOut(nil) }
             return
         }
-        let radius = wheel.tracker.visibleRadius, glass = NSRect(x: frame.midX - radius, y: frame.midY - radius, width: 2 * radius, height: 2 * radius)
-        files.show(wheel.files, beside: glass, onLeft: cos(wheel.tracker.ring.midAngle(of: open)) < -0.01, inside: (screen ?? NSScreen.main)?.visibleFrame ?? frame)
+        let radius = wheel.tracker.visibleRadius
+        var taken = NSRect(x: frame.midX - radius, y: frame.midY - radius, width: 2 * radius, height: 2 * radius), onLeft = cos(wheel.tracker.ring.midAngle(of: open)) < -0.01
+        if apps.isVisible, [.left, .right].contains(apps.side) {
+            // The apps are beside the wheel too, so the list goes to the other side, or beyond them if there is no room.
+            onLeft = apps.side == .right
+            (taken.origin.x, taken.size.width) = (min(taken.minX, apps.frame.minX), max(taken.maxX, apps.frame.maxX) - min(taken.minX, apps.frame.minX))
+        }
+        files.show(wheel.files, beside: taken, onLeft: onLeft, inside: area)
         files.list.chosen = wheel.tracker.file
         files.list.leaving = wheel.drag.place
     }
@@ -100,6 +173,11 @@ final class WheelPanel: FloatingPanel {
         guard !wasTaken, isBack, isChoosing else { return finish(nil) }
         wheel.leaveWheel()
         makeKey()
+        if !apps.row.apps.isEmpty {
+            updateApps()
+            apps.follow(middle, radius: wheel.tracker.visibleRadius, inside: area)
+            apps.orderFrontRegardless()
+        }
     }
 
     /// Keys go to the wheel, while Finder stays the app in use and gets them back afterwards.
@@ -122,6 +200,10 @@ final class WheelPanel: FloatingPanel {
     /// The shortcut was let go with the pointer here: like a click.
     func letGo(at point: NSPoint) {
         guard isChoosing, !isDraggingOut else { return }
+        if apps.isVisible, apps.frame.contains(point) {
+            if let place = apps.app(at: point) { openApp(place) }
+            return
+        }
         if files.isVisible, files.frame.contains(point) {
             let list = files.list
             if let row = list.place(at: list.convert(files.convertPoint(fromScreen: point), from: nil)) { wheel.openFile(row) }
@@ -135,6 +217,7 @@ final class WheelPanel: FloatingPanel {
         guard isChoosing else { return }
         isChoosing = false
         wheel.isChoosing = false
+        apps.close(forgetting: true)
         updateList()
         wheel.shelf.rest(on: nil)
         let use = onChoice
@@ -240,13 +323,17 @@ final class MessagePanel: FloatingPanel {
     /// Replaced in tests. On the screen.
     var pointer = { NSEvent.mouseLocation }
 
-    /// With `share`, there is a Share button. The message then stays while someone points at it or the list of ways to share is open.
-    func show(_ feedback: Feedback, symbol: String, near point: NSPoint, for seconds: TimeInterval?, share: ShareOffer? = nil) {
+    private var onCopy: (() -> Void)?
+    @objc func copyPressed() { onCopy?() }
+
+    /// With `copy`, there is a button that makes the result ready to paste. With `share`, there is a Share button. The message then stays while someone points at it or the list of ways to share is open.
+    func show(_ feedback: Feedback, symbol: String, near point: NSPoint, for seconds: TimeInterval?, share: ShareOffer? = nil, copy: (() -> Void)? = nil) {
         hideTimer?.invalidate()
         isSharing = false
         offer = share
         warnings = feedback.warnings
-        let close = warnings.isEmpty ? PanelButton(symbol: "xmark", "Close", target: self, action: #selector(closePressed)) : PanelButton("Close", target: self, action: #selector(closePressed))
+        onCopy = copy
+        let close = warnings.isEmpty && copy == nil ? PanelButton(symbol: "xmark", "Close", target: self, action: #selector(closePressed)) : PanelButton("Close", target: self, action: #selector(closePressed))
         close.toolTip = "Close"
         shareButton = share.map { $0.isSuggested ? PanelButton("Share…", .main, target: self, action: #selector(sharePressed)) : PanelButton(symbol: "square.and.arrow.up", "Share", target: self, action: #selector(sharePressed)) }
         shareButton?.setAccessibilityLabel(share.map { "Share \(ShareOffer.name($0.files))" })
@@ -254,7 +341,8 @@ final class MessagePanel: FloatingPanel {
         self.seconds = seconds.map { share == nil ? $0 : max($0, share?.isSuggested == true ? 8 : 3) }
         working = nil
         isMovableByWindowBackground = !warnings.isEmpty
-        buttons = [shareButton, close].compactMap { $0 }
+        let copyButton = copy.map { _ in PanelButton("Copy It", .main, target: self, action: #selector(copyPressed)) }
+        buttons = [shareButton, copyButton, close].compactMap { $0 }
         let content = Self.makeView(feedback, symbol: symbol, buttons: buttons)
         contentView = content
         if share != nil { content.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)) }
@@ -323,7 +411,7 @@ final class MessagePanel: FloatingPanel {
     /// If nothing was reported after `patience` seconds, it adds that this can take a while.
     func showWorking(_ title: String, near point: NSPoint, patience: TimeInterval = 6, onStop: @escaping () -> Void = {}) {
         hideTimer?.invalidate()
-        (offer, shareButton, isSharing, warnings) = (nil, nil, false, [])
+        (offer, shareButton, isSharing, warnings, onCopy) = (nil, nil, false, [], nil)
         let view = WorkingView(title: title)
         view.onStop = onStop
         view.onHide = { [weak self] in self?.orderOut(nil) }
