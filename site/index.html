@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whirlet: your folders and file tools, right at your cursor</title>
+<meta name="description" content="A free Mac app. Hold a shortcut and a wheel opens at your cursor, for your folders and your files. Move, convert, sign and black out files without uploading them.">
+<link rel="canonical" href="https://theoleana.github.io/whirlet/">
+<meta property="og:title" content="Whirlet: your folders and file tools, right at your cursor">
+<meta property="og:description" content="A free Mac app. A wheel opens at your cursor, for your folders and your files.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://theoleana.github.io/whirlet/">
+<meta property="og:image" content="https://theoleana.github.io/whirlet/images/banner.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="wheel.js" defer></script>
+</head>
+<body>
+<header class="hero" tabindex="-1">
+<svg class="petals" viewBox="-64 -64 128 128" aria-hidden="true"><path transform="rotate(0)" fill="#6cc9cc" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/><path transform="rotate(72)" fill="#7f8bff" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/><path transform="rotate(144)" fill="#d8b8f2" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/><path transform="rotate(216)" fill="#7f8bff" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/><path transform="rotate(288)" fill="#d8b8f2" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/></svg>
+<div class="in">
+<nav aria-label="Main"><a class="logo" href="./"><img src="images/logo.svg" width="36" height="36" alt="">Whirlet</a><a class="long" href="#pdf">PDF tools</a><a class="long" href="#files">Other files</a><a href="#install">Install</a><a href="https://github.com/theoleana/whirlet">GitHub</a></nav>
+<div class="intro">
+<h1>Your folders, right at your cursor</h1>
+<p>Hold a shortcut, point at a folder or one of its newest files, and let go. It opens.</p>
+<a class="button" href="#install">Download for Mac</a>
+<p class="fine">Free. For macOS 14 or later, on a Mac with M1 or later.</p>
+</div>
+<div class="spot"><svg class="pointer" viewBox="0 0 26 34" aria-hidden="true"><path d="M2 2v24l6-5 4 10 5-2-4-10h9z" fill="#111" stroke="#fff" stroke-width="2"/></svg></div>
+</div>
+<div class="wheel" role="group" aria-label="Whirlet’s wheel, to try with made-up files" hidden><i></i><i></i><svg viewBox="-240 -240 480 480"></svg></div>
+<div class="window" hidden><header><b></b></header><div></div></div>
+<p class="tip" role="status" hidden></p>
+</header>
+
+<main>
+<section class="part in">
+<h2>It opens where you already are</h2>
+<p class="lead">The wheel opens over whatever you’re doing, so you don’t have to look for a Finder window first.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/recent-dark.webp"><img class="wide" src="images/recent-light.webp" width="1920" height="1200" loading="lazy" alt="The folder wheel with the five newest files of Invoices around it. One of them, Invoice 1042, is being dragged into an email. The Bin is below the wheel."></picture>
+<ul class="ways">
+<li><h3>Open a folder</h3><p>Hold <kbd>Control</kbd> <kbd>Option</kbd> <kbd>W</kbd> in any app, point at a folder, and let go.</p></li>
+<li><h3>Open a new file</h3><p>Rest on a folder, and its five newest files appear. Open one, or drag it into an email.</p></li>
+<li><h3>Move a file</h3><p>Drag it, hold <kbd>Shift</kbd>, and drop it on a folder or on the Bin.</p></li>
+<li><h3>Convert or edit</h3><p>Drag it, hold <kbd>Shift</kbd>, and drop it on what you want. You get a new copy.</p></li>
+</ul>
+</section>
+
+<section class="part in">
+<div class="two"><div><h2>Drop a file where it belongs</h2>
+<p>A file you drop on a folder moves there. Choose <b>Copy</b> in Settings for folders where the original should stay where it was.</p>
+<p>Changed your mind? <b>Undo</b> in Whirlet’s menu takes back the last drop. The Bin is the Mac’s own, so nothing is deleted until you empty it.</p></div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/drop-dark.webp"><img class="" src="images/drop-light.webp" width="1920" height="1040" loading="lazy" alt="Left: a PDF is dropped on the Taxes folder, in the Folders group of the wheel. Right: the PDF is dropped on the Bin below the wheel."></picture></div>
+</section>
+
+<section class="part in" id="pdf">
+<div class="two"><div><h2>Black out what shouldn’t be read</h2>
+<p>Draw boxes, or search for a word and cover every match. The words under a box are really gone from the copy, and the original is never changed.</p>
+<p>Whirlet can also suggest names, addresses, phone numbers and bank details to cover. Suggestions can miss things, so check the pages yourself too.</p></div>
+<img class="shot" src="images/suggestions.webp" width="1480" height="1540" loading="lazy" alt="The Black out window with a letter. A name, an email address, a phone number and bank details are marked, and listed below with ticks."></div>
+<div class="pair">
+<div><img class="shot" src="images/sign.webp" width="1520" height="1240" loading="lazy" alt="The Sign window with a signature placed above a line in a PDF"><h3>Sign</h3><p>Draw your signature and put it where it goes. It’s a picture of your signature, not a digital certificate.</p></div>
+<div><img class="shot" src="images/pages.webp" width="1520" height="1240" loading="lazy" alt="The Edit pages window with the pages of a PDF, two of them selected"><h3>Edit pages</h3><p>See all the pages at once, then drag them into order, turn them or delete them.</p></div>
+</div>
+<img class="wide" src="images/compare.webp" width="2440" height="868" loading="lazy" alt="Two versions of a lease side by side. The old rent and notice period are marked red, and the new ones green.">
+<h3 style="margin-top:26px">Compare</h3><p style="color:var(--soft);margin-top:8px;max-width:40em">Drop two versions of a PDF, and get one with only the pages that changed. What went is red, and what’s new is green.</p>
+<h3 style="margin-top:64px">And the rest</h3>
+<ul class="plain">
+<li>Fill in forms, or type anywhere on a page</li>
+<li>Convert to Word, PowerPoint, Excel, Markdown, text, JPG or PNG</li>
+<li>Compress, or stay under a size you choose</li>
+<li>Make scans searchable</li>
+<li>Save a clean copy, without who made it and when</li>
+<li>Take out highlights, comments or pictures</li>
+<li>Add a password, or remove one you know</li>
+<li>Merge, split, number, watermark or crop</li>
+</ul>
+</section>
+
+<section class="part in" id="files">
+<h2>Photos, videos and most other files</h2>
+<p class="lead">Drop a file on the wheel, and it shows what that file can become.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/wheels-dark.webp"><img class="wide" src="images/wheels-light.webp" width="2400" height="779" loading="lazy" alt="Three wheels: converting a PDF, the private tools for a PDF, and converting a video"></picture>
+<table class="files"><tbody>
+<tr><th scope="row">Photos<div class="fine" style="font-weight:400">JPG, PNG, HEIC, TIFF, WebP and more</div></th><td>To PDF, JPG, PNG, text or an app icon. Resize, enlarge, join, cut out the subject, or remove the location.</td></tr>
+<tr><th scope="row">Videos<div class="fine" style="font-weight:400">MP4, MOV, MKV, WebM, AVI and more</div></th><td>To MP4, GIF, MP3, M4A or WAV. Compress, trim, mute, or speed up. Transcripts and subtitles need macOS 26 or later.</td></tr>
+<tr><th scope="row">Sound<div class="fine" style="font-weight:400">MP3, M4A, WAV, FLAC, OGG and more</div></th><td>To MP3, M4A or WAV, or join several.</td></tr>
+<tr><th scope="row">Office files<div class="fine" style="font-weight:400">Word, PowerPoint, Excel, OpenDocument, RTF</div></th><td>To PDF, which needs LibreOffice. Whirlet offers to download it the first time (302 MB).</td></tr>
+<tr><th scope="row">Ebooks and saved emails<div class="fine" style="font-weight:400">EPUB, unlocked Kindle books</div></th><td>To PDF.</td></tr>
+<tr><th scope="row">Archives<div class="fine" style="font-weight:400">ZIP, 7Z, RAR, TAR and more</div></th><td>To a folder. Any files and folders can become a ZIP, with a password if you like.</td></tr>
+</tbody></table>
+<p style="margin-top:22px"><a href="https://github.com/theoleana/whirlet#other-files">See the full list</a></p>
+</section>
+
+<section class="private"><div class="in">
+<h2>Your files are never uploaded</h2>
+<div><p>Files are converted on your Mac, and there is no account. Whirlet uses the internet only to look for and download new versions, and to download a free extra program if you agree. It asks first.</p>
+<p>Converting never changes your originals, and nothing is overwritten.</p></div>
+</div></section>
+
+<section class="part in" id="install">
+<h2>Install Whirlet</h2>
+<p class="lead">You need a Mac with Apple silicon (M1 or later) and macOS 14 or later. Whirlet has no main window: look for its icon in the menu bar.</p>
+<div class="install">
+<div><h3>With the download</h3>
+<ol><li>Download the <b>.dmg</b> file, open it, and drag Whirlet onto the Applications folder.</li>
+<li>Open Whirlet. macOS says it can’t check the app. Click <b>Done</b>.</li>
+<li>Open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down, and click <b>Open Anyway</b>. You need this only once.</li></ol>
+<a class="button" href="https://github.com/theoleana/whirlet/releases/latest">Get the latest version</a>
+<p class="fine">Opens the download page on GitHub.</p></div>
+<div><h3>With one line in Terminal</h3>
+<div class="line"><code>curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh | bash</code><button class="copy-line" type="button">Copy</button></div>
+<p class="fine">It downloads the latest version, checks it, puts it in Applications and opens it. You can <a href="https://github.com/theoleana/whirlet/blob/main/install.sh">read the script</a> first.</p>
+<h3 style="margin-top:36px">With Homebrew</h3>
+<div class="line"><code>brew install --cask theoleana/tap/whirlet</code><button class="copy-line" type="button">Copy</button></div>
+<p class="fine">macOS may still ask for Open Anyway the first time.</p></div>
+</div>
+<p style="margin-top:48px;max-width:44em;color:var(--soft)"><b style="color:var(--ink)">Why macOS shows a warning:</b> Whirlet isn’t registered with Apple, so Apple hasn’t checked it. macOS doesn’t warn about files fetched in Terminal, but the app is the same either way. The code is public, so install it only if you trust it.</p>
+</section>
+</main>
+
+<footer><div class="in"><span>Free and open source, under the <a href="https://github.com/theoleana/whirlet/blob/main/LICENSE">MIT licence</a>.</span><a href="https://github.com/theoleana/whirlet">Code on GitHub</a><a href="https://github.com/theoleana/whirlet/issues/new/choose">Report a problem</a><a href="https://github.com/theoleana/whirlet/releases">All versions</a></div></footer>
+</body>
+</html>
