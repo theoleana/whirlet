@@ -201,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openCount += 1
         message.orderOut(nil)
         FolderWindow.prepare()
+        wheelPanel.wheel.drag.copies = settings.recentFilesCopy
         wheelPanel.offer(withBin(folders), files: settings.recentFilesStyle)
         wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
             self?.shortcuts.wheelClosed()

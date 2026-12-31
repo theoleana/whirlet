@@ -19,6 +19,12 @@ extension AppSettings {
         get { strings("RecentFilesStyle").first.flatMap(RecentFilesStyle.init) ?? .ring }
         set { store([newValue.rawValue], "RecentFilesStyle") }
     }
+
+    /// A recent file that is dragged out leaves a copy behind in its folder.
+    public var recentFilesCopy: Bool {
+        get { strings("RecentFilesDragged") == ["copy"] }
+        set { store([newValue ? "copy" : "move"], "RecentFilesDragged") }
+    }
 }
 
 public struct RecentFile: Equatable, Sendable {

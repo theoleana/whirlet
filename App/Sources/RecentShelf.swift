@@ -100,6 +100,8 @@ final class FileDrag: NSObject, NSDraggingSource {
     private(set) var isRunning = false
     /// The file that is on its way out.
     private(set) var place: Int?
+    /// The original stays, wherever the file is dropped. If not, it goes as from Finder: moved on the same disk, copied to another one or into an app.
+    var copies = false
     /// On the screen.
     var onMove: ((NSPoint) -> Void)?
     var onEnd: ((_ wasTaken: Bool, NSPoint) -> Void)?
@@ -119,8 +121,12 @@ final class FileDrag: NSObject, NSDraggingSource {
     /// As from Finder, but without `.delete`, which would ask Whirlet to remove the file.
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { mask(context) }
     func mask(_ context: NSDraggingContext) -> NSDragOperation {
-        context == .withinApplication ? .generic : [.copy, .link, .generic, .move]
+        // Within Whirlet only the bin takes it, which always moves.
+        context == .withinApplication ? .generic : copies ? .copy : [.copy, .link, .generic, .move]
     }
+
+    /// With only a copy offered, holding Command would leave nothing to do.
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { copies }
 
     func draggingSession(_ session: NSDraggingSession, movedTo point: NSPoint) { onMove?(point) }
 

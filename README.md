@@ -48,7 +48,8 @@ Pick up to eight favourite folders in Settings. The shortcut on the left works w
 are a group beside the tools.
 
 Rest on a folder in the shortcut's wheel for a moment, and its five newest files appear around it. Click one to open it (or, holding the shortcut, let go over it), or drag it out to wherever you
-need it, such as an email or another folder. In Settings, you can have a list beside the wheel instead, or turn this off.
+need it, such as an email or another folder. In Settings, you can have a list beside the wheel instead, or turn this off, and choose
+whether a file you drag out is moved or copied.
 
 A drop on a folder moves the file, and no copy stays behind. Whirlet tells you so the first time, and **Undo** in its menu puts the file back. Nothing
 is overwritten: if the folder already has a file with that name, both are kept. If the folder is on another disk, Whirlet copies the file, checks the

@@ -69,6 +69,9 @@ final class RecentFilesTests: XCTestCase {
         let settings = AppSettings(defaults)
         XCTAssertEqual(settings.recentFilesStyle, .ring)
         settings.recentFilesStyle = .list
+        XCTAssertFalse(settings.recentFilesCopy)
+        settings.recentFilesCopy = true
+        XCTAssertTrue(AppSettings(defaults).recentFilesCopy)
         XCTAssertEqual(AppSettings(defaults).recentFilesStyle, .list)
         defaults.set(["cube"], forKey: "RecentFilesStyle")
         XCTAssertEqual(settings.recentFilesStyle, .ring)

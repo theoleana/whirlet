@@ -161,6 +161,10 @@ final class RecentFilesWheelTests: XCTestCase {
         }
         let session = panel.wheel.drag
         XCTAssertFalse(session.mask(.outsideApplication).contains(.delete))
+        XCTAssertTrue(session.mask(.outsideApplication).isSuperset(of: [.move, .generic, .copy]))
         XCTAssertEqual(session.mask(.withinApplication), .generic)
+        session.copies = true
+        XCTAssertEqual(session.mask(.outsideApplication), .copy, "nothing can move the original")
+        XCTAssertEqual(session.mask(.withinApplication), .generic, "the bin takes it all the same")
     }
 }

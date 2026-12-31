@@ -35,6 +35,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var copying: Set<String> = []
     @Published private(set) var binPlace = BinPlace.below
     @Published private(set) var recentStyle = RecentFilesStyle.ring
+    @Published private(set) var recentCopies = false
     @Published private(set) var folderKeys: KeyCombination?
     @Published private(set) var fileKeys: KeyCombination?
     enum Shortcut { case folders, files }
@@ -108,6 +109,7 @@ final class SettingsModel: ObservableObject {
         copying = settings.foldersThatCopy
         binPlace = settings.binPlace
         recentStyle = settings.recentFilesStyle
+        recentCopies = settings.recentFilesCopy
         folderKeys = settings.folderCombination
         fileKeys = settings.fileCombination
         letGoOpens = settings.letGoOpens
@@ -237,6 +239,11 @@ final class SettingsModel: ObservableObject {
 
     func setCopies(_ folder: URL, _ copies: Bool) {
         if copies { settings.foldersThatCopy.insert(folder.path) } else { settings.foldersThatCopy.remove(folder.path) }
+        refresh()
+    }
+
+    func setRecentCopies(_ copies: Bool) {
+        settings.recentFilesCopy = copies
         refresh()
     }
 
@@ -518,6 +525,16 @@ struct SettingsView: View {
                 row("Recent files", "Rest on a folder to see its newest files.") {
                     Picker("Recent files", selection: Binding(get: { model.recentStyle }, set: { model.setRecentStyle($0) })) { ForEach(RecentFilesStyle.allCases, id: \.self) { Text($0.title).tag($0) } }
                         .labelsHidden().fixedSize()
+                }
+                if model.recentStyle != .off {
+                    Divider()
+                    row("Drag a recent file out", model.recentCopies ? "The original stays in its folder." : "Moves it. Apps and other disks get a copy.") {
+                        Picker("Drag a recent file out", selection: Binding(get: { model.recentCopies }, set: { model.setRecentCopies($0) })) {
+                            Text("Move").tag(false)
+                            Text("Copy").tag(true)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }
                 }
             }
             Divider()
