@@ -16,10 +16,16 @@ public struct CombinedOption: Codable, Equatable, Identifiable, Sendable {
         /// The ID of the wheel option that does the work, such as "compress".
         public let option: String
         /// What it was called when it was added, in case a later version no longer has it.
-        public let title: String
+        public private(set) var title: String
         public var answer: Answer?
 
         public init(_ option: WheelOption, answer: Answer? = nil) { (self.option, title, self.answer) = (option.id, option.title, answer) }
+
+        func called(_ title: String) -> Step {
+            var step = self
+            step.title = title
+            return step
+        }
     }
 
     /// Where the finished file goes in the end.
@@ -107,6 +113,12 @@ public struct StepRules {
     }
 
     func candidates(_ option: String) -> [any Converter] { byOption[option] ?? [] }
+
+    /// What the step is called now: Settings can change "2x speed" to "3x speed".
+    public func title(_ step: CombinedOption.Step, _ stored: [String: String]) -> String {
+        let all = candidates(step.option)
+        return all.first.map { Catalog.named($0.info.option, all, stored).title } ?? step.title
+    }
 
     /// The converter that gets a file of this type.
     func converter(_ option: String, for type: String) -> (any Converter)? {
@@ -248,7 +260,7 @@ enum Sample {
 extension InputRequest {
     /// It asks for a password: that is what is left if it asks for nothing else.
     var isPassword: Bool {
-        !isAgreement && size == nil && text == nil && time == nil && pages == nil && choice == nil && areas == nil && signature == nil && filling == nil && picture == nil
+        !isAgreement && size == nil && text == nil && time == nil && pages == nil && choice == nil && areas == nil && crop == nil && signature == nil && filling == nil && picture == nil
     }
     /// The same answer can serve for any file.
     var canBeAnsweredAhead: Bool { size != nil || text != nil || choice != nil || picture != nil }

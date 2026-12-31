@@ -95,7 +95,8 @@ struct StepsRunner {
             case .failure(let error): failures.append(ConversionResult(source: file, outcome: .failure(error)))
             }
         }
-        for (place, step) in option.steps.enumerated() where !tracks.isEmpty {
+        for (place, saved) in option.steps.enumerated() where !tracks.isEmpty {
+            let step = saved.called(rules.title(saved, job.settings))
             let desk = Desk(work: work, place: place, steps: option.steps.count, title: step.title, job: job)
             let joining = rules.candidates(step.option).lazy.compactMap { $0 as? any CombiningConverter }.first
             if let joining {

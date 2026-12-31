@@ -81,6 +81,10 @@ final class StepsModel: ObservableObject {
 
     func next(_ option: CombinedOption) -> [WheelOption] { choices.next(after: option.steps, kind: option.kind) }
 
+    /// As the wheel calls it now, such as "3x speed".
+    func title(_ step: CombinedOption.Step) -> String { choices.rules.title(step, settings.converterSettings) }
+    func title(_ step: WheelOption) -> String { title(CombinedOption.Step(step)) }
+
     func addStep(_ step: WheelOption, to option: CombinedOption) {
         change(option) { $0.steps.append(.init(step, answer: choices.question(step.id, option.kind)?.usualAnswer)) }
     }
@@ -125,7 +129,7 @@ final class StepsModel: ObservableObject {
         if let problem = choices.rules.problem(option) { return problem }
         if !choices.fits(option.steps, kind: option.kind) { return "These steps don't work in this order. Move or remove one." }
         if let place = option.steps.indices.first(where: { option.steps[$0].answer == nil && choices.question(option.steps[$0].option, option.kind) != nil }) {
-            return "Step \(place + 1), \(option.steps[place].title), needs a choice from you."
+            return "Step \(place + 1), \(title(option.steps[place])), needs a choice from you."
         }
         return nil
     }
@@ -156,7 +160,7 @@ struct StepsView: View {
             }
         }
         ForEach(model.options) { editor($0) }
-        caption("Black out, Fill in, Sign, Crop, Edit pages, Trim and Compare can't be steps, because they need you to look or decide.")
+        caption("Black out, Fill in, Sign, Crop, Edit pages, Rename, Trim and Compare can't be steps, because they need you to look or decide.")
     }
 
     private func editor(_ option: CombinedOption) -> some View {
@@ -173,7 +177,7 @@ struct StepsView: View {
             Divider()
             let next = model.next(option)
             Menu(option.steps.isEmpty ? "Add the First Step" : "Add a Step") {
-                ForEach(next, id: \.id) { step in Button { model.addStep(step, to: option) } label: { Label(step.title, systemImage: step.symbol) } }
+                ForEach(next, id: \.id) { step in Button { model.addStep(step, to: option) } label: { Label(model.title(step), systemImage: step.symbol) } }
             }
             .fixedSize().disabled(next.isEmpty)
             if option.steps.isEmpty { caption("It appears on the wheel once it has a step.") }
@@ -203,16 +207,17 @@ struct StepsView: View {
     }
 
     private func row(_ step: CombinedOption.Step, _ place: Int, _ option: CombinedOption) -> some View {
-        HStack(spacing: 8) {
+        let title = model.title(step)
+        return HStack(spacing: 8) {
             Text("\(place + 1).").foregroundStyle(.secondary).monospacedDigit()
-            Text(step.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+            Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
             Spacer(minLength: 8)
             if let question = model.choices.question(step.option, option.kind) {
-                AnswerControl(question: question, title: step.title, answer: Binding(get: { step.answer }, set: { model.answer(place, in: option, $0) }))
+                AnswerControl(question: question, title: title, answer: Binding(get: { step.answer }, set: { model.answer(place, in: option, $0) }))
             } else if model.choices.asksAtEachDrop(step.option, option.kind) { caption("Asks at every drop, never saved") } else if step.option == "zip" { caption("Without a password") }
-            button("chevron.up", "Move \(step.title) up", model.canMove(place, by: -1, in: option)) { model.move(place, by: -1, in: option) }
-            button("chevron.down", "Move \(step.title) down", model.canMove(place, by: 1, in: option)) { model.move(place, by: 1, in: option) }
-            button("xmark", "Remove \(step.title)", true) { model.removeStep(place, from: option) }
+            button("chevron.up", "Move \(title) up", model.canMove(place, by: -1, in: option)) { model.move(place, by: -1, in: option) }
+            button("chevron.down", "Move \(title) down", model.canMove(place, by: 1, in: option)) { model.move(place, by: 1, in: option) }
+            button("xmark", "Remove \(title)", true) { model.removeStep(place, from: option) }
         }
     }
 

@@ -277,6 +277,41 @@ final class WheelSnapshots: XCTestCase {
         }
     }
 
+    /// My steps in Settings, and the wheel with everything on it. Runs only with SNAPSHOT_DIR and BOXES set.
+    func testMyStepsAndTheFullestWheel() throws {
+        let given = ProcessInfo.processInfo.environment
+        guard let folder = given["SNAPSHOT_DIR"], given["BOXES"] != nil else { throw XCTSkip("no BOXES") }
+        _ = NSApplication.shared
+        let suite = "FileConverterTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults), plain = Catalog(ConverterRegistry.allConverters, extras: [.share, .rename]), examples = StepsModel(plain, settings) {}.examples.map(\.option)
+        let speed = try XCTUnwrap(plain.options.first { $0.id == "speed-2" })
+        settings.combinedOptions = [examples[0], CombinedOption(name: "Quick clip", kind: .video, steps: [.init(speed)], ending: .init(folder: URL(fileURLWithPath: "/nowhere/Clips")))]
+        settings.converterSettings = ["video-speed-2/speed": "3x"]
+        let own = (1...8).map { CombinedOption(name: "My choice \($0)", kind: .pdf, steps: examples[0].steps) }
+        let folders = FavouriteFolders.options((1...8).map { URL(fileURLWithPath: "/nowhere/Folder \($0)", isDirectory: true) })
+        let options = plain.with(own).options(for: [URL(fileURLWithPath: "/a.pdf")]) + folders + [BinPlace.slice.option!]
+        for (name, mode) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            let model = SettingsModel(catalog: plain.with(settings.combinedOptions), settings: settings, login: LoginItem(defaults: defaults, isAllowed: false, build: "x"))
+            let view = NSHostingView(rootView: SettingsView(model: model, tab: .steps))
+            view.setFrameSize(NSSize(width: SettingsWindow.width, height: 900))
+            let front = FloatingPanel(size: view.frame.size)
+            front.appearance = NSAppearance(named: name)
+            front.contentView = Backdrop(view)
+            try capture(front, over: name == .aqua ? .light : .dark, to: "\(folder)/steps-\(mode).png")
+            let slices = WheelMenu(options, favourites: ["compress", "sign"]).slices
+            for place in slices.indices {
+                let wheel = WheelView(segments: options, favourites: ["compress", "sign"])
+                wheel.reducesMotion = { true }
+                wheel.appearance = NSAppearance(named: name)
+                wheel.isChoosing = true
+                if case .group = slices[place] { wheel.stepForTesting(to: [.segment(place), .outer(0)]) } else { wheel.stepForTesting(to: [.segment(place)]) }
+                try capture(wheel, over: name == .aqua ? .desk : .night, to: "\(folder)/fullest-\(place)-\(mode).png")
+            }
+        }
+        try finish()
+    }
+
     /// The folder wheel with Screenshot on it. Runs only with SNAPSHOT_DIR set.
     func testScreenshotOnTheWheel() throws {
         guard let folder = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { throw XCTSkip("no SNAPSHOT_DIR") }

@@ -8,7 +8,7 @@ import XCTest
 
 /// Combined options with the real converters, and the page in Settings where they are made.
 final class StepsTests: XCTestCase {
-    private let suite = "steps-\(UUID().uuidString)", catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
+    private let suite = "steps-\(UUID().uuidString)", catalog = Catalog(ConverterRegistry.allConverters, extras: [.share, .rename])
     private var defaults: UserDefaults { UserDefaults(suiteName: suite)! }
     private var folder: URL!
 
@@ -115,10 +115,19 @@ final class StepsTests: XCTestCase {
     /// add it to `isPassword` there: otherwise it looks like a password here.
     func testWhatCanBeAStep() {
         let choices = StepChoices(catalog), all = Set(StepsModel.kinds.flatMap { choices.next(after: [], kind: $0).map(\.id) })
-        XCTAssertTrue(all.isDisjoint(with: ["black-out", "fill", "sign", "crop-margins", "edit-pages", "trim", "compare", "unzip", "share"]), "\(all)")
+        XCTAssertTrue(all.isDisjoint(with: ["black-out", "fill", "sign", "crop-margins", "crop", "rename", "edit-pages", "trim", "compare", "unzip", "share"]), "\(all)")
         XCTAssertTrue(all.isSuperset(of: ["compress", "searchable", "clean-for-sharing", "merge", "password", "zip", "resize", "watermark", "pdf"]), "\(all)")
         XCTAssertEqual(all.filter { id in StepsModel.kinds.contains { choices.asksAtEachDrop(id, $0) } }, ["password"])
         for kind in StepsModel.kinds { XCTAssertFalse(choices.next(after: [], kind: kind).isEmpty, "\(kind)") }
+    }
+
+    /// A step has the name that the wheel shows, and works at that speed.
+    func testAStepShowsTheChosenSpeed() throws {
+        let settings = AppSettings(defaults), model = StepsModel(catalog, settings) {}, option = try make(["speed-2"], .video)
+        XCTAssertEqual(model.title(option.steps[0]), "2x speed")
+        settings.converterSettings["video-speed-2/speed"] = "3x"
+        XCTAssertEqual(model.title(option.steps[0]), "3x speed")
+        XCTAssertEqual(option.steps[0].called("Other").option, option.steps[0].option)
     }
 
     /// With eight of the owner's own, eight folders and the bin, still nothing under "More".

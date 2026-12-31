@@ -221,7 +221,9 @@ extension Catalog {
     }
 
     /// The option under the name that fits what the owner chose, such as "3x speed" instead of "2x speed".
-    public func named(_ option: WheelOption, _ stored: [String: String]) -> WheelOption {
+    public func named(_ option: WheelOption, _ stored: [String: String]) -> WheelOption { Self.named(option, converters, stored) }
+
+    static func named(_ option: WheelOption, _ converters: [any Converter], _ stored: [String: String]) -> WheelOption {
         for info in converters.map(\.info) where info.option.id == option.id {
             for setting in info.settings {
                 let chosen = setting.valid(stored["\(info.id)/\(setting.id)"])
