@@ -4,7 +4,8 @@
 
 <p align="center">
   <b>A wheel that opens at your cursor, for your folders and your files.</b><br>
-  Jump to a folder, move a file there, or black out, sign, compare and convert PDFs, photos, videos and more.<br>
+  Hold a shortcut, point at a folder or one of its newest files, and let go. It opens.<br>
+  Drop a file on the wheel to move it, throw it away, or convert, sign or black it out.<br>
   Free, and your files are never uploaded.
 </p>
 
@@ -20,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="800" alt="A wheel of folders opens at the pointer, and a click opens the Invoices folder. A PDF is dragged onto the Taxes folder on the wheel and moves there. Then a photo is dropped on JPG, and a copy appears next to the original.">
+  <img src="docs/images/demo.gif" width="800" alt="The wheel opens at the pointer. Resting on the Invoices folder shows its newest files around the wheel, and letting go on one opens it. Letting go on Downloads opens that folder. A PDF is dropped on the Taxes folder and moves there, another goes into the Bin below the wheel, and a photo is dropped on JPG, which saves a copy.">
 </p>
 
 Or install it with one line in Terminal ([what it does](#install)):
@@ -33,37 +34,53 @@ curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh |
 
 | | |
 |---|---|
-| **Go to a folder** | Press **Control + Option + W** in any app, and click one of your favourite folders. Or keep the keys down, point at a folder and let go. It opens in Finder. |
-| **Move a file there** | Drag the file, hold **Shift**, and drop it on the folder. |
+| **Open a folder** | Hold **Control + Option + W** in any app, point at one of your folders, and let go. |
+| **Open a recent file** | Rest on a folder for a moment. Its five newest files appear: let go on one to open it. |
+| **Move a file** | Drag it, hold **Shift**, and drop it on a folder, or on the Bin below the wheel. |
 | **Convert or edit a file** | Drag it, hold **Shift**, and drop it on what you want. You get a new copy, and the original stays as it was. |
 
-## Your folders
+Add your folders first, in Settings under **Folders**. You can change the shortcut there too. If you'd rather click, tap the shortcut instead of holding it, and the wheel stays open.
+
+## Your folders, at your cursor
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/folders-dark.png">
-  <img src="docs/images/folders-light.png" width="860" alt="Left: the wheel with six folders, opened with the shortcut. Right: the wheel for a PDF, with the same folders in its Folders group.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/recent-dark.png">
+  <img src="docs/images/recent-light.png" width="860" alt="The folder wheel with the five newest files of Invoices around it. One of them, Invoice 1042, is being dragged into an email. The Bin is below the wheel.">
 </picture>
 
-Pick up to eight favourite folders in Settings. The shortcut on the left works without a file. On the right, a PDF is being dragged, and the folders
-are a group beside the tools.
+Pick up to eight favourite folders in Settings. The wheel opens where your pointer is, over whatever you're doing, so you don't have to look for a Finder
+window first.
 
-Rest on a folder in the shortcut's wheel for a moment, and its five newest files appear around it. Click one to open it (or, holding the shortcut, let go over it), or drag it out to wherever you
-need it, such as an email or another folder. In Settings, you can have a list beside the wheel instead, or turn this off, and choose
-whether a file you drag out is moved or copied.
+### The file you just saved
 
-A drop on a folder moves the file, and no copy stays behind. Whirlet tells you so the first time, and **Undo** in its menu puts the file back. Nothing
-is overwritten: if the folder already has a file with that name, both are kept. If the folder is on another disk, Whirlet copies the file, checks the
-copy, and puts the original in the Trash.
+Rest on a folder, and its five newest files appear around the wheel with small previews. Open one, or drag it straight into an email, a chat or
+another folder. If you'd rather read full names and dates, choose a list beside the wheel in Settings.
 
-To keep the original where it is, choose **Copy** for that folder in Settings. **Undo** then removes the copy.
+A file you drag to another folder is moved, as in Finder, and apps such as Mail get a copy. If the original should always stay, choose **Copy** for
+**Drag a recent file out** in Settings.
 
-To throw a file away, drag it off the wheel. A bin appears below the wheel, and a drop there puts the file in the Mac's own Bin. Nothing is deleted
-for good, and **Undo** puts it back. In Settings, the bin can also be on the wheel itself, or off.
+### Drop a file on a folder, or in the Bin
 
-The first time you open a folder this way, macOS asks if Whirlet may control Finder. That lets the window open where your pointer is, or move there if
-it's already open. If you say no, the folder still opens, in its usual place. macOS may ask again after an update.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/drop-dark.png">
+  <img src="docs/images/drop-light.png" width="860" alt="Left: a PDF is dropped on the Taxes folder, in the Folders group of the wheel. Right: the PDF is dragged off the wheel and dropped on the Bin below it.">
+</picture>
 
-<img src="docs/images/window-folders.jpg" width="640" alt="Whirlet's Settings with four favourite folders and the shortcut, which can be changed">
+A drop on a folder moves the file there. Whirlet tells you so the first time. For folders where the original should stay where it was, choose **Copy**
+in Settings.
+
+Drag a file off the wheel, and a Bin appears below it. It's the Mac's own Bin, so nothing is deleted until you empty it.
+
+Changed your mind? **Undo** in Whirlet's menu takes back the last drop. Nothing is overwritten either: if the folder already has a file with that name,
+both are kept. If the folder is on another disk, Whirlet copies the file, checks the copy, and puts the original in the Bin.
+
+### Set it up your way
+
+<img src="docs/images/window-folders.jpg" width="600" alt="Whirlet's Settings with four favourite folders, each with Move or Copy, the shortcut, and choices for letting go, recent files and the Bin">
+
+The first time you open a folder from the wheel, macOS asks if Whirlet may control Finder. That lets the window open where your pointer is, or move
+there if it's already open. If you say no, the folder still opens, in its usual place. macOS may also ask for access
+to Desktop, Documents or Downloads the first time you rest on one of them, and may ask again after an update.
 
 ## PDF tools
 
@@ -112,7 +129,9 @@ See all the pages at once, then drag them into order, turn them or delete them.
 
 ### The rest
 
-- **Convert** to Word, Excel (tables), Markdown, text, JPG or PNG, save the pictures inside, or have it read aloud into a sound file.
+- **Convert** to Word, PowerPoint, Excel (tables), Markdown, text, JPG or PNG, or have it read aloud into a sound file. The PowerPoint slides are
+  pictures of the pages, so their words can't be edited there.
+- **Take out** the highlights and comments as notes with page numbers, or the pictures inside.
 - **Compress**, or give a size in MB to stay under.
 - **Make scans searchable**, so you can select and copy the text.
 - **Turn a PDF dark** for reading at night. Photos keep their colours, except on scanned pages.
@@ -129,7 +148,7 @@ See all the pages at once, then drag them into order, turn them or delete them.
 | You drag | You can make | Tools |
 |---|---|---|
 | **Photos**: JPG, PNG, HEIC, TIFF, WebP, AVIF, BMP, GIF | PDF, JPG, PNG, text in the picture, smaller JPG, HEIC or WebP, app icon | Resize to any size or for social media, enlarge 2x or 4x with added detail, join into a long picture or a grid, fit a size limit, cut out the subject, remove the location, clean copy |
-| **SVG drawings** | PNG, app icon | |
+| **SVG drawings** | PDF that stays sharp at any size, PNG, app icon | |
 | **Videos**: MP4, MOV, MKV, WebM, AVI and more | MP4, GIF, MP3, M4A, WAV, transcript\*, subtitles\* | Compress, fit a size limit, trim, mute, 1.5x and 2x speed |
 | **Sound**: MP3, M4A, WAV, FLAC, OGG and more | MP3, M4A, WAV, transcript\* | Join |
 | **Word, PowerPoint, Excel, OpenDocument, RTF** | PDF†, Markdown from `.docx` and `.pptx`§, CSV from spreadsheets († only for `.xls`, `.xlsb` and `.ods`) | Compress `.docx` and `.pptx`, clean copy of `.docx`, `.xlsx` and `.pptx` |
@@ -152,9 +171,8 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
 
 - **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet uses the internet only to look for and download
   new versions, and to download a free extra program if you agree. It asks first.
-- **Safe for originals.** Converting never changes them, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. Only a drop on
-  the bin or on one of your [folders](#your-folders) moves a file. The menu bar icon has **Undo** for the last drop.
-- **Your own shortcuts:** change the keys for your folders and for the files selected in Finder under Settings, or use the same keys for both.
+- **Safe for originals.** Converting never changes them, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. A file only leaves
+  its place if you drop it on one of your [folders](#your-folders-at-your-cursor) or the Bin, or drag it out of a folder on the wheel.
 - **To cancel**, press Escape or drop on the middle of the wheel.
 - **Without dragging:** to convert, select files in Finder and press **Control + Command + W**, or right-click them and choose **Convert with Whirlet…**. The wheel
   opens for them.
@@ -162,6 +180,8 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
   a password, are left for the wheel.
 - **Share** on the wheel, or on a finished result, opens macOS's own list, such as AirDrop, Mail and Messages. Whirlet sends nothing by itself.
 - **Your favourites first:** in Settings, choose what the wheel shows and star what you use most.
+- **Smaller or better:** some choices in Settings, such as MP3, GIF and Compress, have a **…** for the quality or size.
+- **Your own shortcuts:** use different keys for your folders and for files selected in Finder, or the same keys for both.
 - **Your colours:** five themes, or any colour you pick, under General in Settings.
 - **Limits:** a PDF turned into Word, for example, keeps the text, headings and tables but not the exact layout. Each converter's `NOTES.md` in
   [Converters](Converters) lists what it can't do.
