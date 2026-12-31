@@ -127,6 +127,51 @@ final class FolderMoveTests: XCTestCase {
         XCTAssertEqual(read(start, "a.txt"), "edited")
     }
 
+    func testCopies() throws {
+        _ = try write("theirs", "Lease.pdf", in: target)
+        var copy = FolderMove(to: target, keepsOriginal: true)
+        copy.trash = { _ in XCTFail("the original stays") }
+        let inside = try write("p", "Photos.photoslibrary/a.jpg"), trip = start.appendingPathComponent("Trip")
+        _ = try write("deep", "Trip/Day 1/a.txt")
+        let files = [try write("mine", "Lease.pdf"), trip, inside], (feedback, record) = copy.run(files)
+        XCTAssertEqual(feedback, Feedback(title: "Copied 3 items to Invoices", details: ["Invoices already has a Lease.pdf, so this one is now Lease 2.pdf."]))
+        XCTAssertEqual(list(start), ["Lease.pdf", "Photos.photoslibrary", "Trip"])
+        XCTAssertEqual(list(target), ["Lease 2.pdf", "Lease.pdf", "Trip", "a.jpg"])
+        XCTAssertEqual(["Lease.pdf", "Lease 2.pdf", "Trip/Day 1/a.txt"].map { read(target, $0) }, ["theirs", "mine", "deep"])
+        try Data("edited".utf8).write(to: files[0])
+        XCTAssertEqual(read(target, "Lease 2.pdf"), "mine", "two files, not one")
+
+        // Undo takes only what is still as it was copied.
+        _ = try write("added", "Trip/new.txt", in: target)
+        var binned: [String] = []
+        let undone = try XCTUnwrap(record as? UndoRecord).undo { binned.append($0.lastPathComponent) }.feedback
+        XCTAssertEqual(binned.sorted(), ["Day 1", "Lease 2.pdf", "a.jpg"])
+        XCTAssertTrue(undone.isFailure)
+        XCTAssertEqual(record?.explanation, "Moves what the last drop made to the Trash. Your originals stay.")
+        XCTAssertEqual(copy.run([target.appendingPathComponent("Lease.pdf")]).feedback, Feedback(title: "Couldn't copy this", details: ["Lease.pdf: it's already in Invoices"], isFailure: true))
+    }
+
+    /// The lock and the rule against deleting are copied too, and mustn't leave an unfinished copy behind.
+    func testCopiesOfLockedAndProtectedItems() throws {
+        let file = try write("mine", "a.txt"), folder = try write("x", "Kept/x").deletingLastPathComponent()
+        func chmod(_ words: [String]) throws { try Process.run(URL(fileURLWithPath: "/bin/chmod"), arguments: words + [folder.path]).waitUntilExit() }
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        try chmod(["+a", "everyone deny delete"])
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+            try? chmod(["-N"])
+        }
+        let feedback = FolderMove(to: target, keepsOriginal: true).run([file, folder]).feedback
+        XCTAssertFalse(feedback.isFailure, "\(feedback)")
+        XCTAssertEqual(list(target), ["Kept", "a.txt"])
+        XCTAssertTrue(FolderMove.isLocked(file))
+        for name in list(target) { try FileManager.default.removeItem(at: target.appendingPathComponent(name)) }
+        var move = FolderMove(to: target)
+        move.alwaysCopies = true
+        XCTAssertEqual(move.run([file]).feedback.details, ["a.txt: couldn't be moved (it's locked)"])
+        XCTAssertEqual(list(target), [])
+    }
+
     func testLockedFilesStay() throws {
         let file = try write("mine", "a.txt")
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
@@ -154,6 +199,9 @@ final class FolderMoveTests: XCTestCase {
         XCTAssertEqual(options.map(\.title), ["Invoices", "a/Photos", "b/Photos", "A very l…r name"])
         XCTAssertEqual(options.map { FavouriteFolders.folder($0)?.path }, ["/a/Invoices", "/a/Photos", "/b/Photos", "/a/A very long folder name"])
         XCTAssertNil(FavouriteFolders.folder(.pdf))
+        let mixed = FavouriteFolders.options(["/a/One", "/a/Two"].map { URL(fileURLWithPath: $0, isDirectory: true) }, copying: ["/a/Two", "/gone"])
+        XCTAssertEqual(mixed.map(FavouriteFolders.copies), [false, true])
+        XCTAssertEqual(mixed.map { FavouriteFolders.folder($0)?.path }, ["/a/One", "/a/Two"])
     }
 
     func testFoldersStayTogether() {

@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opens the favourite folders from any app.
     private let hotKey = HotKey()
     private let moves = DispatchQueue(label: "moving", qos: .userInitiated)
-    private var folders: [WheelOption] { FavouriteFolders.options(settings.favouriteFolders) }
+    private var folders: [WheelOption] { FavouriteFolders.options(settings.favouriteFolders, copying: settings.foldersThatCopy) }
     private let login = LoginItem(defaults: .standard)
     private var settingsWindow: SettingsWindow?
     /// The most recent drop that saved something. Forgotten when the app quits.
@@ -60,6 +60,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.wheelPanel.fadeOut(cancelled: self.wheelPanel.isOnHub(NSEvent.mouseLocation))
         }
+        wheelPanel.bin.bin.onDrop = { [weak self] files in
+            guard let self else { return }
+            let place = NSPoint(x: self.wheelPanel.frame.midX, y: self.wheelPanel.frame.midY)
+            self.closeWheel()
+            self.putInBin(files, near: place)
+        }
+        wheelPanel.bin.bin.onDragFinished = { [weak self] in if self?.wheelPanel.isDraggingOut == false { self?.closeWheel() } }
+        wheelPanel.onOpenFile = { [weak self] in self?.open($0) }
+        watcher.onFollow = { [weak self] in self?.wheelPanel.follow(NSEvent.mouseLocation) }
         watcher.start()
         finder.onFiles = { [weak self] in self?.chooseForSelected($0) }
         NSApp.servicesProvider = finder
@@ -129,17 +138,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return message.show(explanation, symbol: "eye.slash", near: NSEvent.mouseLocation, for: 5)
         }
         let ranking = ranking
-        wheelPanel.offer(ranking.sorted(catalog.options(for: files, hiding: hidden)) + folders, favourites: ranking.starred)
+        wheelPanel.offer(withBin(ranking.sorted(catalog.options(for: files, hiding: hidden)) + folders), favourites: ranking.starred)
         wheelPanel.show(near: NSEvent.mouseLocation)
+        if !files.isEmpty, settings.binPlace == .below { wheelPanel.offerBin() }
         wheelPanel.fadeIn()
     }
+
+    /// Never alone: the whole wheel would be the bin.
+    private func withBin(_ options: [WheelOption]) -> [WheelOption] { options.isEmpty ? [] : options + [settings.binPlace.option].compactMap { $0 } }
 
     private func closeWheel() { wheelPanel.fadeOut() }
 
     /// The button came up or Escape was pressed. Over the wheel, the drop itself may arrive a moment
     /// later and needs the window to still be there; anywhere else, close at once.
     private func dragReleased() {
-        guard wheelPanel.frame.contains(NSEvent.mouseLocation), NSEvent.pressedMouseButtons & 1 == 0 else {
+        guard wheelPanel.takesDrop(at: NSEvent.mouseLocation), NSEvent.pressedMouseButtons & 1 == 0 else {
             return closeWheel()
         }
         guard !wheelPanel.isOnHub(NSEvent.mouseLocation) else { return wheelPanel.fadeOut(cancelled: true) }
@@ -162,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !options.isEmpty else {
             return message.show(Feedback(title: "Can't convert this", details: [], isFailure: true), symbol: "nosign", near: place, for: 4)
         }
-        wheelPanel.offer(options, favourites: ranking.starred)
+        wheelPanel.offer(withBin(options), favourites: ranking.starred)
         wheelPanel.choose(near: place) { [weak self] option in
             if let option { self?.convert(files, with: option, near: place) }
         }
@@ -176,16 +189,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The shortcut was pressed: the wheel shows the favourite folders, and the chosen one opens in Finder. Pressed again, it closes.
     private func chooseFolder() {
+        guard !wheelPanel.isDraggingOut else { return }  // A recent file is still on its way out of the wheel.
         guard NSEvent.pressedMouseButtons == 0 else { return }  // Not in the middle of a drag.
         if wheelPanel.isChoosing { return wheelPanel.cancelChoice() }
         let place = NSEvent.mouseLocation
         openCount += 1
         message.orderOut(nil)
         FolderWindow.prepare()
-        wheelPanel.offer(folders)
+        wheelPanel.offer(withBin(folders), files: settings.recentFilesStyle)
         wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
             if let folder = option.flatMap(FavouriteFolders.folder) { self?.open(folder, near: place) }
+            if option?.isBin == true { self?.openBin(near: place) }
         }
+        if settings.binPlace == .below { wheelPanel.offerBin() }  // For a recent file that is dragged out.
         wheelPanel.fadeIn()
     }
 
@@ -196,27 +212,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A recent file on the folder wheel was clicked: the same as a double click in Finder.
+    private func open(_ file: URL) {
+        let place = NSEvent.mouseLocation
+        NSWorkspace.shared.open(file, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            guard error != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.message.show(Feedback(title: "Couldn't open \(file.lastPathComponent)", details: ["It was moved or deleted, or no app on this Mac opens it."], isFailure: true), symbol: "questionmark.folder", near: place, for: 5)
+            }
+        }
+    }
+
+    private func openBin(near place: NSPoint) {
+        guard let bin = FileManager.default.urls(for: .trashDirectory, in: .userDomainMask).first else { return }
+        FolderWindow.open(bin, at: place) { [weak self] in
+            self?.message.show(Feedback(title: "Couldn't open the Bin", details: ["Open it from the Dock instead."], isFailure: true), symbol: "trash", near: place, for: 5)
+        }
+    }
+
     /// The first time, it says that files are moved and not copied. If the answer is Cancel, it asks again the next time.
-    private func move(_ files: [URL], to folder: URL, near place: NSPoint) {
-        guard settings.knowsAboutMoving else {
+    private func move(_ files: [URL], to folder: URL, keepsOriginals: Bool, near place: NSPoint) {
+        guard keepsOriginals || settings.knowsAboutMoving else {
             return ask(.moving(files, to: folder), near: place) { [weak self] answer in
                 guard let self, answer != nil else { return }
                 self.settings.knowsAboutMoving = true
-                self.move(files, to: folder, near: place)
+                self.move(files, to: folder, keepsOriginals: false, near: place)
             }
         }
+        carry("\(keepsOriginals ? "Copying" : "Moving") to \(folder.lastPathComponent)…", near: place) { FolderMove(to: folder, keepsOriginal: keepsOriginals).run(files, job: $0) }
+    }
+
+    /// Asks nothing first, because Undo puts everything back.
+    private func putInBin(_ files: [URL], near place: NSPoint) { carry("Moving to the Bin…", near: place) { FileBin().run(files, job: $0) } }
+
+    /// Runs `work` off the main thread, one after another, and says how it went.
+    private func carry(_ words: String, near place: NSPoint, work: @escaping (Job) -> (feedback: Feedback, record: Undoable?)) {
         let job = Job(), entry = RunningJob(job)
         running.append(entry)
         showActivity()
         // Nearly always done at once. Only a copy to another disk takes long enough for a message.
         let patience = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            entry.message.showWorking("Moving to \(folder.lastPathComponent)…", near: self.freePlace(place)) { job.cancel() }
+            entry.message.showWorking(words, near: self.freePlace(place)) { job.cancel() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: patience)
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Moving files")
         moves.async {
-            let (feedback, record) = FolderMove(to: folder).run(files, job: job)
+            let (feedback, record) = work(job)
             DispatchQueue.main.async { [weak self] in
                 ProcessInfo.processInfo.endActivity(activity)
                 patience.cancel()
@@ -235,7 +277,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `agreed`: programs that the owner said may be downloaded for this.
     private func convert(_ files: [URL], with option: WheelOption, near place: NSPoint, agreed: [Download] = []) {
-        if let folder = FavouriteFolders.folder(option) { return move(files, to: folder, near: place) }
+        if let folder = FavouriteFolders.folder(option) { return move(files, to: folder, keepsOriginals: FavouriteFolders.copies(option), near: place) }
+        if option.isBin { return putInBin(files, near: place) }
         if option == .share {
             settings.countUse(of: option)
             return share(files, near: place)

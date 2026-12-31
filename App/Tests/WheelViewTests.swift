@@ -66,6 +66,60 @@ final class WheelViewTests: XCTestCase {
         XCTAssertEqual(panel.wheel.draggingUpdated(drag), .generic)
         drag.draggingSourceOperationMask = [.move, .delete]
         XCTAssertEqual(panel.wheel.draggingUpdated(drag), [])
+        panel.offer(FavouriteFolders.options([URL(fileURLWithPath: "/a/Invoices", isDirectory: true)], copying: ["/a/Invoices"]))
+        XCTAssertEqual(panel.wheel.draggingUpdated(FakeDrag(pasteboard, panel, onSegment)), .copy, "this one gets a copy")
+        panel.offer([BinPlace.slice.option!])
+        XCTAssertEqual(panel.wheel.draggingUpdated(FakeDrag(pasteboard, panel, onSegment)), .generic)
+    }
+
+    // MARK: The bin beside the wheel
+
+    func testBinTakesOnlyWhatItShowed() throws {
+        let files = [URL(fileURLWithPath: "/tmp/a.pdf")]
+        try fill(files)
+        let window = BinPanel(), bin = window.bin, middle = NSPoint(x: bin.bounds.midX, y: bin.bounds.midY)
+        var now = 10.0, received: [URL] = []
+        bin.clock = { now }
+        bin.onDrop = { received = $0 }
+        bin.begin()
+        let drag = FakeDrag(pasteboard, window, middle)
+        XCTAssertEqual(bin.draggingEntered(drag), [], "it has only just appeared")
+        XCTAssertFalse(bin.performDragOperation(drag))
+        now += BinView.pause + 0.01
+        XCTAssertEqual(bin.draggingUpdated(FakeDrag(pasteboard, window, NSPoint(x: 3, y: 3))), [], "beside it")
+        XCTAssertFalse(bin.performDragOperation(drag))
+        XCTAssertEqual(bin.draggingUpdated(drag), .generic, "no plus sign")
+        XCTAssertTrue(bin.performDragOperation(drag))
+        XCTAssertEqual(received, files)
+        drag.draggingSourceOperationMask = [.move, .delete]
+        XCTAssertEqual(bin.draggingUpdated(drag), [])
+    }
+
+    /// Beyond the edge of the screen, so nothing is seen.
+    func testBinAppearsOffTheWheelAndGoesWithIt() {
+        panel.wheel.reducesMotion = { true }
+        panel.bin.bin.reducesMotion = { true }
+        panel.offer([.pdf, .share])
+        panel.setFrameOrigin(NSPoint(x: -9000, y: -9000))
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        let middle = NSPoint(x: panel.frame.midX, y: panel.frame.midY), off = NSPoint(x: middle.x + 145, y: middle.y)
+        panel.follow(middle)
+        panel.follow(off)
+        XCTAssertFalse(panel.bin.isVisible, "not offered")
+        panel.offerBin()
+        panel.follow(middle)
+        XCTAssertFalse(panel.bin.isVisible)
+        panel.follow(off)
+        XCTAssertTrue(panel.bin.isVisible)
+        XCTAssertTrue(panel.takesDrop(at: NSPoint(x: panel.bin.frame.midX, y: panel.bin.frame.midY)))
+        panel.follow(middle)
+        XCTAssertFalse(panel.bin.isVisible, "back on the wheel")
+        panel.follow(off)
+        panel.fadeOut()
+        XCTAssertFalse(panel.bin.isVisible)
+        panel.follow(off)
+        XCTAssertFalse(panel.bin.isVisible, "Escape closed it")
     }
 
     /// Finder puts the same kind of file link on the drag clipboard whatever the type, also for types macOS doesn't know.

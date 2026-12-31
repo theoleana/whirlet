@@ -33,6 +33,13 @@ public struct SavedItem: Equatable {
         self.contents = contents
     }
 
+    /// With everything that is in it now, for a folder that the app copied.
+    init?(withContents url: URL) {
+        self.init(url)
+        guard stamp.isFolder else { return }
+        contents = ((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []).compactMap { SavedItem(withContents: url.appendingPathComponent($0, isDirectory: false)) }
+    }
+
     var fileCount: Int { stamp.isFolder ? contents.reduce(0) { $0 + $1.fileCount } : 1 }
 
     /// True if this is as the app left it. For a folder, also everything in it, with nothing added; missing files are fine.

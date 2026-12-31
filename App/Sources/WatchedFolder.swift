@@ -14,7 +14,7 @@ struct NewFiles {
 
     /// A file must stay the same for this long.
     static let settle: TimeInterval = 2
-    private static let unfinished: Set<String> = ["download", "crdownload", "part", "partial", "opdownload", "tmp", "temp", "aria2", "filepart", "!ut"]
+    private static let unfinished = RecentFile.unfinished
 
     let folder: URL
     /// Files that were there from the start or were handed over, by name, with their number on the disk. So a file that is

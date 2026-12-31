@@ -51,6 +51,55 @@ final class WheelPanel: FloatingPanel {
         // would land in whatever Finder folder is underneath.
         ignoresMouseEvents = false
         wheel.onChoose = { [weak self] in self?.finish($0) }
+        wheel.onFiles = { [weak self] in self?.updateList() }
+        wheel.onOpenFile = { [weak self] file in
+            guard let self else { return }
+            self.finish(nil)
+            self.onOpenFile?(file)
+        }
+        wheel.listFrame = { [weak self] row in
+            guard let self, self.files.isVisible else { return nil }
+            let list = self.files.list
+            return self.wheel.convert(self.convertFromScreen(self.files.convertToScreen(list.convert(list.frame(of: row), to: nil))), from: nil)
+        }
+        files.list.onPoint = { [weak self] in self?.wheel.pointAtFile($0) }
+        files.list.onOpen = { [weak self] in self?.wheel.openFile($0) }
+        files.list.onDrag = { [weak self] row, frame, event in
+            guard let self else { return }
+            self.wheel.dragFile(row, from: self.files.list, frame, event)
+        }
+        wheel.drag.onMove = { [weak self] in self?.follow($0) }
+        wheel.drag.onEnd = { [weak self] in self?.dragEnded($0, $1) }
+    }
+
+    // MARK: Recent files
+
+    /// A recent file was clicked.
+    var onOpenFile: ((URL) -> Void)?
+    /// A recent file is on its way out of the ring or the list.
+    var isDraggingOut: Bool { wheel.drag.isRunning }
+    /// The list beside the wheel, if the owner chose that instead of the ring.
+    let files = FileListPanel()
+
+    private func updateList() {
+        guard wheel.tracker.style == .list, isChoosing, let open = wheel.tracker.files?.slice, !wheel.files.isEmpty else {
+            if wheel.tracker.style == .list, files.isVisible { files.orderOut(nil) }
+            return
+        }
+        let radius = wheel.tracker.visibleRadius, glass = NSRect(x: frame.midX - radius, y: frame.midY - radius, width: 2 * radius, height: 2 * radius)
+        files.show(wheel.files, beside: glass, onLeft: cos(wheel.tracker.ring.midAngle(of: open)) < -0.01, inside: (screen ?? NSScreen.main)?.visibleFrame ?? frame)
+        files.list.chosen = wheel.tracker.file
+        files.list.leaving = wheel.drag.place
+    }
+
+    /// Let go where nothing takes it: over the wheel or the list, they stay open for another try.
+    private func dragEnded(_ wasTaken: Bool, _ point: NSPoint) {
+        reveal?.end()
+        bin.disappear()
+        let isBack = wheel.distance(convertPoint(fromScreen: point)) <= wheel.tracker.visibleRadius || wheel.tracker.style == .list && files.frame.contains(point)
+        guard !wasTaken, isBack, isChoosing else { return finish(nil) }
+        wheel.leaveWheel()
+        makeKey()
     }
 
     /// Keys go to the wheel, while Finder stays the app in use and gets them back afterwards.
@@ -74,6 +123,8 @@ final class WheelPanel: FloatingPanel {
         guard isChoosing else { return }
         isChoosing = false
         wheel.isChoosing = false
+        updateList()
+        wheel.shelf.rest(on: nil)
         let use = onChoice
         onChoice = { _ in }
         fadeOut(cancelled: option == nil && wheel.isCancelling)
@@ -82,18 +133,44 @@ final class WheelPanel: FloatingPanel {
 
     override func resignKey() {
         super.resignKey()
-        finish(nil)
+        // While a file is dragged out, another app may get the keyboard. The end of the drag decides.
+        if !isDraggingOut { finish(nil) }
     }
 
     /// Two levels need a larger window, so call this before `show(near:)`.
-    func offer(_ options: [WheelOption], favourites: Set<String> = []) {
+    func offer(_ options: [WheelOption], favourites: Set<String> = [], files: RecentFilesStyle = .off) {
         finish(nil)  // A drag began while it was open for a click.
         closing?.invalidate()
         closing = nil
         alphaValue = 1
-        wheel.show(options, favourites: favourites)
+        wheel.show(options, favourites: favourites, files: files)
         setContentSize(wheel.wantedSize)
+        bin.disappear()
+        reveal = nil
     }
+
+    // MARK: The bin beside it
+
+    let bin = BinPanel()
+    private var reveal: BinReveal?
+
+    /// After `show(near:)`: the bin appears once the file is dragged off the wheel.
+    func offerBin() { reveal = BinReveal() }
+
+    /// Called while a file is dragged. `point` is on the screen.
+    func follow(_ point: NSPoint) {
+        guard isVisible, !isClosing, var reveal else { return }
+        // The list counts as part of the wheel.
+        let isOnList = files.isVisible && files.frame.contains(point)
+        reveal.move(isOnList ? 0 : wheel.distance(convertPoint(fromScreen: point)), radius: wheel.tracker.visibleRadius)
+        self.reveal = reveal
+        guard reveal.isShown else { return bin.disappear() }
+        let area = (screen ?? NSScreen.main)?.visibleFrame ?? frame
+        bin.appear(at: BinReveal.center(wheel: NSPoint(x: frame.midX, y: frame.midY), fullRadius: wheel.tracker.fullRadius, binRadius: BinPanel.radius, inside: area))
+    }
+
+    /// A drop here may still arrive a moment after the button came up.
+    func takesDrop(at point: NSPoint) -> Bool { frame.contains(point) || bin.isVisible && bin.frame.contains(point) }
 
     private var closing: Timer?
     var isClosing: Bool { closing != nil }
@@ -102,8 +179,13 @@ final class WheelPanel: FloatingPanel {
 
     /// The wheel closes into its middle, a little slower after Cancel, or is gone at once with Reduce Motion.
     func fadeOut(cancelled: Bool = false) {
+        reveal = nil
+        bin.disappear()
         guard isVisible, !isClosing else { return }
-        guard !wheel.reducesMotion() else { return orderOut(nil) }
+        guard !wheel.reducesMotion() else {
+            orderOut(nil)
+            return wheel.closeFiles()
+        }
         if cancelled { wheel.showCancelled() }
         NSAnimationContext.runAnimationGroup { context in  // Ends the fade from opening.
             context.duration = 0
@@ -121,6 +203,7 @@ final class WheelPanel: FloatingPanel {
             timer.invalidate()
             self.closing = nil
             self.orderOut(nil)
+            self.wheel.closeFiles()
         }
         RunLoop.main.add(timer, forMode: .common)
         closing = timer

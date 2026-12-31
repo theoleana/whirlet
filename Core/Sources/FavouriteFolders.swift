@@ -5,21 +5,25 @@ import Foundation
 public enum FavouriteFolders {
     /// As many as one ring can show.
     public static let limit = WheelMenu.ringLimit
-    private static let mark = "folder:"
+    private static let mark = "folder:", copyMark = "folder-copy:"
 
-    public static func options(_ folders: [URL]) -> [WheelOption] {
+    /// A drop on a folder in `copying` leaves the original where it is.
+    public static func options(_ folders: [URL], copying: Set<String> = []) -> [WheelOption] {
         let names = folders.map(\.lastPathComponent)
         return folders.enumerated().map { place, folder in
             // Two called "Photos": say where each of them is.
             let isShared = names.filter { $0 == names[place] }.count > 1, parent = folder.deletingLastPathComponent().lastPathComponent
-            return WheelOption(id: mark + folder.path, title: short(isShared && parent != "/" ? "\(parent)/\(names[place])" : names[place]), symbol: symbol(folder), order: 8000 + place, group: .folders)
+            return WheelOption(id: (copying.contains(folder.path) ? copyMark : mark) + folder.path, title: short(isShared && parent != "/" ? "\(parent)/\(names[place])" : names[place]), symbol: symbol(folder), order: 8000 + place, group: .folders)
         }
     }
 
     /// The folder that this option stands for, or nil if it is something else.
     public static func folder(_ option: WheelOption) -> URL? {
-        option.id.hasPrefix(mark) ? URL(fileURLWithPath: String(option.id.dropFirst(mark.count)), isDirectory: true) : nil
+        [mark, copyMark].first { option.id.hasPrefix($0) }.map { URL(fileURLWithPath: String(option.id.dropFirst($0.count)), isDirectory: true) }
     }
+
+    /// True if this is a folder that gets copies.
+    public static func copies(_ option: WheelOption) -> Bool { option.id.hasPrefix(copyMark) }
 
     /// Longer names wouldn't fit in a slice.
     static func short(_ name: String) -> String { name.count <= 15 ? name : "\(name.prefix(8))…\(name.suffix(6))" }
@@ -38,7 +42,16 @@ extension AppSettings {
             let paths = (strings("FavouriteFolders")).filter { $0.hasPrefix("/") && seen.insert($0).inserted }
             return paths.prefix(FavouriteFolders.limit).map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
-        set { store(newValue.map(\.path), "FavouriteFolders") }
+        set {
+            store(newValue.map(\.path), "FavouriteFolders")
+            foldersThatCopy.formIntersection(newValue.map(\.path))
+        }
+    }
+
+    /// The paths of the favourite folders that get a copy. Files are moved into the others.
+    public var foldersThatCopy: Set<String> {
+        get { Set(strings("FavouriteFoldersThatCopy")) }
+        set { store(newValue.sorted(), "FavouriteFoldersThatCopy") }
     }
 }
 

@@ -6,6 +6,8 @@ import ConverterCore
 final class DragWatcher {
     var onOpen: (() -> Void)?
     var onClose: (() -> Void)?
+    /// About 30 times a second while the wheel is open for a drag.
+    var onFollow: (() -> Void)?
 
     private let pasteboard = NSPasteboard(name: .drag)
     private lazy var tracker = DragTracker(changeCount: pasteboard.changeCount)
@@ -43,7 +45,7 @@ final class DragWatcher {
         switch action {
         case .open: onOpen?()
         case .close: onClose?()
-        case .none: break
+        case .none: if tracker.isWheelOpen { onFollow?() }
         }
         if !buttonDown {
             timer?.invalidate()

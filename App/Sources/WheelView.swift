@@ -41,6 +41,20 @@ final class WheelView: NSView {
     var onChoose: (WheelOption?) -> Void = { _ in }
     private var items: [String: WheelItem] = [:]
 
+    /// The newest files of the folder that the pointer rests on.
+    let shelf = RecentShelf()
+    let drag = FileDrag()
+    /// The files that are shown, their previews or the highlighted one changed. For the list beside the wheel.
+    var onFiles: (() -> Void)?
+    var onOpenFile: ((URL) -> Void)?
+    private(set) var filesFolder: URL?
+    var files: [RecentShelf.Item] { filesFolder.map(shelf.items) ?? [] }
+    /// How far the pointer moves with the button held before it is a drag and not a click.
+    static let dragStart: CGFloat = 4
+    private var pressed: (place: Int, at: CGPoint)?
+    /// The keyboard went outwards before the files were there.
+    private var entersFiles = false
+
     init(segments: [WheelOption], favourites: Set<String> = []) {
         tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
         radius = tracker.visibleRadius
@@ -64,6 +78,8 @@ final class WheelView: NSView {
         updateFaces()
         layOutGlass()
         registerForDraggedTypes([.fileURL])
+        shelf.onFiles = { [weak self] in self?.showFiles(of: $0) }
+        shelf.onPicture = { [weak self] in self?.updateFaces() }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -74,11 +90,13 @@ final class WheelView: NSView {
         return NSSize(width: side, height: side)
     }
 
-    func show(_ segments: [WheelOption], favourites: Set<String> = []) {
+    /// `files` only for the folder wheel.
+    func show(_ segments: [WheelOption], favourites: Set<String> = [], files style: RecentFilesStyle = .off) {
         growth?.invalidate()
         hasLeftHub = false
         isFolding = false
-        tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
+        closeFiles()
+        tracker = WheelTracker(WheelMenu(segments, favourites: favourites), files: style)
         updateFaces()
         radius = tracker.visibleRadius
         setFrameSize(wantedSize)
@@ -93,7 +111,7 @@ final class WheelView: NSView {
     private func layOutGlass() {
         let frame = NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: 2 * radius, height: 2 * radius)
         GlassBackground.resize(glass, to: frame, cornerRadius: radius)
-        let hasGroups = tracker.menu.hasGroups, inner = min(tracker.ring.outerRadius, radius)
+        let hasGroups = tracker.hasOuterRing, inner = min(tracker.ring.outerRadius, radius)
         GlassBackground.resize(groupGlass, to: NSRect(x: bounds.midX - inner, y: bounds.midY - inner, width: 2 * inner, height: 2 * inner), cornerRadius: inner)
         groupGlass.isHidden = !hasGroups
         glass.isHidden = hasGroups && radius <= inner  // Nothing of it could be seen.
@@ -101,17 +119,24 @@ final class WheelView: NSView {
     }
 
     private func updateFaces() {
-        face.sheet = tracker.menu.hasGroups ? .options : .all
+        face.sheet = tracker.hasOuterRing ? .options : .all
+        face.files = tracker.style == .ring ? files : []
+        face.leaving = drag.place
         face.tracker = tracker
         face.isCancelling = isCancelling
-        guard tracker.menu.hasGroups else { return }
+        onFiles?()
+        guard tracker.hasOuterRing else { return }
         groupFace.tracker = tracker
         groupFace.isCancelling = isCancelling
     }
 
     /// The wheel's own shadow, only around the glass and never under it.
     override func draw(_ dirtyRect: NSRect) {
-        let circle = NSBezierPath(ovalIn: NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: 2 * radius, height: 2 * radius))
+        Self.drawShadow(around: NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: 2 * radius, height: 2 * radius), in: bounds)
+    }
+
+    static func drawShadow(around glass: NSRect, in bounds: NSRect) {
+        let circle = NSBezierPath(ovalIn: glass)
         let around = NSBezierPath(rect: bounds)
         around.append(circle)
         around.windingRule = .evenOdd
@@ -139,7 +164,9 @@ final class WheelView: NSView {
             let progress = min((ProcessInfo.processInfo.systemUptime - began) / 0.12, 1)
             self.radius = start + (target - start) * CGFloat(1 - pow(1 - progress, 3))
             self.layOutGlass()
-            if progress == 1 { timer.invalidate() }
+            guard progress == 1 else { return }
+            timer.invalidate()
+            self.grow()  // The files may have gone or come meanwhile.
         }
         RunLoop.main.add(timer, forMode: .common)
         growth = timer
@@ -168,9 +195,12 @@ final class WheelView: NSView {
     }
 
     /// `point` is in the window.
-    func isOnHub(_ point: NSPoint) -> Bool {
+    func isOnHub(_ point: NSPoint) -> Bool { distance(point) <= tracker.ring.hubRadius }
+
+    /// From the middle. `point` is in the window.
+    func distance(_ point: NSPoint) -> CGFloat {
         let point = convert(point, from: nil)
-        return hypot(point.x - bounds.midX, point.y - bounds.midY) <= tracker.ring.hubRadius
+        return hypot(point.x - bounds.midX, point.y - bounds.midY)
     }
 
     private func follow(_ sender: NSDraggingInfo) {
@@ -196,13 +226,77 @@ final class WheelView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        if isChoosing { addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self)) }
+        if isChoosing { addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)) }
     }
 
     override func mouseMoved(with event: NSEvent) { if isChoosing { hover(offset(event)) } }
-    override func mouseDown(with event: NSEvent) {}
-    override func mouseDragged(with event: NSEvent) { mouseMoved(with: event) }
-    override func mouseUp(with event: NSEvent) { if isChoosing { click(offset(event)) } }
+    /// On the way to the list, or away: a folder it only passed over doesn't count.
+    override func mouseExited(with event: NSEvent) { if isChoosing, tracker.style != .off { leaveWheel() } }
+
+    func leaveWheel() {
+        shelf.rest(on: nil)
+        tracker.leave()
+        updateFaces()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isChoosing else { return }
+        hover(offset(event))
+        pressed = tracker.file.map { ($0, offset(event)) }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let pressed else { return mouseMoved(with: event) }
+        let now = offset(event)
+        guard hypot(now.x - pressed.at.x, now.y - pressed.at.y) > Self.dragStart else { return }
+        self.pressed = nil
+        dragFile(pressed.place, from: self, convert(face.pictureFrame(pressed.place), from: face), event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        pressed = nil
+        if isChoosing, !drag.isRunning { click(offset(event)) }
+    }
+
+    // MARK: Recent files
+
+    func dragFile(_ place: Int, from view: NSView, _ frame: NSRect, _ event: NSEvent) {
+        guard files.indices.contains(place) else { return }
+        shelf.rest(on: nil)
+        drag.begin(files[place], at: place, from: view, frame, event)
+        tracker.leave()
+        updateFaces()
+    }
+
+    private func folder(in slice: Int) -> URL? {
+        guard tracker.style != .off, tracker.menu.slices.indices.contains(slice), case .option(let option) = tracker.menu.slices[slice] else { return nil }
+        return FavouriteFolders.folder(option)
+    }
+
+    private func showFiles(of folder: URL) {
+        guard isChoosing, !drag.isRunning, let slice = tracker.menu.slices.indices.first(where: { self.folder(in: $0) == folder }) else { return }
+        let count = shelf.items(folder).count
+        filesFolder = count > 0 ? folder : nil
+        tracker.show(files: count, of: slice)
+        if entersFiles { tracker.enterGroup() }
+        entersFiles = false
+        showSteps()
+    }
+
+    func closeFiles() {
+        shelf.close()
+        (filesFolder, pressed, entersFiles) = (nil, nil, false)
+    }
+
+    /// The pointer is on a row of the list, or on none.
+    func pointAtFile(_ place: Int?) {
+        guard isChoosing, !drag.isRunning else { return }
+        shelf.rest(on: nil)
+        if let place { tracker.point(at: .outer(place)) } else { tracker.leave() }
+        updateFaces()
+    }
+
+    func openFile(_ place: Int) { if files.indices.contains(place) { onOpenFile?(files[place].file.url) } }
 
     private func offset(_ event: NSEvent) -> CGPoint {
         let point = convert(event.locationInWindow, from: nil)
@@ -213,6 +307,7 @@ final class WheelView: NSView {
     func hover(_ offset: CGPoint) {
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         move(to: offset)
+        if case .segment(let slice) = tracker.hit, tracker.files?.slice != slice { shelf.rest(on: folder(in: slice)) } else { shelf.rest(on: nil) }
         if tracker.isWaiting { perform(#selector(rested), with: NSValue(point: offset), afterDelay: WheelTracker.switchDelay + 0.01, inModes: [.common]) }
     }
 
@@ -221,6 +316,7 @@ final class WheelView: NSView {
     func click(_ offset: CGPoint) {
         move(to: offset)
         if let option = tracker.option { return onChoose(option) }
+        if let file = tracker.file { return openFile(file) }
         if tracker.hit == .hub || hypot(offset.x, offset.y) > radius { return onChoose(nil) }
         tracker.openGroupHere()
         showSteps()
@@ -229,6 +325,14 @@ final class WheelView: NSView {
     override func keyDown(with event: NSEvent) {
         guard isChoosing else { return super.keyDown(with: event) }
         let isRightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        if tracker.style == .list, let file = tracker.file {
+            switch event.keyCode {
+            case 125: return step(.next)
+            case 126 where file > 0: return step(.previous)
+            case 123, 124, 126: return step(.inward)
+            default: break
+            }
+        }
         switch event.keyCode {
         case 123: step(isRightToLeft ? .next : .previous)
         case 124: step(isRightToLeft ? .previous : .next)
@@ -242,6 +346,12 @@ final class WheelView: NSView {
     }
 
     private func step(_ step: WheelTracker.Step) {
+        shelf.rest(on: nil)
+        entersFiles = false
+        if step == .outward, case .segment(let slice) = tracker.hit, tracker.files?.slice != slice, let folder = folder(in: slice) {
+            entersFiles = true
+            return shelf.look(in: folder)
+        }
         tracker.step(step)
         showSteps()
     }
@@ -253,6 +363,7 @@ final class WheelView: NSView {
 
     private func press() {
         if let option = tracker.option { return onChoose(option) }
+        if let file = tracker.file { return openFile(file) }
         if tracker.hit == .hub, hasLeftHub { return onChoose(nil) }
         tracker.enterGroup()
         showSteps()
@@ -273,7 +384,7 @@ final class WheelView: NSView {
 
     override func accessibilityChildren() -> [Any]? {
         guard isChoosing else { return super.accessibilityChildren() }
-        let options = tracker.menu.options(inGroup: tracker.openGroup).indices.map { WheelGeometry.Hit.outer($0) }
+        let count = files.isEmpty ? tracker.menu.options(inGroup: tracker.openGroup).count : files.count, options = (0..<count).map { WheelGeometry.Hit.outer($0) }
         return tracker.menu.slices.indices.map { item(.segment($0)) } + options.map(item) + [item(.hub)]
     }
 
@@ -284,6 +395,9 @@ final class WheelView: NSView {
         case .hub, .outside: return self
         }
     }
+
+    /// Where a row of the list is, as if it were in this view.
+    var listFrame: (Int) -> NSRect? = { _ in nil }
 
     private func item(_ hit: WheelGeometry.Hit) -> WheelItem {
         let ring = tracker.ring, title: String, place: CGPoint, size: CGFloat
@@ -297,6 +411,12 @@ final class WheelView: NSView {
             (place, size) = (point(ring.midAngle(of: index), (ring.hubRadius + ring.outerRadius) / 2), ring.outerRadius - ring.hubRadius)
         case .outer(let index):
             let fan = tracker.fan
+            if !files.isEmpty {
+                title = files.indices.contains(index) ? "\(files[index].name), \(files[index].file.when())" : ""
+                let row = fan == nil ? listFrame(index) : nil
+                (place, size) = row.map { (CGPoint(x: $0.midX, y: $0.midY), $0.height) } ?? (point(fan?.midAngle(of: index) ?? 0, ((fan?.innerRadius ?? 0) + (fan?.outerRadius ?? 0)) / 2), 80)
+                break
+            }
             title = tracker.menu.options(inGroup: tracker.openGroup)[index].title
             (place, size) = (point(fan?.midAngle(of: index) ?? 0, ((fan?.innerRadius ?? 0) + (fan?.outerRadius ?? 0)) / 2), 80)
         case .hub, .outside: (title, place, size) = ("Cancel", point(0, 0), 2 * ring.hubRadius)
@@ -322,17 +442,18 @@ final class WheelView: NSView {
     override func wantsPeriodicDraggingUpdates() -> Bool { true }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard !isFolding else { return [] }
+        // One of its own files on the way out: nothing happens here.
+        guard !isFolding, !drag.isRunning else { return [] }
         follow(sender)
         guard tracker.option != nil else { return [] }
         // Only ever offer operations with which the other app leaves the original where it is (never .move or .delete).
-        // Into a favourite folder, Whirlet moves it itself, so that nothing can be overwritten. Then no plus sign, which would promise a copy.
-        let allowed = sender.draggingSourceOperationMask, isMove = tracker.option.flatMap(FavouriteFolders.folder) != nil
+        // Into a favourite folder or the bin, Whirlet moves it itself, so that nothing can be overwritten. Then no plus sign, which would promise a copy.
+        let allowed = sender.draggingSourceOperationMask, isMove = tracker.option.map { $0.isBin || FavouriteFolders.folder($0) != nil && !FavouriteFolders.copies($0) } ?? false
         return (isMove ? [.generic, .copy, .link] : [.copy, .generic, .link]).first { allowed.contains($0) } ?? []
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
-        guard !isFolding else { return }  // Keep what it showed.
+        guard !isFolding, !drag.isRunning else { return }  // Keep what it showed.
         tracker.leave()
         updateFaces()
     }
@@ -341,14 +462,14 @@ final class WheelView: NSView {
 
     /// Uses what was highlighted last, so a drop always does what the wheel showed.
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard !isFolding, let option = tracker.option else { return false }
+        guard !isFolding, !drag.isRunning, let option = tracker.option else { return false }
         let urls = Self.files(on: sender.draggingPasteboard)
         guard !urls.isEmpty else { return false }
         onDrop?(option, urls)
         return true
     }
 
-    override func draggingEnded(_ sender: NSDraggingInfo) { onDragFinished?() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { if !drag.isRunning { onDragFinished?() } }
 
     /// Names of the dragged files. Reads the drag clipboard, never the files themselves.
     static func files(on pasteboard: NSPasteboard) -> [URL] {
@@ -368,7 +489,7 @@ final class WheelItem: NSAccessibilityElement {
 
 /// Draws the slices, labels and highlight on top of the glass.
 final class WheelFace: NSView {
-    var tracker = WheelTracker(WheelMenu([])) { didSet { if shownHit(tracker) != shownHit(oldValue) || tracker.openGroup != oldValue.openGroup || tracker.menu.slices != oldValue.menu.slices { needsDisplay = true } } }
+    var tracker = WheelTracker(WheelMenu([])) { didSet { if shownHit(tracker) != shownHit(oldValue) || tracker.openSlice != oldValue.openSlice || tracker.menu.slices != oldValue.menu.slices { needsDisplay = true } } }
 
     /// Drawing on glass costs the graphics chip something, so each sheet is drawn again only if what it shows has changed.
     private func shownHit(_ tracker: WheelTracker) -> WheelGeometry.Hit {
@@ -377,6 +498,11 @@ final class WheelFace: NSView {
         default: tracker.hit
         }
     }
+
+    /// The recent files in the outer ring.
+    var files: [RecentShelf.Item] = [] { didSet { if files != oldValue { needsDisplay = true } } }
+    /// The one that is being dragged out.
+    var leaving: Int? { didSet { if leaving != oldValue { needsDisplay = true } } }
 
     /// Cancel lights up and everything else steps back, which shows even if the dragged file covers the centre.
     var isCancelling = false { didSet { if isCancelling != oldValue { needsDisplay = true } } }
@@ -418,12 +544,12 @@ final class WheelFace: NSView {
             drawLabel("Can't convert this", symbol: "nosign", at: CGPoint(x: center.x, y: center.y + (ring.hubRadius + ring.outerRadius) / 2 + 3),
                       symbolSize: 20, textSize: 13, width: 200, color: .labelColor)
         }
-        drawEdge(isDark)
+        Self.drawEdge(of: bounds, isDark: isDark)
     }
 
     /// Solid colour means "a drop here does this". An open group is only shaded, as a drop on it does nothing.
     private func drawRing(_ ring: WheelGeometry, _ slices: [WheelMenu.Slice]) {
-        if let open = tracker.openGroup, !isCancelling {
+        if let open = tracker.openSlice, !isCancelling, tracker.option == nil || tracker.hit != .segment(open) {
             NSColor.labelColor.withAlphaComponent(isOpaqueWanted() ? 0.14 : 0.10).setFill()
             petal(ring.midAngle(of: open), ring.sweep, ring.hubRadius + 5, ring.outerRadius - 6).fill()
         }
@@ -468,15 +594,32 @@ final class WheelFace: NSView {
             spoke(fan.midAngle(of: fan.count - 1) - fan.sweep / 2, fan.innerRadius, fan.outerRadius)
         }
         let middle = (fan.innerRadius + fan.outerRadius) / 2
+        for (index, item) in files.enumerated() where index < fan.count {
+            let isChosen = tracker.hit == .outer(index), alpha: CGFloat = index == leaving ? 0.3 : 1, spot = point(fan.midAngle(of: index), middle)
+            let color = isChosen ? Look.theme.letters : labels, width = min(room(fan.sweep, middle), 96), kind = item.file.url.pathExtension.uppercased()
+            Look.drawPicture(item.picture, in: pictureBox(index, fan), alpha: alpha)
+            Look.drawLine(kind.isEmpty ? item.name : (item.name as NSString).deletingPathExtension, size: 12, weight: .medium, color.withAlphaComponent(color.alphaComponent * alpha), in: NSRect(x: spot.x - width / 2, y: spot.y - 25, width: width, height: 16), .center)
+            Look.drawLine(kind, size: 10, weight: .regular, color.withAlphaComponent(0.65 * alpha), in: NSRect(x: spot.x - width / 2, y: spot.y - 38, width: width, height: 13), .center)
+        }
         for (index, option) in tracker.menu.options(inGroup: tracker.openGroup).enumerated() {
             drawLabel(option.title, symbol: option.symbol, at: point(fan.midAngle(of: index), middle), symbolSize: 20, textSize: 13,
                       width: room(fan.sweep, middle), edge: fan.outerRadius, color: tracker.hit == .outer(index) ? Look.theme.letters : labels)
         }
     }
 
+    private func pictureBox(_ index: Int, _ fan: WheelFan) -> NSRect {
+        let spot = point(fan.midAngle(of: index), (fan.innerRadius + fan.outerRadius) / 2), size = RecentShelf.pictureSize
+        return NSRect(x: spot.x - size.width / 2, y: spot.y - 6, width: size.width, height: size.height)
+    }
+
+    func pictureFrame(_ index: Int) -> NSRect {
+        guard let fan = tracker.fan, files.indices.contains(index) else { return .zero }
+        return Look.fitted(files[index].picture, in: pictureBox(index, fan))
+    }
+
     /// A thin line of light along the edge, strongest at the top, as on real glass.
-    private func drawEdge(_ isDark: Bool) {
-        let line = NSBezierPath(cgPath: circle(bounds.width / 2 - 0.5).cgPath.copy(strokingWithWidth: 1, lineCap: .butt, lineJoin: .round, miterLimit: 1))
+    static func drawEdge(of bounds: NSRect, isDark: Bool) {
+        let line = NSBezierPath(cgPath: NSBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath.copy(strokingWithWidth: 1, lineCap: .butt, lineJoin: .round, miterLimit: 1))
         if Look.isContrastWanted {
             NSColor.labelColor.setFill()
             return line.fill()

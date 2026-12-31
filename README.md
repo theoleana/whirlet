@@ -47,9 +47,17 @@ curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh |
 Pick up to eight favourite folders in Settings. The shortcut on the left works without a file. On the right, a PDF is being dragged, and the folders
 are a group beside the tools.
 
+Rest on a folder in the shortcut's wheel for a moment, and its five newest files appear around it. Click one to open it, or drag it out to wherever you
+need it, such as an email or another folder. In Settings, you can have a list beside the wheel instead, or turn this off.
+
 A drop on a folder moves the file, and no copy stays behind. Whirlet tells you so the first time, and **Undo** in its menu puts the file back. Nothing
 is overwritten: if the folder already has a file with that name, both are kept. If the folder is on another disk, Whirlet copies the file, checks the
 copy, and puts the original in the Trash.
+
+To keep the original where it is, choose **Copy** for that folder in Settings. **Undo** then removes the copy.
+
+To throw a file away, drag it off the wheel. A bin appears below the wheel, and a drop there puts the file in the Mac's own Bin. Nothing is deleted
+for good, and **Undo** puts it back. In Settings, the bin can also be on the wheel itself, or off.
 
 The first time you open a folder this way, macOS asks if Whirlet may control Finder. That lets the window open where your pointer is, or move there if
 it's already open. If you say no, the folder still opens, in its usual place. macOS may ask again after an update.
@@ -143,8 +151,8 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
 
 - **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet uses the internet only to look for and download
   new versions, and to download a free extra program if you agree. It asks first.
-- **Safe for originals.** Converting never changes them, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. Only a drop on one
-  of your [folders](#your-folders) moves a file. The menu bar icon has **Undo** for the last drop.
+- **Safe for originals.** Converting never changes them, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. Only a drop on
+  the bin or on one of your [folders](#your-folders) moves a file. The menu bar icon has **Undo** for the last drop.
 - **To cancel**, press Escape or drop on the middle of the wheel.
 - **Without dragging:** to convert, select files in Finder and press **Control + Command + W**, or right-click them and choose **Convert with Whirlet…**. The wheel
   opens for them.

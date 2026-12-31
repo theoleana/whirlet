@@ -29,17 +29,17 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>To open your favourite folders where the pointer is. If you say no, they open where Finder puts them.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>To read the files you drop and save the results.</string>
+	<string>To read the files you drop, save the results, and show the newest files of your favourite folders.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>To read the files you drop and save the results.</string>
+	<string>To read the files you drop, save the results, and show the newest files of your favourite folders.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>To read the files you drop and save the results.</string>
+	<string>To read the files you drop, save the results, and show the newest files of your favourite folders.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSNetworkVolumesUsageDescription</key>
-	<string>To read the files you drop and save the results.</string>
+	<string>To read the files you drop, save the results, and show the newest files of your favourite folders.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
-	<string>To read the files you drop and save the results.</string>
+	<string>To read the files you drop, save the results, and show the newest files of your favourite folders.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>
