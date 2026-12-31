@@ -20,7 +20,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
     var contents: () -> Contents = { Contents() }
     /// Nil if this copy can't be updated.
     var onUpdate: (() -> Void)?
-    var onUndo = {}, onShare = {}, onSettings = {}, onShowRunning = {}
+    var onUndo = {}, onShare = {}, onSettings = {}, onShowRunning = {}, onScreenshot = {}
 
     init() {
         super.init(title: "")
@@ -39,6 +39,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
         undo.toolTip = now.isWorking ? "Available when nothing is being converted." : now.undo == nil ? "Nothing to undo." : now.undoWords
         add("Share Last Result…", #selector(shareChosen), "", enabled: now.share != nil).toolTip = now.share.map { "Share \($0)" } ?? "Nothing to share yet."
         add("Show Running Conversions", #selector(showChosen), "", enabled: now.isWorking)
+        add("Take a Screenshot…", #selector(screenshotChosen), "").toolTip = "Select part of the screen, then copy its text, save it or drag it out."
         addItem(.separator())
         addItem(withTitle: "Drag a file and hold \(Build.key)", action: nil, keyEquivalent: "").isEnabled = false
         if let shortcut = now.shortcut { addItem(withTitle: "Or select files and press \(shortcut)", action: nil, keyEquivalent: "").isEnabled = false }
@@ -62,6 +63,7 @@ final class StatusMenu: NSMenu, NSMenuDelegate {
     @objc private func undoChosen() { onUndo() }
     @objc private func shareChosen() { onShare() }
     @objc private func showChosen() { onShowRunning() }
+    @objc private func screenshotChosen() { onScreenshot() }
     @objc private func updateChosen() { onUpdate?() }
     @objc private func settingsChosen() { onSettings() }
 }

@@ -39,6 +39,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var binPlace = BinPlace.below
     @Published private(set) var recentStyle = RecentFilesStyle.ring
     @Published private(set) var recentCopies = false
+    @Published private(set) var offersScreenshot = true
     @Published private(set) var folderKeys: KeyCombination?
     @Published private(set) var fileKeys: KeyCombination?
     enum Shortcut { case folders, files }
@@ -113,6 +114,7 @@ final class SettingsModel: ObservableObject {
         binPlace = settings.binPlace
         recentStyle = settings.recentFilesStyle
         recentCopies = settings.recentFilesCopy
+        offersScreenshot = settings.offersScreenshot
         folderKeys = settings.folderCombination
         fileKeys = settings.fileCombination
         letGoOpens = settings.letGoOpens
@@ -259,6 +261,11 @@ final class SettingsModel: ObservableObject {
     /// Replaced in tests. For Desktop, Documents and Downloads, macOS asks before an app may look inside. Better here than in the
     /// middle of using the wheel, which its question would close.
     var askAhead: (URL) -> Void = { folder in DispatchQueue.global(qos: .utility).async { _ = try? FileManager.default.contentsOfDirectory(atPath: folder.path) } }
+
+    func offerScreenshot(_ on: Bool) {
+        settings.offersScreenshot = on
+        refresh()
+    }
 
     func setBinPlace(_ place: BinPlace) {
         settings.binPlace = place
@@ -539,6 +546,10 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.segmented).labelsHidden().fixedSize()
                     }
+                }
+                Divider()
+                row("Screenshot", "After your folders. Select part of the screen, then copy its text, save it or drag it out.") {
+                    Toggle("Screenshot on the folder wheel", isOn: Binding(get: { model.offersScreenshot }, set: model.offerScreenshot)).labelsHidden()
                 }
             }
             Divider()

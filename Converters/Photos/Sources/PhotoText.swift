@@ -30,23 +30,7 @@ struct PhotoText: FileConverter {
     /// Keeps the lines of the picture, joins pieces that stand side by side, and leaves an empty line at larger gaps.
     static func layOut(_ lines: [Line]) -> String { pieces(lines).joined() }
 
-    private static func pieces(_ lines: [Line]) -> [String] {
-        var text: [String] = [], last: CGRect?
-        for line in lines {
-            if let last {
-                let overlap = min(last.maxY, line.box.maxY) - max(last.minY, line.box.minY)
-                if overlap > min(last.height, line.box.height) * 0.6, line.box.minX >= last.maxX {
-                    text.append("  ")
-                } else {
-                    let gap = last.minY - line.box.maxY
-                    text.append(gap > max(last.height, line.box.height) * 0.9 || gap < -last.height * 2 ? "\n\n" : "\n")
-                }
-            }
-            text.append(line.text)
-            last = line.box
-        }
-        return text.isEmpty ? [] : text + ["\n"]
-    }
+    private static func pieces(_ lines: [Line]) -> [String] { TextLayout.pieces(lines.map { ($0.text, $0.box) }) }
 }
 
 extension ConversionError {

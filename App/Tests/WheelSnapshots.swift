@@ -275,6 +275,21 @@ final class WheelSnapshots: XCTestCase {
         }
     }
 
+    /// The folder wheel with Screenshot on it. Runs only with SNAPSHOT_DIR set.
+    func testScreenshotOnTheWheel() throws {
+        guard let folder = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { throw XCTSkip("no SNAPSHOT_DIR") }
+        _ = NSApplication.shared
+        for (count, name, background) in [(3, NSAppearance.Name.aqua, Background.desk), (8, .darkAqua, .night)] {
+            let folders = FavouriteFolders.options((1...count).map { URL(fileURLWithPath: "/nowhere/Folder \($0)", isDirectory: true) })
+            let wheel = WheelView(segments: folders + [.screenshot] + (count == 8 ? [BinPlace.slice.option!] : []))
+            wheel.appearance = NSAppearance(named: name)
+            let slices = CGFloat(wheel.tracker.menu.slices.count)
+            point(wheel, Double(CGFloat(count) * 360 / slices), 90)
+            try capture(wheel, over: background, to: "\(folder)/screenshot-wheel-\(count).png")
+        }
+        try finish()
+    }
+
     /// The finished message with Share. Runs only with SNAPSHOT_DIR and FULL set.
     func testShareMessages() throws {
         let given = ProcessInfo.processInfo.environment
