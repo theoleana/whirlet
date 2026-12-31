@@ -97,7 +97,7 @@ final class CropAndRotateTests: ConverterTestCase {
 
     /// All eight ways a camera can store a photo look the same to people, so they must give the same result.
     func testSidewaysPhotos() throws {
-        for value in 1...8 {
+        for (value, isHEIC) in (1...8).flatMap({ [($0, false), ($0, true)] }) {
             // Such as "bryg": what is stored where, if people see red, green, blue, yellow.
             let stored = ["rgby", "gryb", "ybgr", "byrg", "rbgy", "gyrb", "ygbr", "bryg"][value - 1], sideways = value > 4
             let context = CGContext(data: nil, width: sideways ? 200 : 400, height: sideways ? 400 : 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -106,7 +106,7 @@ final class CropAndRotateTests: ConverterTestCase {
                 context.setFillColor(CGColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1))
                 context.fill(CGRect(x: i % 2 * context.width / 2, y: i < 2 ? context.height / 2 : 0, width: context.width / 2, height: context.height / 2))
             }
-            let file = try photo("s\(value).jpg", .jpeg, context.makeImage()!, [kCGImagePropertyOrientation: value, kCGImageDestinationLossyCompressionQuality: 1])
+            let file = try photo("s\(value).\(isHEIC ? "heic" : "jpg")", isHEIC ? .heic : .jpeg, context.makeImage()!, [kCGImagePropertyOrientation: value, kCGImageDestinationLossyCompressionQuality: 1])
             let question = try XCTUnwrap(question([file])?.crop)
             XCTAssertEqual(question.size, CGSize(width: 400, height: 200))
             XCTAssertNil(question.length)
