@@ -20,7 +20,7 @@
 <header class="hero" tabindex="-1">
 <svg class="petals" viewBox="-64 -64 128 128" aria-hidden="true"><path transform="rotate(0)" fill="#6cc9cc" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/><path transform="rotate(72)" fill="#7f8bff" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/><path transform="rotate(144)" fill="#d8b8f2" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/><path transform="rotate(216)" fill="#7f8bff" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/><path transform="rotate(288)" fill="#d8b8f2" d="M0-13C6-34 26-48 50-40 44-20 30-8 12.4-4A13 13 0 0 0 0-13Z"/></svg>
 <div class="in">
-<nav aria-label="Main"><a class="logo" href="./"><img src="images/logo.svg" width="36" height="36" alt="">Whirlet</a><a class="long" href="#pdf">PDF tools</a><a class="long" href="#files">Other files</a><a href="#install">Install</a><a href="https://github.com/theoleana/whirlet">GitHub</a></nav>
+<nav aria-label="Main"><a class="logo" href="./"><img src="images/logo.svg" width="36" height="36" alt="">Whirlet</a><a class="long" href="#apps">Open apps</a><a class="long" href="#pdf">PDF tools</a><a class="long" href="#files">Other files</a><a href="#install">Install</a><a href="https://github.com/theoleana/whirlet">GitHub</a></nav>
 <div class="intro">
 <h1>Your folders, right at your cursor</h1>
 <p>Hold a shortcut, point at a folder or one of its newest files, and let go. It opens.</p>
@@ -45,13 +45,17 @@
 <li><h3>Move a file</h3><p>Drag it, hold <kbd>Shift</kbd>, and drop it on a folder or on the Bin.</p></li>
 <li><h3>Convert or edit</h3><p>Drag it, hold <kbd>Shift</kbd>, and drop it on what you want. You get a new copy.</p></li>
 </ul>
-<h3 style="margin-top:64px">Also on the wheel</h3>
-<ul class="plain">
-<li>Your open apps: click one to go to it</li>
-<li>Copied: convert the picture, text or files you just copied</li>
-<li>Screenshot: select part of the screen, then copy its text, save it or drag it out</li>
-</ul>
-<p class="fine" style="margin-top:14px">macOS asks before Whirlet may record the screen, and may ask before it reads what you copied. Whirlet only takes the part of the screen you select.</p>
+</section>
+
+<section class="part in" id="apps">
+<h2>Your open apps are there too</h2>
+<p class="lead">They appear below the wheel. Click one to go to it, or hold the shortcut, point at it and let go, just as with a folder.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/around-dark.webp"><img class="wide" src="images/around-light.webp" width="1920" height="1000" loading="lazy" alt="The folder wheel with five folders and Copied. Below it is a row with six open apps, where the pointer is on Notes, and Screenshot at the end."></picture>
+<div class="pair">
+<div><picture><source media="(prefers-color-scheme: dark)" srcset="images/copied-dark.webp"><img class="" src="images/copied-light.webp" width="1240" height="1180" loading="lazy" alt="A label says Copied picture. The wheel below it shows what the picture can become, with PDF chosen."></picture><h3>Use what you copied</h3><p>Copy a picture, some text or files, open the wheel and choose <b>Copied</b>. Turn a picture into a PDF or read its text, without saving it first.</p></div>
+<div><picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshot-dark.webp"><img class="" src="images/screenshot-light.webp" width="1240" height="1180" loading="lazy" alt="Part of a notice about boat hire is selected on the screen. A small window shows that part, with the buttons Copy Text and Save."></picture><h3>Take a screenshot</h3><p>Choose <b>Screenshot</b> after your open apps and select part of the screen. Then copy its text, save it or drag it out.</p></div>
+</div>
+<p class="fine" style="margin-top:32px;max-width:52em">macOS asks before Whirlet may record the screen, and may ask before it reads what you copied. Whirlet only takes the part of the screen you select, and reads what you copied only when you choose <b>Copied</b>.</p>
 </section>
 
 <section class="part in">
@@ -97,10 +101,15 @@
 <tr><th scope="row">Ebooks and saved emails<div class="fine" style="font-weight:400">EPUB, unlocked Kindle books</div></th><td>To PDF.</td></tr>
 <tr><th scope="row">Archives<div class="fine" style="font-weight:400">ZIP, 7Z, RAR, TAR and more</div></th><td>To a folder. Any files and folders can become a ZIP, with a password if you like.</td></tr>
 </tbody></table>
+<div class="two" style="margin-top:88px"><div><h3>Crop, turn and straighten</h3>
+<p>Drag the frame over the part you want, in any shape or a set one such as square or 16:9. Turn it, or straighten it with the ruler.</p>
+<p>It works for photos and for whole videos, and you get a new copy.</p></div>
+<img class="shot" src="images/crop.webp" width="1480" height="1280" loading="lazy" alt="The Crop window with a picture of a sailing boat on a lake. The picture is straightened by 2 degrees, and a frame shows the part that stays."></div>
 <div class="pair">
-<div><h3>Rename</h3><p>Give one file or a whole batch new names. You see every new name first, and <b>Undo</b> puts the old ones back. This renames the files themselves, not copies.</p></div>
-<div><h3>My steps</h3><p>Make your own option that does several things in one drop, such as clean, compress and move to a folder.</p></div>
+<div><img class="shot" style="border-radius:3.6% / 5.1%" src="images/rename.webp" width="1040" height="730" loading="lazy" alt="The Rename window with five photos. Their new names are Lake trip 1 to Lake trip 5."><h3>Rename a whole batch</h3><p>You see every new name first, and <b>Undo</b> puts the old ones back. This renames the files themselves, not copies.</p></div>
+<div><img class="shot" style="border-radius:3.6% / 3.1%" src="images/steps.webp" width="1040" height="1224" loading="lazy" alt="My steps in Whirlet’s Settings. An option called Ready to email makes a clean copy, compresses it and moves it to a folder."><h3>Several things in one drop</h3><p>Under <b>My steps</b> in Settings, make your own option, such as clean, compress and move to a folder. It’s then on the wheel.</p></div>
 </div>
+<p style="margin-top:48px;max-width:44em;color:var(--soft)"><b style="color:var(--ink)">Smaller, faster or better:</b> many choices in Settings have a <b>…</b> for the quality, the size or how much a video is sped up.</p>
 <p style="margin-top:22px"><a href="https://github.com/theoleana/whirlet#other-files">See the full list</a></p>
 </section>
 

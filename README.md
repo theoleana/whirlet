@@ -37,6 +37,8 @@ curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh |
 |---|---|
 | **Open a folder** | Hold **Control + Option + W** in any app, point at one of your folders, and let go. |
 | **Open a recent file** | Rest on a folder for a moment. Its five newest files appear: let go on one to open it. |
+| **Go to an open app** | Point at it in the row below the wheel, and let go. |
+| **Use what you copied** | Choose **Copied** on the wheel, then what it should become. |
 | **Move a file** | Drag it, hold **Shift**, and drop it on a folder, or on the Bin below the wheel. |
 | **Convert or edit a file** | Drag it, hold **Shift**, and drop it on what you want. You get a new copy, and the original stays as it was. |
 
@@ -62,15 +64,30 @@ A file you drag to another folder is moved, as in Finder, and apps such as Mail 
 
 ### Your open apps
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/around-dark.webp">
+  <img src="docs/images/around-light.webp" width="860" alt="The folder wheel with five folders and Copied. Below it is a row with six open apps, where the pointer is on Notes, and Screenshot at the end.">
+</picture>
+
 The apps you have open appear below the wheel. Click one to go to it, or hold the shortcut, point at it and let go, just as with a folder. In Settings
 you can put them beside the wheel instead, or turn them off.
 
 ### Screenshot
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.webp">
+  <img src="docs/images/screenshot-light.webp" width="560" alt="Part of a notice about boat hire is selected on the screen. A small window shows that part, with the buttons Copy Text and Save.">
+</picture>
+
 Choose **Screenshot** after your open apps, or in Whirlet's menu, and select part of the screen. Then copy its text, save it or drag it out. The first
 time, macOS asks whether Whirlet may record the screen. Whirlet only takes the part you select. If you say no, everything else still works.
 
 ### Use what you copied
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/copied-dark.webp">
+  <img src="docs/images/copied-light.webp" width="560" alt="A label says Copied picture. The wheel below it shows what the picture can become, with PDF chosen.">
+</picture>
 
 Copy a picture or some text in any app, open the folder wheel and choose **Copied**. The usual wheel opens for it, so you can turn a copied picture into
 a PDF or read its text without saving it first. The result is saved in Downloads, or in the folder you chose for results, and **Copy It** makes it ready to
@@ -98,7 +115,7 @@ both are kept. If the folder is on another disk, Whirlet copies the file, checks
 
 ### Set it up your way
 
-<img src="docs/images/window-folders.jpg" width="600" alt="Whirlet's Settings with four favourite folders, each with Move or Copy, the shortcut, and choices for letting go, recent files and the Bin">
+<img src="docs/images/window-folders.jpg" width="600" alt="Whirlet's Settings with four favourite folders, each with Move or Copy, and choices for open apps, the shortcut, letting go, what you copied and Screenshot">
 
 The first time you open a folder from the wheel, macOS asks if Whirlet may control Finder. That lets the window open where your pointer is, or move
 there if it's already open. If you say no, the folder still opens, in its usual place. macOS may also ask for access
@@ -189,6 +206,26 @@ Several photos and PDFs can also be merged into one PDF.
 The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](https://github.com/rstudio/tinytex-releases) on GitHub, and from
 [LibreOffice's own archive](https://downloadarchive.documentfoundation.org).
 
+### Crop, turn and straighten
+
+Drop a photo or a video on **Crop**. Drag the frame over the part you want, in any shape or a set one such as square or 16:9, turn it by quarters,
+or straighten it with the ruler. A video is cropped the same way from start to end, and saved as an MP4.
+
+<img src="docs/images/window-crop.jpg" width="640" alt="The Crop window with a picture of a sailing boat on a lake. The picture is straightened by 2 degrees, and a frame shows the part that stays.">
+
+### Rename a whole batch
+
+**Rename** gives one file or many new names, such as "Lake trip 1", "Lake trip 2" and so on. You see every new name first, a name that is taken is
+never used, and **Undo** gives the old names back. This changes the files themselves, not copies.
+
+<img src="docs/images/window-rename.jpg" width="560" alt="The Rename window with five photos. Their new names are Lake trip 1 to Lake trip 5.">
+
+### Several things in one drop
+
+Under **My steps** in Settings, make your own option for the wheel, such as clean, compress and move to a folder. Your original stays as it is.
+
+<img src="docs/images/window-steps.jpg" width="600" alt="My steps in Whirlet's Settings. An option called Ready to email makes a clean copy, compresses it and moves it to a folder.">
+
 ## Good to know
 
 - **Private.** Files are converted on your Mac and never uploaded. There is no account. Whirlet uses the internet only to look for and download
@@ -201,12 +238,10 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
   opens for them.
 - **By itself:** choose a **watched folder** in Settings, and new files in it are converted as they arrive. Files that need an answer from you, such as
   a password, are left for the wheel.
-- **My steps:** make your own option in Settings that does several things in one drop, such as clean, compress and move to a folder.
-- **Rename** gives one file or a whole batch new names, such as "Lecture 1", "Lecture 2" and so on. You see every new name first, a name that is taken is
-  never used, and **Undo** gives the old names back. This changes the files themselves, not copies.
 - **Share** on the wheel, or on a finished result, opens macOS's own list, such as AirDrop, Mail and Messages. Whirlet sends nothing by itself.
 - **Your favourites first:** in Settings, choose what the wheel shows and star what you use most.
-- **Smaller or better:** some choices in Settings, such as MP3, GIF and Compress, have a **…** for the quality or size.
+- **Smaller, faster or better:** many choices in Settings, such as MP3, GIF and Compress, have a **…** for the quality or size, or for how much a video
+  is sped up.
 - **Your own shortcuts:** use different keys for your folders and for files selected in Finder, or the same keys for both.
 - **Your colours:** five themes, or any colour you pick, under General in Settings.
 - **Limits:** a PDF turned into Word, for example, keeps the text, headings and tables but not the exact layout. Each converter's `NOTES.md` in
