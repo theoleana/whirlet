@@ -2,7 +2,6 @@ import ConverterCore
 import Foundation
 import PDFKit
 import TextReading
-import Vision
 
 /// Goes through the pages of a PDF for private details. Pages without text, such as scans, are read with macOS's own text recognition.
 enum PrivateSearch {
@@ -82,17 +81,17 @@ enum PrivateSearch {
         guard let picture = picture(of: page) else { return nil }
         // Correcting would turn numbers and rare names into words.
         guard let found = try? TextReader.read(picture, corrects: false, isStopped: isStopped) else { return nil }
-        var text = "", lines: [(range: NSRange, line: VNRecognizedText)] = []
-        for line in found.compactMap({ $0.topCandidates(1).first }) {
-            lines.append((NSRange(location: (text as NSString).length, length: (line.string as NSString).length), line))
-            text += line.string + "\n"
+        var text = "", lines: [(range: NSRange, line: TextLine)] = []
+        for line in found {
+            lines.append((NSRange(location: (text as NSString).length, length: (line.text as NSString).length), line))
+            text += line.text + "\n"
         }
         guard !lines.isEmpty else { return nil }
         return PageText(index: index, text: text) { wanted in
             lines.compactMap { range, line in
                 let part = NSIntersectionRange(range, wanted)
-                guard part.length > 0, let inLine = Range(NSRange(location: part.location - range.location, length: part.length), in: line.string),
-                      let box = try? line.boundingBox(for: inLine)?.boundingBox else { return nil }
+                guard part.length > 0, let inLine = Range(NSRange(location: part.location - range.location, length: part.length), in: line.text),
+                      let box = line.corners(of: inLine)?.box else { return nil }
                 // Its boxes aren't exact, so these get more room.
                 let more = box.height * 0.15
                 return PageArea(index: index, rect: CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height).insetBy(dx: -more, dy: -more)).onPage

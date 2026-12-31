@@ -2,7 +2,7 @@ import ConverterCore
 import CoreGraphics
 import CoreText
 import Foundation
-import Vision
+import ImageIO
 
 /// Text recognition by macOS. It runs on this Mac and needs no connection.
 ///
@@ -13,20 +13,37 @@ public enum TextReader {
     /// What to tell people when it takes long.
     public static let patience = "macOS is getting its text reader ready. This only happens now and then."
 
-    private static let queue = DispatchQueue(label: "text reading", qos: .userInitiated)
+    /// Set by the app to its own program, which then calls `serveIfAsked` first of all. Reads happen there, so that nothing of them stays
+    /// in the app's memory. Without it, as in tests, they happen in this program.
+    public static var program: URL?
+
+    /// For the start of the program that `program` names. Doesn't return in the helper.
+    public static func serveIfAsked() {
+        if CommandLine.arguments.dropFirst().first == ReadingHelper.argument { ReadingHelper.serve() }
+    }
+
+    private static let queue = DispatchQueue(label: "text reading", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private static let state = NSLock()
-    /// Something was read, so the usual model is ready.
-    private static var ready = false
     private static var lastRead: Date?
+    /// Only on `queue`, except to stop it.
+    private static var helper: ReadingHelper?
+    private static var uses = 0
+    /// How long the helper stays for the next page or photo.
+    static let rest: TimeInterval = 5
+    /// Reads that someone waits for.
+    private static var wanted = 0
+    private static var preparing: Preparation?
 
     /// When text was last read for someone, and not only to prepare. Nil if it wasn't since the program started.
     public static var lastUse: Date? { state.withLock { lastRead } }
 
     /// Waits for the result, but no longer than until `isStopped`. `onWait` gets true if macOS seems to be preparing, and false when that is over.
     public static func read(_ image: CGImage, orientation: CGImagePropertyOrientation = .up, corrects: Bool = true,
-                            isStopped: () -> Bool = { false }, onWait: (Bool) -> Void = { _ in }) throws -> [VNRecognizedTextObservation] {
+                            isStopped: () -> Bool = { false }, onWait: (Bool) -> Void = { _ in }) throws -> [TextLine] {
         if isStopped() { throw ConversionError.cancelled }
-        let task = Task(image, orientation, corrects), start = Date()
+        let task = Task(image, Recognizer.Wish(orientation: orientation.rawValue, corrects: corrects)), start = Date()
+        state.withLock { wanted += 1 }
+        defer { state.withLock { wanted -= 1 } }
         queue.async { task.run() }
         var waited = false
         while task.done.wait(timeout: .now() + 0.1) == .timedOut {
@@ -40,11 +57,29 @@ public enum TextReader {
         return found
     }
 
-    /// Has macOS prepare all its models with small made-up pictures. Others may read in between. `then` gets false if something failed.
+    /// Has macOS prepare all its models with small made-up pictures. Others may read in between. `then` gets false if something failed or it was stopped.
     public static func prepare(then: @escaping (Bool) -> Void) {
-        let tasks = samples.compactMap(picture).map { Task($0, .up, true) }
+        let tasks = samples.compactMap(picture).map { Task($0, Recognizer.Wish(isQuiet: true)) }, preparation = Preparation(tasks)
+        state.withLock { preparing = preparation }
         for task in tasks { queue.async(qos: .utility) { task.run() } }
-        queue.async(qos: .utility) { then(tasks.count == samples.count && tasks.allSatisfy { (try? $0.result.get()) != nil }) }
+        queue.async(qos: .utility) {
+            state.withLock { if preparing === preparation { preparing = nil } }
+            then(tasks.count == samples.count && tasks.allSatisfy { (try? $0.result.get())?.isEmpty == false })
+        }
+    }
+
+    /// Ends `prepare` at once, unless someone is waiting to read, who needs what it is doing.
+    public static func stopPreparing() {
+        state.withLock {
+            guard let preparing, wanted == 0 else { return }
+            preparing.tasks.forEach { $0.abandon() }
+            helper?.stop()
+        }
+    }
+
+    private final class Preparation {
+        let tasks: [Task]
+        init(_ tasks: [Task]) { self.tasks = tasks }
     }
 
     /// One for each model.
@@ -63,14 +98,12 @@ public enum TextReader {
 
     private final class Task {
         let done = DispatchSemaphore(value: 0)
-        private(set) var result: Result<[VNRecognizedTextObservation], ConversionError> = .failure(.textUnread)
-        private let image: CGImage, orientation: CGImagePropertyOrientation, corrects: Bool
+        private(set) var result: Result<[TextLine], ConversionError> = .failure(.textUnread)
+        private let image: CGImage, wish: Recognizer.Wish
         private let lock = NSLock()
         private var abandoned = false
 
-        init(_ image: CGImage, _ orientation: CGImagePropertyOrientation, _ corrects: Bool) {
-            (self.image, self.orientation, self.corrects) = (image, orientation, corrects)
-        }
+        init(_ image: CGImage, _ wish: Recognizer.Wish) { (self.image, self.wish) = (image, wish) }
 
         func abandon() { lock.withLock { abandoned = true } }
         private var isAbandoned: Bool { lock.withLock { abandoned } }
@@ -78,52 +111,48 @@ public enum TextReader {
         /// Only on `queue`.
         func run() {
             defer { done.signal() }
+            guard !isAbandoned else { return result = .failure(.cancelled) }
             result = ConversionError.catching {
-                guard !state.withLock({ ready }) else { return try perform() }
-                // Two programs preparing at once make each other fail. So the first time, other copies of this code wait.
-                return try alone { try perform() }
+                guard let program else { return try Recognizer.read(image, wish, isStopped: { self.isAbandoned }) }
+                return try helped(program)
             }
         }
 
-        private func perform() throws -> [VNRecognizedTextObservation] {
-            let deadline = Date(timeIntervalSinceNow: 60)
-            while !isAbandoned {
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = corrects
-                request.automaticallyDetectsLanguage = true
+        private func helped(_ program: URL) throws -> [TextLine] {
+            // A helper that has just ended, or was ended by macOS, gets one successor.
+            for _ in 1...2 {
+                guard let helper = TextReader.helper(program) else { return try Recognizer.read(image, wish, isStopped: { self.isAbandoned }) }
+                defer { TextReader.helperRests() }
                 do {
-                    try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
-                    let found = request.results ?? []
-                    if !found.isEmpty { state.withLock { ready = true } }
-                    return found
-                } catch {
-                    // Another program may be preparing at this moment.
-                    guard Date() < deadline else { throw ConversionError.textUnread }
-                    pause(1)
+                    guard let lines = try helper.read(image, wish) else { throw ConversionError.textUnread }
+                    return lines
+                } catch let error as ConversionError { throw error } catch {
+                    TextReader.dismissHelper()
+                    if isAbandoned { throw ConversionError.cancelled }
                 }
             }
-            throw ConversionError.cancelled
+            throw ConversionError.textUnread
         }
+    }
 
-        /// Holds a lock file, but goes ahead after a while in case another program is stuck.
-        private func alone<T>(_ body: () throws -> T) throws -> T {
-            let path = FileManager.default.temporaryDirectory.appendingPathComponent("file-converter-text-recognition.lock").path
-            let descriptor = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-            guard descriptor >= 0 else { return try body() }
-            defer { close(descriptor) }  // Closing it lets go of the lock.
-            let deadline = Date(timeIntervalSinceNow: 90)
-            while flock(descriptor, LOCK_EX | LOCK_NB) != 0, Date() < deadline {
-                if isAbandoned { throw ConversionError.cancelled }
-                pause(0.2)
-            }
-            return try body()
-        }
+    // MARK: The helper. Only on `queue`.
 
-        private func pause(_ seconds: TimeInterval) {
-            let end = Date(timeIntervalSinceNow: seconds)
-            while Date() < end, !isAbandoned { Thread.sleep(forTimeInterval: 0.1) }
-        }
+    private static func helper(_ program: URL) -> ReadingHelper? {
+        if let helper { return helper }
+        let new = try? ReadingHelper(program)
+        state.withLock { helper = new }
+        return new
+    }
+
+    private static func dismissHelper() {
+        helper?.close()
+        state.withLock { helper = nil }
+    }
+
+    private static func helperRests() {
+        uses += 1
+        let use = uses
+        queue.asyncAfter(deadline: .now() + rest) { if uses == use { dismissHelper() } }
     }
 }
 

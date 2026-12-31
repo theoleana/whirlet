@@ -2,7 +2,6 @@ import ConverterCore
 import CoreGraphics
 import PDFKit
 import TextReading
-import Vision
 
 /// A word and where its corners are, as fractions of the unturned page, from the bottom left.
 struct Word {
@@ -65,21 +64,20 @@ enum PageReader {
 
     private static func lines(in image: CGImage, turn: Int, job: Job, onWait: (Bool) -> Void) throws -> [Line] {
         let orientation: CGImagePropertyOrientation = [90: .right, 180: .down, 270: .left][turn] ?? .up
-        return try TextReader.read(image, orientation: orientation, isStopped: { job.isCancelled }, onWait: onWait).compactMap { observation in
-            guard let candidate = observation.topCandidates(1).first else { return nil }
-            let text = candidate.string
+        return try TextReader.read(image, orientation: orientation, isStopped: { job.isCancelled }, onWait: onWait).map { line in
+            let text = line.text
             var ranges: [Range<String.Index>] = []
             text.enumerateSubstrings(in: text.startIndex..., options: [.byComposedCharacterSequences]) { character, range, _, _ in
                 guard character?.first?.isWhitespace == false else { return }
                 if let last = ranges.last, last.upperBound == range.lowerBound { ranges[ranges.count - 1] = last.lowerBound..<range.upperBound } else { ranges.append(range) }
             }
             let words = ranges.enumerated().map { index, range in
-                let box = (try? candidate.boundingBox(for: range)) ?? observation
+                let box = line.corners(of: range) ?? line.corners
                 func place(_ p: CGPoint) -> CGPoint { unturned(p, turn) }
                 return Word(text: String(text[range]), bottomLeft: place(box.bottomLeft), bottomRight: place(box.bottomRight),
                             topLeft: place(box.topLeft), endsLine: index == ranges.count - 1)
             }
-            return Line(words: words, characters: text.count, confidence: candidate.confidence)
+            return Line(words: words, characters: text.count, confidence: line.confidence)
         }
     }
 

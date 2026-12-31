@@ -1,4 +1,8 @@
 import AppKit
+import TextReading
+
+// The helper that reads text for the app is this same program. macOS then needs to prepare its models only once for both.
+TextReader.serveIfAsked()
 
 // For checks after a release: what macOS says about opening at login, and which build this is. Changes nothing.
 if CommandLine.arguments.contains("--status") {

@@ -1,6 +1,7 @@
 import AppKit
 import ConverterCore
 import ConverterRegistry
+import TextReading
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let login = LoginItem(defaults: .standard)
     private lazy var textReader = TextReaderCare(settings)
     private var settingsWindow: SettingsWindow?
+    private let spareMemory = SpareMemory()
     /// The most recent drop that saved something. Forgotten when the app quits.
     private var lastDrop: Undoable?
     /// What the most recent drop made, for sharing. Never from the watched folder.
@@ -47,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = usesAtStart
+        TextReader.program = Bundle.main.executableURL
         DispatchQueue.global(qos: .utility).async { TemporaryFolder.removeAbandoned() }
         Look.theme = .chosen(in: settings)
         makeMenu()
@@ -429,6 +432,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let record = UndoRecord(job.saved) { self.lastDrop = record }
                 self.showActivity()
                 self.textReader.workEnded()
+                if self.running.isEmpty { self.spareMemory.handBack() }
                 if self.isQuitting, self.running.isEmpty { return NSApp.reply(toApplicationShouldTerminate: true) }
                 self.convertNextWatched()
             }
@@ -518,7 +522,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.tryKeys = { [weak self] in self?.shortcuts.try($0) ?? false }
         model.isFolderKeyTaken = { [weak self] in self?.shortcuts.isFolderKeyTaken ?? false }
         model.onWatchChange = { [weak self] in self?.watchFolder() }
-        return SettingsWindow(model: model)
+        let window = SettingsWindow(model: model)
+        window.onClose = { [weak self] in
+            self?.settingsWindow = nil
+            self?.spareMemory.handBack()
+        }
+        return window
     }
 
     private func undo() {

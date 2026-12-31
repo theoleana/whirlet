@@ -9,6 +9,9 @@ final class SettingsModel: ObservableObject {
     private let login: LoginItem
     private let signatures: SignatureStore?
     private var signaturePad: SignaturePadWindow?
+    var isSigning: Bool { signaturePad?.isVisible ?? false }
+    /// The one that is open.
+    var tab = SettingsView.Tab.general
     private let updates: Updates?
     let watchedChoices: [(kind: FileKind, options: [WheelOption])]
     private let programs: [Download]
@@ -398,6 +401,7 @@ struct SettingsView: View {
             }
             .id(tab)  // Each tab starts at its top.
         }
+        .onChange(of: tab, initial: true) { model.tab = $1 }
         .toggleStyle(.switch)
         .tint(Color(nsColor: Look.accent))
     }
@@ -859,20 +863,31 @@ private struct WheelPreview: NSViewRepresentable {
 final class SettingsWindow: NSWindow {
     static let width: CGFloat = 520
     private let model: SettingsModel
+    /// It has closed and isn't needed any more: let go of it, because it takes a good deal of memory. The next one opens in the same place.
+    var onClose = {}
+    private static var last: (tab: SettingsView.Tab, frame: NSRect)?
 
     init(model: SettingsModel) {
         self.model = model
         super.init(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         title = "\(Build.name) Settings"
         isReleasedWhenClosed = false
-        let view = NSHostingView(rootView: SettingsView(model: model))
+        let view = NSHostingView(rootView: SettingsView(model: model, tab: Self.last?.tab ?? .general))
         view.sizingOptions = []  // The window decides, and the content scrolls.
         Look.dress(self, view)
         setContentSize(NSSize(width: Self.width, height: min(660, (NSScreen.main?.visibleFrame.height ?? 700) - 60)))
         contentMinSize = NSSize(width: Self.width, height: 300)
         contentMaxSize = NSSize(width: Self.width, height: 2000)
         collectionBehavior = .moveToActiveSpace
-        center()
+        if let last = Self.last { setFrame(last.frame, display: false) } else { center() }
+    }
+
+    override func close() {
+        super.close()
+        Self.last = (model.tab, frame)
+        guard !model.isSigning else { return }  // That window belongs to this one.
+        // Not now: the button that was clicked is still at work.
+        DispatchQueue.main.async { [self] in if !isVisible { onClose() } }
     }
 
     func open() {

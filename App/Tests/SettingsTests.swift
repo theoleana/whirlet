@@ -31,6 +31,24 @@ final class SettingsTests: XCTestCase {
     private func login(_ build: String = "one", allowed: Bool = true) -> LoginItem { LoginItem(service: service, defaults: defaults, isAllowed: allowed, build: build) }
     private func model() -> SettingsModel { SettingsModel(catalog: catalog, settings: AppSettings(defaults), login: login()) }
 
+    /// Nothing may hold on to the window and what is in it.
+    func testWindowIsLetGoWhenClosed() {
+        weak var gone: SettingsWindow?
+        weak var modelGone: SettingsModel?
+        autoreleasepool {
+            let model = model()
+            var window: SettingsWindow? = SettingsWindow(model: model)
+            window?.onClose = { window = nil }
+            window?.setFrameOrigin(NSPoint(x: 100, y: 100))
+            (gone, modelGone) = (window, model)
+            window?.contentView?.layoutSubtreeIfNeeded()
+            window?.close()
+        }
+        for _ in 0..<20 where gone != nil || modelGone != nil { autoreleasepool { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)) } }
+        XCTAssertNil(gone)
+        XCTAssertNil(modelGone)
+    }
+
     func testLoginItemIsSetUpOnceAndThenLeftToTheOwner() throws {
         login().appStarted()
         XCTAssertEqual(service.calls, ["on"])

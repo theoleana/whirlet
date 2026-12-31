@@ -1,8 +1,8 @@
 import ConverterCore
+import CoreGraphics
 import Foundation
 import ImagePDF
 import TextReading
-import Vision
 
 /// The text in a photo or screenshot, read by macOS on this Mac.
 struct PhotoText: FileConverter {
@@ -20,7 +20,7 @@ struct PhotoText: FileConverter {
 
     private func lines(in image: CGImage, job: Job) throws -> [Line] {
         let found = try TextReader.read(image, isStopped: { job.isCancelled }) { job.report(nil, $0 ? TextReader.patience : "Reading the text") }
-        return found.compactMap { line in line.topCandidates(1).first.map { Line(text: $0.string, box: line.boundingBox) } }
+        return found.map { Line(text: $0.text, box: $0.corners.box) }
     }
 
     /// Keeps the lines of the picture, joins pieces that stand side by side, and leaves an empty line at larger gaps.
