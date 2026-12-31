@@ -1,6 +1,7 @@
 import ConverterCore
 import CoreGraphics
 import PDFKit
+import TextReading
 import Vision
 
 /// A word and where its corners are, as fractions of the unturned page, from the bottom left.
@@ -40,43 +41,14 @@ enum PageReader {
         return Picture(image: image, turn: ((page.rotation % 360) + 360) % 360)
     }
 
-    /// The system prepares its recognition model the first time a program uses it, which takes up to half a minute.
-    /// Asking again meanwhile, even from another program, makes it fail. So go one at a time until something was read.
-    private static var isReady = false
-
-    /// Call it from one thread at a time.
-    static func read(_ pictures: [Picture]) -> [Result<[Word], ConversionError>] {
-        var results: [Result<[Word], ConversionError>] = []
-        while !isReady, results.count < pictures.count {
-            let result = alone { ConversionError.catching { try words(in: pictures[results.count]) } }
-            if case .success(let words) = result, !words.isEmpty { isReady = true }
-            results.append(result)
-        }
-        let first = results.count, lock = NSLock()
-        results += [Result<[Word], ConversionError>](repeating: .success([]), count: pictures.count - first)
-        DispatchQueue.concurrentPerform(iterations: pictures.count - first) { offset in
-            let result = ConversionError.catching { try words(in: pictures[first + offset]) }
-            lock.withLock { results[first + offset] = result }
-        }
-        return results
-    }
-
-    /// Holds a lock file, so that other copies of this code (such as tests side by side) wait.
-    private static func alone<T>(_ body: () -> T) -> T {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent("file-converter-text-recognition.lock").path
-        let descriptor = open(path, O_RDWR | O_CREAT, 0o600)
-        guard descriptor >= 0 else { return body() }
-        defer { close(descriptor) }  // Closing it lets go of the lock.
-        flock(descriptor, LOCK_EX)
-        return body()
-    }
-
-    private static func words(in picture: Picture) throws -> [Word] {
-        var best = try lines(in: picture.image, turn: picture.turn)
+    /// The words on a page. Empty if there are none; it throws if macOS couldn't read it.
+    static func words(in picture: Picture, job: Job, onWait: @escaping (Bool) -> Void) throws -> [Word] {
+        func lines(turn: Int) throws -> [Line] { try self.lines(in: picture.image, turn: turn, job: job, onWait: onWait) }
+        var best = try lines(turn: picture.turn)
         // Pages scanned sideways or upside down give little or nothing: try the other ways round.
         if score(best) < 30 {
             for extra in [90, 270, 180] {
-                let other = try lines(in: picture.image, turn: (picture.turn + extra) % 360)
+                let other = try lines(turn: (picture.turn + extra) % 360)
                 if score(other) > score(best) * 1.5 + 5 { best = other }
             }
         }
@@ -91,14 +63,9 @@ enum PageReader {
 
     private static func score(_ lines: [Line]) -> Double { lines.reduce(0) { $0 + Double($1.characters) * Double($1.confidence) } }
 
-    private static func lines(in image: CGImage, turn: Int) throws -> [Line] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        request.automaticallyDetectsLanguage = true
+    private static func lines(in image: CGImage, turn: Int, job: Job, onWait: (Bool) -> Void) throws -> [Line] {
         let orientation: CGImagePropertyOrientation = [90: .right, 180: .down, 270: .left][turn] ?? .up
-        try perform(request, VNImageRequestHandler(cgImage: image, orientation: orientation))
-        return (request.results ?? []).compactMap { observation in
+        return try TextReader.read(image, orientation: orientation, isStopped: { job.isCancelled }, onWait: onWait).compactMap { observation in
             guard let candidate = observation.topCandidates(1).first else { return nil }
             let text = candidate.string
             var ranges: [Range<String.Index>] = []
@@ -113,17 +80,6 @@ enum PageReader {
                             topLeft: place(box.topLeft), endsLine: index == ranges.count - 1)
             }
             return Line(words: words, characters: text.count, confidence: candidate.confidence)
-        }
-    }
-
-    /// Another program may be preparing the model at the same moment, so wait and try again.
-    private static func perform(_ request: VNRequest, _ handler: VNImageRequestHandler) throws {
-        let deadline = Date(timeIntervalSinceNow: 60)
-        while true {
-            do { return try handler.perform([request]) } catch {
-                guard Date() < deadline else { throw ConversionError("the text couldn't be read (\(error.localizedDescription))") }
-                Thread.sleep(forTimeInterval: 2)
-            }
         }
     }
 

@@ -7,8 +7,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let watcher = DragWatcher()
     private let wheelPanel = WheelPanel(segments: [])
     private let message = MessagePanel()
-    /// One queue for each option: a long video doesn't hold up a photo, but the same converter never runs twice at once.
-    private var queues: [String: DispatchQueue] = [:]
+    /// A long video doesn't hold up a photo, but the same converter never runs twice at once.
+    private let line = WorkLine()
+    private let conversions = DispatchQueue(label: "conversions", qos: .userInitiated, attributes: .concurrent)
     private var running: [RunningJob] = []
     private var questions: [AnyObject] = []
     private var statusItem: NSStatusItem?
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let moves = DispatchQueue(label: "moving", qos: .userInitiated)
     private var folders: [WheelOption] { FavouriteFolders.options(settings.favouriteFolders) }
     private let login = LoginItem(defaults: .standard)
+    private lazy var textReader = TextReaderCare(settings)
     private var settingsWindow: SettingsWindow?
     /// The most recent drop that saved something. Forgotten when the app quits.
     private var lastDrop: Undoable?
@@ -70,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watchFolder()
         hotKey.onPress = { [weak self] in self?.chooseFolder() }
         useHotKey()
+        textReader.check(after: 30)
         if !Self.wasOpenedAtLogin { showWelcome() }
     }
 
@@ -347,8 +350,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         job.destination = settings.saveFolder
         if !isWatched { settings.countUse(of: option) }
         let entry = RunningJob(job)
-        let queue = queues[option.id] ?? DispatchQueue(label: "conversion \(option.id)", qos: .userInitiated)
-        queues[option.id] = queue
         entry.message.showWorking("Working on \(files.count == 1 ? "1 file" : "\(files.count) files")…", near: freePlace(place)) { job.cancel() }
         job.onProgress { [weak entry] progress in DispatchQueue.main.async { entry?.message.working?.show(progress) } }
         running.append(entry)
@@ -378,15 +379,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if isWatched, !job.isCancelled { results.filter { (try? $0.outcome.get()) == nil }.forEach { self.folderWatcher?.couldNotUse($0.source) } }
                 if let record = UndoRecord(job.saved) { self.lastDrop = record }
                 self.showActivity()
+                self.textReader.workEnded()
                 if self.isQuitting, self.running.isEmpty { return NSApp.reply(toApplicationShouldTerminate: true) }
                 self.convertNextWatched()
             }
         }
-        guard !programs.isEmpty else { return queue.async { work(nil) } }
-        // Not in the option's queue: a long download doesn't hold up files that need nothing.
+        let workers = catalog.workers(for: option, files: files)
+        let begin = { [line, conversions] in
+            line.enter(workers) {
+                conversions.async {
+                    work(nil)
+                    DispatchQueue.main.async { line.leave(workers) }
+                }
+            }
+        }
+        guard !programs.isEmpty else { return begin() }
+        // Not in the line yet: a long download doesn't hold up files that need nothing.
         DispatchQueue.global(qos: .userInitiated).async {
             switch ConversionError.catching({ try programs.forEach { try Installer.shared.install($0, job: job) } }) {
-            case .success: queue.async { work(nil) }
+            case .success: DispatchQueue.main.async(execute: begin)
             case .failure(let error): work(error)
             }
         }

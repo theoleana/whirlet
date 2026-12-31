@@ -2,6 +2,7 @@ import ConverterCore
 import Foundation
 import PDFKit
 import PDFSupport
+import TextReading
 
 public let converters: [any Converter] = [SearchablePDF()]
 
@@ -24,18 +25,18 @@ struct SearchablePDF: FileConverter {
         guard !candidates.isEmpty else { throw ConversionError.alreadySearchable }
 
         var replacements: [(old: PDFPage, new: PDFPage)] = []
-        for batch in stride(from: 0, to: candidates.count, by: 4).map({ candidates[$0..<min($0 + 4, candidates.count)] }) {
+        for (done, index) in candidates.enumerated() {
             if job.isCancelled { throw ConversionError.cancelled }
             try autoreleasepool {
-                // Drawing isn't safe on several threads; recognising is.
-                let pages = batch.compactMap { document.page(at: $0) }
-                let pictures = try pages.map(PageReader.picture)
-                let words = PageReader.read(pictures)
-                for (page, words) in zip(pages, words) {
-                    let new = try words.get().filter { !TextLayer.hasText(page, at: $0) }
-                    guard !new.isEmpty else { continue }  // Blank, a photo, or a short page whose text is already real.
-                    replacements.append((page, try TextLayer.page(page, adding: new)))
+                guard let page = document.page(at: index) else { return }
+                func report(_ words: String? = nil) {
+                    job.report(Double(done) / Double(candidates.count), words ?? "Reading page \(done + 1) of \(candidates.count)")
                 }
+                report()
+                let words = try PageReader.words(in: PageReader.picture(of: page), job: job) { report($0 ? TextReader.patience : nil) }
+                let new = words.filter { !TextLayer.hasText(page, at: $0) }
+                guard !new.isEmpty else { return }  // Blank, a photo, or a short page whose text is already real.
+                replacements.append((page, try TextLayer.page(page, adding: new)))
             }
         }
         guard !replacements.isEmpty else {

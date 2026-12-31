@@ -7,7 +7,7 @@
 - **Cut out**: the subject on a transparent background, as PNG at full size. macOS finds the subject (Vision); without a clear one it says so.
 - **No location**: removes GPS and place names. JPG and HEIC keep exactly the same picture data; PNG and TIFF are written again without loss.
   A WebP also loses its date and camera. The result is read again and refused if any location is left. AVIF, BMP and GIF aren't offered.
-- **Text**: the text in a photo or screenshot, line by line (Vision).
+- **Text**: the text in a photo or screenshot, line by line (Vision, through `Support/TextReading`).
 - **Resize**: exactly the asked width and height, cropped to fill or with borders (white, or see-through if the photo is). With one side
   given, the shape stays. The type stays if it is JPG, PNG, HEIC or WebP. At most 100 megapixels. The social media sizes were compared
   across several guides in December 2026; they change now and then.

@@ -144,6 +144,19 @@ public final class AppSettings {
         set { defaults.set(newValue, forKey: "KnowsAboutMoving") }
     }
 
+    /// True once text was read in a picture or scan. Then it is worth having macOS's text reader ready.
+    public var readsText: Bool {
+        // Older versions didn't store it, but they counted.
+        get { defaults.object(forKey: "ReadsText") as? Bool ?? ["text", "searchable"].contains { uses[$0, default: 0] > 0 } }
+        set { defaults.set(newValue, forKey: "ReadsText") }
+    }
+
+    /// The version of macOS and of this app that macOS last prepared its text reader for.
+    public var textReaderReadyFor: String? {
+        get { defaults.object(forKey: "TextReaderReadyFor") as? String }
+        set { defaults.set(newValue, forKey: "TextReaderReadyFor") }
+    }
+
     /// Opens the favourite folders from anywhere: a key code and the keys held with it, as the system counts them.
     /// Nil means never changed; an empty list means switched off.
     public var folderKeys: [Int]? {

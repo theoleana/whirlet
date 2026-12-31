@@ -155,6 +155,13 @@ public struct Catalog {
         }
     }
 
+    /// The IDs of the converters that may work on these files. Never too few: all of the option's if a file is in doubt.
+    public func workers(for option: WheelOption, files: [URL]) -> Set<String> {
+        let all = converters(for: option)
+        guard files.allSatisfy({ file in all.contains { $0.info.takes(file) } }) else { return Set(all.map(\.info.id)) }
+        return Set(all.filter { converter in files.contains(where: converter.info.takes) }.map(\.info.id))
+    }
+
     private func converters(for option: WheelOption) -> [any Converter] { converters.filter { $0.info.option.id == option.id } }
 
     /// Mistakes that would confuse the wheel. Every build checks this and stops if there are any.
