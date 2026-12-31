@@ -93,7 +93,30 @@ final class WheelPanel: FloatingPanel {
         alphaValue = 1
         wheel.show(options, favourites: favourites)
         setContentSize(wheel.wantedSize)
+        bin.disappear()
+        reveal = nil
     }
+
+    // MARK: The bin beside it
+
+    let bin = BinPanel()
+    private var reveal: BinReveal?
+
+    /// After `show(near:)`: the bin appears once the file is dragged off the wheel.
+    func offerBin() { reveal = BinReveal() }
+
+    /// Called regularly while a file is dragged. `point` is on the screen.
+    func follow(_ point: NSPoint) {
+        guard isVisible, !isClosing, var reveal else { return }
+        reveal.move(wheel.distance(convertPoint(fromScreen: point)), radius: wheel.tracker.visibleRadius)
+        self.reveal = reveal
+        guard reveal.isShown else { return bin.disappear() }
+        let area = (screen ?? NSScreen.main)?.visibleFrame ?? frame
+        bin.appear(at: BinReveal.center(wheel: NSPoint(x: frame.midX, y: frame.midY), fullRadius: wheel.tracker.fullRadius, binRadius: BinPanel.radius, inside: area))
+    }
+
+    /// A drop here may still arrive a moment after the button came up.
+    func takesDrop(at point: NSPoint) -> Bool { frame.contains(point) || bin.isVisible && bin.frame.contains(point) }
 
     private var closing: Timer?
     var isClosing: Bool { closing != nil }
@@ -102,6 +125,8 @@ final class WheelPanel: FloatingPanel {
 
     /// The wheel closes into its middle, a little slower after Cancel, or is gone at once with Reduce Motion.
     func fadeOut(cancelled: Bool = false) {
+        reveal = nil
+        bin.disappear()
         guard isVisible, !isClosing else { return }
         guard !wheel.reducesMotion() else { return orderOut(nil) }
         if cancelled { wheel.showCancelled() }

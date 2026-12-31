@@ -111,7 +111,11 @@ final class WheelView: NSView {
 
     /// The wheel's own shadow, only around the glass and never under it.
     override func draw(_ dirtyRect: NSRect) {
-        let circle = NSBezierPath(ovalIn: NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: 2 * radius, height: 2 * radius))
+        Self.drawShadow(around: NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: 2 * radius, height: 2 * radius), in: bounds)
+    }
+
+    static func drawShadow(around glass: NSRect, in bounds: NSRect) {
+        let circle = NSBezierPath(ovalIn: glass)
         let around = NSBezierPath(rect: bounds)
         around.append(circle)
         around.windingRule = .evenOdd
@@ -168,9 +172,12 @@ final class WheelView: NSView {
     }
 
     /// `point` is in the window.
-    func isOnHub(_ point: NSPoint) -> Bool {
+    func isOnHub(_ point: NSPoint) -> Bool { distance(point) <= tracker.ring.hubRadius }
+
+    /// From the middle. `point` is in the window.
+    func distance(_ point: NSPoint) -> CGFloat {
         let point = convert(point, from: nil)
-        return hypot(point.x - bounds.midX, point.y - bounds.midY) <= tracker.ring.hubRadius
+        return hypot(point.x - bounds.midX, point.y - bounds.midY)
     }
 
     private func follow(_ sender: NSDraggingInfo) {
@@ -326,8 +333,8 @@ final class WheelView: NSView {
         follow(sender)
         guard tracker.option != nil else { return [] }
         // Only ever offer operations with which the other app leaves the original where it is (never .move or .delete).
-        // Into a favourite folder, Whirlet moves it itself, so that nothing can be overwritten. Then no plus sign, which would promise a copy.
-        let allowed = sender.draggingSourceOperationMask, isMove = tracker.option.flatMap(FavouriteFolders.folder) != nil
+        // Into a favourite folder or the bin, Whirlet moves it itself, so that nothing can be overwritten. Then no plus sign, which would promise a copy.
+        let allowed = sender.draggingSourceOperationMask, isMove = tracker.option.map { $0.isBin || FavouriteFolders.folder($0) != nil && !FavouriteFolders.copies($0) } ?? false
         return (isMove ? [.generic, .copy, .link] : [.copy, .generic, .link]).first { allowed.contains($0) } ?? []
     }
 
@@ -418,7 +425,7 @@ final class WheelFace: NSView {
             drawLabel("Can't convert this", symbol: "nosign", at: CGPoint(x: center.x, y: center.y + (ring.hubRadius + ring.outerRadius) / 2 + 3),
                       symbolSize: 20, textSize: 13, width: 200, color: .labelColor)
         }
-        drawEdge(isDark)
+        Self.drawEdge(of: bounds, isDark: isDark)
     }
 
     /// Solid colour means "a drop here does this". An open group is only shaded, as a drop on it does nothing.
@@ -475,8 +482,8 @@ final class WheelFace: NSView {
     }
 
     /// A thin line of light along the edge, strongest at the top, as on real glass.
-    private func drawEdge(_ isDark: Bool) {
-        let line = NSBezierPath(cgPath: circle(bounds.width / 2 - 0.5).cgPath.copy(strokingWithWidth: 1, lineCap: .butt, lineJoin: .round, miterLimit: 1))
+    static func drawEdge(of bounds: NSRect, isDark: Bool) {
+        let line = NSBezierPath(cgPath: NSBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath.copy(strokingWithWidth: 1, lineCap: .butt, lineJoin: .round, miterLimit: 1))
         if Look.isContrastWanted {
             NSColor.labelColor.setFill()
             return line.fill()

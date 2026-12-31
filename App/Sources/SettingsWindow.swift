@@ -30,6 +30,9 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var signatureProblem: String?
 
     @Published private(set) var favourites: [(folder: URL, isThere: Bool)] = []
+    /// The paths of those that get a copy.
+    @Published private(set) var copying: Set<String> = []
+    @Published private(set) var binPlace = BinPlace.below
     @Published private(set) var folderKeys: KeyCombination?
     /// The next keys pressed become the shortcut.
     @Published private(set) var isRecording = false
@@ -81,6 +84,8 @@ final class SettingsModel: ObservableObject {
             var isFolder: ObjCBool = false
             return (folder, FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder) && isFolder.boolValue)
         }
+        copying = settings.foldersThatCopy
+        binPlace = settings.binPlace
         folderKeys = settings.folderCombination
         starred = settings.starred
         theme = .chosen(in: settings)
@@ -193,6 +198,16 @@ final class SettingsModel: ObservableObject {
     func addFavourite() {
         guard favourites.count < FavouriteFolders.limit, let folder = pickFavourite() else { return }
         useFavourites(settings.favouriteFolders + [folder])
+    }
+
+    func setCopies(_ folder: URL, _ copies: Bool) {
+        if copies { settings.foldersThatCopy.insert(folder.path) } else { settings.foldersThatCopy.remove(folder.path) }
+        refresh()
+    }
+
+    func setBinPlace(_ place: BinPlace) {
+        settings.binPlace = place
+        refresh()
     }
 
     func removeFavourite(_ folder: URL) { useFavourites(settings.favouriteFolders.filter { $0.path != folder.path }) }
@@ -417,7 +432,7 @@ struct SettingsView: View {
                 Divider()
             }
             if model.favourites.isEmpty {
-                row("Folders on the wheel", "Drop a file on one to move it there, or open one from any app with a shortcut.") {
+                row("Folders on the wheel", "Drop a file on one to move or copy it there, or open one from any app with a shortcut.") {
                     Button("Add a Folder…") { model.addFavourite() }
                 }
             } else {
@@ -431,8 +446,22 @@ struct SettingsView: View {
                 }
                 if let problem = model.keyProblem { note(problem, warning: true) }
             }
+            Divider()
+            row("Bin", binWords) {
+                Picker("Bin", selection: Binding(get: { model.binPlace }, set: { model.setBinPlace($0) })) { ForEach(BinPlace.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    .labelsHidden().fixedSize()
+            }
         }
-        if !model.favourites.isEmpty { caption("Drop a file on a folder to move it there. Click a folder to open it. Drag them here to change the order. Up to \(FavouriteFolders.limit).") }
+        if !model.favourites.isEmpty { caption("Move: the file leaves where it was. Copy: the original stays where it is. Click a folder on the wheel to open it. Drag them here to change the order. Up to \(FavouriteFolders.limit).") }
+    }
+
+    private var binWords: String {
+        switch model.binPlace {
+        case .below: "Appears when you drag a file off the wheel."
+        case .folders: "The last of your folders."
+        case .slice: "Always on the wheel."
+        case .off: "Drop files on it to put them in the Mac's Bin."
+        }
     }
 
     private func favourite(_ folder: URL, _ isThere: Bool, _ place: Int) -> some View {
@@ -442,6 +471,11 @@ struct SettingsView: View {
                 Label(folder.lastPathComponent, systemImage: FavouriteFolders.symbol(folder)).lineLimit(1).layoutPriority(1)
                 Text((folder.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
+                Picker("Files dropped on \(folder.lastPathComponent)", selection: Binding(get: { model.copying.contains(folder.path) }, set: { model.setCopies(folder, $0) })) {
+                    Text("Move").tag(false)
+                    Text("Copy").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Button("Remove") { model.removeFavourite(folder) }.accessibilityLabel("Remove \(folder.lastPathComponent) from the wheel")
             }
             if !isThere { note("This folder was moved, renamed or can't be read.", warning: true) }

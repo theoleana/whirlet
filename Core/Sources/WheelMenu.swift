@@ -15,7 +15,35 @@ public struct WheelMenu {
 
     /// `options` in wheel order. If there are too many for one ring, `favourites` get a group of their own at the top,
     /// and stay in their usual groups too, so that nothing is ever missing from its place.
+    /// The bin is always the last of the folders or a slice of its own, and never changes how the others are arranged.
     public init(_ options: [WheelOption], favourites: Set<String> = []) {
+        let arranged = Self.arrange(options.filter { !$0.isBin }, favourites)
+        slices = options.first(where: \.isBin).map { Self.adding($0, to: arranged) } ?? arranged
+    }
+
+    private static func adding(_ bin: WheelOption, to slices: [Slice]) -> [Slice] {
+        var slices = slices
+        // Nothing but folders: they are the wheel, and the bin comes after them.
+        let isOnlyFolders = slices.allSatisfy { if case .option(let option) = $0 { return option.group == .folders } else { return false } }
+        if bin.group == .folders, !isOnlyFolders, let place = slices.lastIndex(where: { slice in
+            switch slice {
+            case .option(let option): return option.group == .folders
+            case .group(_, _, let options): return options.first?.group == .folders
+            }
+        }) {
+            let folders: [WheelOption]
+            switch slices[place] {
+            case .option(let option): folders = [option]
+            case .group(_, _, let options): folders = options
+            }
+            slices[place] = .group(title: WheelGroup.folders.title, symbol: WheelGroup.folders.symbol, options: folders + [bin])
+        } else {
+            slices.insert(.option(bin), at: slices.last == .option(.share) ? slices.count - 1 : slices.count)
+        }
+        return slices
+    }
+
+    private static func arrange(_ options: [WheelOption], _ favourites: Set<String>) -> [Slice] {
         let folders = options.filter { $0.group == .folders }, others = options.filter { $0.group != .folders }
         guard others.count > (folders.isEmpty ? Self.ringLimit : 5) else {
             // Favourite folders stay together beside a few options, unless there is nothing else.
@@ -24,14 +52,13 @@ public struct WheelMenu {
                 let slice = folders.count == 1 ? Slice.option(folders[0]) : .group(title: WheelGroup.folders.title, symbol: WheelGroup.folders.symbol, options: folders)
                 single.insert(slice, at: others.last == .share ? others.count - 1 : others.count)
             }
-            slices = single
-            return
+            return single
         }
         var groups: [WheelGroup] = []
         for option in options where !groups.contains(where: { $0.id == option.group.id }) { groups.append(option.group) }
         groups.sort { ($0.order, $0.id) < ($1.order, $1.id) }
         if options.contains(where: { favourites.contains($0.id) }) { groups.insert(.favourites, at: 0) }
-        slices = groups.flatMap { group -> [Slice] in
+        return groups.flatMap { group -> [Slice] in
             let members = options.filter { group == .favourites ? favourites.contains($0.id) : $0.group.id == group.id }
             // A group of one would only be an extra step.
             if members.count == 1 { return [.option(members[0])] }
@@ -70,13 +97,15 @@ public struct WheelTracker {
 
     /// The groups, or all options if there are no groups.
     public var ring: WheelGeometry {
-        WheelGeometry(segmentCount: menu.slices.count, hubRadius: Self.hubRadius, outerRadius: menu.hasGroups ? 104 : singleRadius)
+        WheelGeometry(segmentCount: menu.slices.count, hubRadius: Self.hubRadius, outerRadius: menu.hasGroups ? (isTight ? 118 : 104) : singleRadius)
     }
 
     /// Radius of the whole wheel with a group open.
-    public var fullRadius: CGFloat { menu.hasGroups ? 190 : singleRadius }
+    public var fullRadius: CGFloat { menu.hasGroups ? (isTight ? 202 : 190) : singleRadius }
+    /// More slices than groups usually have, such as with the bin as a slice of its own.
+    private var isTight: Bool { menu.slices.count > 6 }
     /// Seven or eight slices are narrow, so the ring grows a little to keep the labels clear of the lines.
-    private var singleRadius: CGFloat { menu.slices.count > 6 ? 156 : 130 }
+    private var singleRadius: CGFloat { menu.slices.count > 8 ? 172 : menu.slices.count > 6 ? 156 : 130 }
     /// Radius of what is visible now.
     public var visibleRadius: CGFloat { openGroup == nil ? ring.outerRadius : fullRadius }
 

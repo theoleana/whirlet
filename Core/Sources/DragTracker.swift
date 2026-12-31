@@ -7,6 +7,7 @@ public struct DragTracker {
     private enum State { case idle, watching, wheelOpen, finished }
     private var state = State.idle
     private var baseline: Int
+    public var isWheelOpen: Bool { state == .wheelOpen }
 
     public init(changeCount: Int) { baseline = changeCount }
 
