@@ -135,6 +135,17 @@ open class ConverterTestCase: XCTestCase {
 
     public func output(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil) throws -> Output { try run([file], option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature, filling: filling)[0].outcome.get() }
 
+    /// With other choices than the usual ones in Settings, such as `["audio-to-mp3/quality": "best"]`.
+    public func output(_ file: URL, option: String, settings: [String: String]) throws -> Output {
+        for (key, choice) in settings {
+            let offered = converters.map(\.info).flatMap { info in info.settings.filter { "\(info.id)/\($0.id)" == key } }.flatMap(\.choices).map(\.id)
+            XCTAssertTrue(offered.contains(choice), "\(choice) isn't one of the choices for \(key): \(offered)")
+        }
+        let job = Job()
+        job.settings = settings
+        return try run([file], option: option, job: job)[0].outcome.get()
+    }
+
     public func convert(_ file: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil) throws -> URL { try output(file, option: option, password: password, sizeLimit: sizeLimit, text: text, timeRange: timeRange, pages: pages, choice: choice, pictureSize: pictureSize, areas: areas, signature: signature, filling: filling).url }
 
     public func expectFailure(_ expected: ConversionError, _ url: URL, option: String? = nil, password: String? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil, choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil, file: StaticString = #filePath, line: UInt = #line) {

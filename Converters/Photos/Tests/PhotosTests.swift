@@ -120,6 +120,24 @@ final class PhotosTests: ConverterTestCase {
         XCTAssertEqual([result.image.width, result.image.height], [4000, 2000])
     }
 
+    func testQualitySetting() throws {
+        let file = try photo("a.heic", .heic, grainyPicture(800), quality: 1)
+        func size(_ settings: [String: String]) throws -> Int { try Data(contentsOf: output(file, option: "jpg", settings: settings).url).count }
+        let usual = try size([:])
+        XCTAssertEqual(try size(["photo-to-jpg/quality": "high"]), usual)
+        XCTAssertLessThan(Double(try size(["photo-to-jpg/quality": "smaller"])), Double(usual) * 0.8)
+        XCTAssertGreaterThan(Double(try size(["photo-to-jpg/quality": "best"])), Double(usual) * 1.2)
+    }
+
+    func testSizeSettingOfSmallCopies() throws {
+        let file = try photo("big.jpg", .jpeg, halves(5000, 2500), quality: 1)
+        for type in ["jpg", "heic", "webp"] {
+            for (choice, width) in [("smaller", 2000), ("standard", 4000), ("full", 5000)] {
+                XCTAssertEqual(try read(output(file, option: "small-\(type)", settings: ["small-\(type)/size": choice]).url).image.width, width, "\(type) \(choice)")
+            }
+        }
+    }
+
     func testNothingIsSavedWhenItCannotShrink() throws {
         let small = try photo("s.jpg", .jpeg, grainyPicture(300), quality: 0.3)
         expectFailure(.photoAlreadySmall, small, option: "small-jpg")

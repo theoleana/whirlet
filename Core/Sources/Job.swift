@@ -23,6 +23,10 @@ public final class Job {
 
     /// The folder the owner chose for all results; nil means beside each original. Set it before the job starts.
     public var destination: URL?
+    /// What the owner changed about converters, as `AppSettings.converterSettings` has it. Set it before the job starts.
+    public var settings: [String: String] = [:]
+    /// The converter at work.
+    var converter: ConverterInfo?
     private var items: [SavedItem] = []
     private var usedDestination = false, missedDestination = false
 
@@ -116,6 +120,15 @@ public final class Job {
     public func filling() throws -> Filling {
         guard let filled, filled.problem() == nil else { throw ConversionError.noFilling }
         return filled
+    }
+
+    /// The ID of what the owner chose in Settings for one of the converter's own `settings`, or else the usual choice.
+    public func setting(_ id: String) -> String {
+        guard let converter, let setting = converter.settings.first(where: { $0.id == id }) else {
+            assertionFailure("\(converter?.id ?? "The converter") has no setting \"\(id)\"")
+            return ""
+        }
+        return setting.valid(settings["\(converter.id)/\(id)"])
     }
 
     // MARK: What was saved

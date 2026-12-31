@@ -227,6 +227,49 @@ final class WheelSnapshots: XCTestCase {
         }
     }
 
+    /// The "…" on the choices and the small box it opens. Runs only with SNAPSHOT_DIR and BOXES set.
+    func testSettingBoxes() throws {
+        let given = ProcessInfo.processInfo.environment
+        guard let folder = given["SNAPSHOT_DIR"], given["BOXES"] != nil else { throw XCTSkip("no BOXES") }
+        _ = NSApplication.shared
+        defer { Look.theme = .indigo }
+        let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
+        for theme in [Theme.indigo, Theme.own("FFE600")] {
+            Look.theme = theme
+            for name in [NSAppearance.Name.aqua, .darkAqua] {
+                let label = "\(theme.id)-\(name == .aqua ? "light" : "dark")", suite = "FileConverterTests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+                defer { defaults.removePersistentDomain(forName: suite) }
+                let settings = AppSettings(defaults)
+                (settings.theme, settings.ownColor) = (theme.id, theme.seed)
+                settings.starred = ["zip"]
+                settings.hidden.set(.compress, for: .video, hidden: true)
+                let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(defaults: defaults, isAllowed: false, build: "x"))
+                let view = NSHostingView(rootView: SettingsView(model: model, tab: .wheel, openBox: "video/mp3"))
+                view.setFrameSize(NSSize(width: SettingsWindow.width, height: 1750))
+                let front = FloatingPanel(size: view.frame.size)
+                front.appearance = NSAppearance(named: name)
+                front.contentView = Backdrop(view)
+                try capture(front, over: name == .aqua ? .light : .dark, to: "\(folder)/boxes-\(label).png")
+                for (kind, options) in catalog.choices where theme.id == Theme.indigo.id {
+                    for option in options {
+                        let owned = catalog.settings(of: option, for: kind)
+                        guard !owned.isEmpty else { continue }
+                        let box = NSHostingView(rootView: SettingBox(model: model, settings: owned))
+                        box.setFrameSize(box.fittingSize)
+                        let panel = FloatingPanel(size: box.frame.size)
+                        panel.appearance = NSAppearance(named: name)
+                        panel.backgroundColor = .windowBackgroundColor
+                        panel.contentView = box
+                        try capture(panel, over: name == .aqua ? .light : .dark, to: "\(folder)/box-\(kind.rawValue)-\(option.id)-\(label).png")
+                    }
+                }
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            for window in NSApp.windows where String(describing: type(of: window)).contains("Popover") { print("POPOVER \(window.frame) parent \(window.parent?.frame ?? .zero)") }
+            try finish()
+        }
+    }
+
     /// The finished message with Share. Runs only with SNAPSHOT_DIR and FULL set.
     func testShareMessages() throws {
         let given = ProcessInfo.processInfo.environment

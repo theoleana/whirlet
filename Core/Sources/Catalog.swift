@@ -136,6 +136,7 @@ public struct Catalog {
     public func run(_ option: WheelOption, on files: [URL], job: Job = Job()) -> [ConversionResult] {
         let candidates = converters(for: option), files = files.map(Inputs.marked)
         if let combining = candidates.first(where: { $0 is any CombiningConverter }) as? any CombiningConverter {
+            job.converter = combining.info
             return combining.combine(files, job: job)
         }
         let singles = candidates.compactMap { $0 as? any FileConverter }
@@ -145,11 +146,15 @@ public struct Catalog {
                 if job.isCancelled { throw ConversionError.cancelled }
                 try Inputs.check(file, allowingFolders: singles.contains { $0.info.acceptsFolders })
                 if let converter = singles.first(where: { $0.info.accepts(file) }) ?? singles.first(where: { $0.info.takes(file) }) {
+                    job.converter = converter.info
                     return try converter.convert(file, job: job)
                 }
                 if option.isAlready(file) { throw ConversionError.already(option.title) }
                 let isUnknown = !converters.contains { $0.info.accepts(file) }
-                if isUnknown, let converter = singles.first(where: { $0.recognizes(file) }) { return try converter.convert(file, job: job) }
+                if isUnknown, let converter = singles.first(where: { $0.recognizes(file) }) {
+                    job.converter = converter.info
+                    return try converter.convert(file, job: job)
+                }
                 throw ConversionError.unsupported
             })
         }
@@ -188,6 +193,12 @@ public struct Catalog {
             if (info.accepts.isEmpty && !info.isBroad) || info.produces.isEmpty { problems.append("\(info.id) must say what it accepts and produces.") }
             for type in info.accepts + info.produces where type != type.lowercased() || type.hasPrefix(".") {
                 problems.append("\(info.id): write the type \"\(type)\" in lower case without a dot.")
+            }
+            if Set(info.settings.map(\.id)).count < info.settings.count { problems.append("\(info.id) has two settings with the same ID.") }
+            for setting in info.settings {
+                let ids = setting.choices.map(\.id)
+                if !(2...4).contains(ids.count) || Set(ids).count < ids.count { problems.append("\(info.id): the setting \"\(setting.id)\" needs 2 to 4 choices with different IDs.") }
+                if !ids.contains(setting.usual) { problems.append("\(info.id): the usual choice \"\(setting.usual)\" of \"\(setting.id)\" isn't one of its choices.") }
             }
         }
         return problems.sorted()

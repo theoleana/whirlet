@@ -10,6 +10,9 @@
 - **Trim**: keeps one part, exact to the picture, so it is encoded again.
 - **Join**: several sound files into one, in Finder's name order. All MP3 stays MP3, all WAV stays WAV, anything else becomes M4A.
 
+Settings (the "…"): MP3 and M4A quality, MP4 size, GIF size, and how far Compress goes. AAC sound goes into M4A unchanged, except with
+"Smaller" when it has more than 150 kbps. MP4 "Smaller" re-encodes H.264 too if it is over 1080p. Join keeps its own fixed quality.
+
 Choices and limits:
 - Edited videos are always MP4.
 - HDR videos become normal colours. Subtitles and extra sound tracks are left out. The place where an iPhone video was taken isn't kept.

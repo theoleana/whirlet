@@ -27,14 +27,18 @@ enum VideoSettings {
 struct VideoToMP4: FileConverter {
     let info = ConverterInfo(
         id: "video-to-mp4", option: WheelOption(id: "mp4", title: "MP4", symbol: "film", order: 410, makes: "mp4"),
-        accepts: VideoTypes.all.filter { $0 != "mp4" }, produces: ["mp4"], tools: [FFmpeg.tool])
+        accepts: VideoTypes.all.filter { $0 != "mp4" }, produces: ["mp4"], tools: [FFmpeg.tool],
+        settings: [ConverterSetting(id: "size", title: "MP4 size", choices: [.init("smaller", "Smaller", "up to 1080p"), .init("full", "Full", "up to 4K")], usual: "full",
+                                    note: "Small videos stay the size they are.")])
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let media = try Media(file, job: job), video = try media.needVideo()
         // Often only the wrapping differs. Then nothing is re-encoded: quick, and no loss at all.
-        let picture = video.codec == "h264" && video.isPlain && !video.isHDR
+        let side = job.setting("size") == "smaller" ? 1080 : 2160
+        // At full size, H.264 is kept however large it is.
+        let picture = video.codec == "h264" && video.isPlain && !video.isHDR && (side == 2160 || min(video.width, video.height) <= side)
             ? ["-c:v", "copy"]
-            : ["-c:v", "libx264", "-preset", "fast", "-crf", "19", "-vf", VideoSettings.filter(video, shortSide: 2160)]
+            : ["-c:v", "libx264", "-preset", "fast", "-crf", "19", "-vf", VideoSettings.filter(video, shortSide: side)]
         let sound = media.audioCodec == "aac" ? ["-c:a", "copy"] : VideoSettings.sound(192)
         return try job.withTemporaryFolder { folder in
             let result = folder.appendingPathComponent("video.mp4")
@@ -49,15 +53,18 @@ struct VideoToMP4: FileConverter {
 struct VideoToGIF: FileConverter {
     let info = ConverterInfo(
         id: "video-to-gif", option: WheelOption(id: "gif", title: "GIF", symbol: "photo.stack", order: 420, makes: "gif"),
-        accepts: VideoTypes.all, produces: ["gif"], tools: [FFmpeg.tool])
+        accepts: VideoTypes.all, produces: ["gif"], tools: [FFmpeg.tool],
+        settings: [ConverterSetting(id: "size", title: "GIF size", choices: [.init("small", "Small", "240p"), .init("medium", "Medium", "360p"), .init("large", "Large", "480p")],
+                                    usual: "medium", note: "For videos of up to one minute.")])
 
     static let longest: Double = 60
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let media = try Media(file, job: job), video = try media.needVideo()
         if let duration = media.duration, duration > Self.longest { throw ConversionError.tooLongForGIF }
-        // Its own best 256 colours; 12 pictures a second and 360 points high keep the size sensible.
-        let filter = "[0:V:0]fps=12,\(VideoSettings.filter(video, shortSide: 360, flags: "lanczos")),split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3[out]"
+        // Its own best 256 colours; 12 pictures a second and few pixels keep the size sensible.
+        let side = ["small": 240, "large": 480][job.setting("size")] ?? 360
+        let filter = "[0:V:0]fps=12,\(VideoSettings.filter(video, shortSide: side, flags: "lanczos")),split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3[out]"
         return try job.withTemporaryFolder { folder in
             let result = folder.appendingPathComponent("video.gif")
             // The limit also covers recordings that don't state their length.
@@ -71,14 +78,19 @@ struct CompressVideo: FileConverter {
     let info = ConverterInfo(
         id: "compress-video",
         option: .compress,
-        accepts: VideoTypes.all, produces: ["mp4"], tools: [FFmpeg.tool])
+        accepts: VideoTypes.all, produces: ["mp4"], tools: [FFmpeg.tool],
+        settings: [ConverterSetting(id: "quality", title: "Compress videos", choices: [
+            .init("smaller", "Smaller", "up to 720p"), .init("standard", "Standard", "up to 1080p"), .init("better", "Better", "1080p, sharper"),
+        ], usual: "standard")])
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let media = try Media(file, job: job), video = try media.needVideo()
+        // A lower "crf" is better and larger.
+        let (side, crf) = ["smaller": (720, "28"), "better": (1080, "22")][job.setting("quality")] ?? (1080, "26")
         return try job.withTemporaryFolder { folder in
             let result = folder.appendingPathComponent("video.mp4")
             try FFmpeg.make(result, from: media, VideoSettings.tracks + [
-                "-c:v", "libx264", "-preset", "medium", "-crf", "26", "-vf", VideoSettings.filter(video, shortSide: 1080),
+                "-c:v", "libx264", "-preset", "medium", "-crf", crf, "-vf", VideoSettings.filter(video, shortSide: side),
             ] + VideoSettings.sound(128) + VideoSettings.playable, job: job, saying: "Making the video smaller")
             try media.checkLength(of: result, job: job)
             return try SmallerVideo.save(result, original: media, job: job)

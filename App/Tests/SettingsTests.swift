@@ -1,6 +1,7 @@
 import AppKit
 import ConverterRegistry
 import ServiceManagement
+import SwiftUI
 import XCTest
 @testable import ConverterCore
 @testable import FileConverter
@@ -216,6 +217,52 @@ final class SettingsTests: XCTestCase {
         menu.menuNeedsUpdate(menu)
         XCTAssertLessThanOrEqual(menu.items.map(\.title.count).max() ?? 0, 36, "the menu got wide again")
         XCTAssertLessThan(item("Undo")!.title.count, 60)
+    }
+
+    func testConverterSettings() throws {
+        let model = model(), mp3 = try XCTUnwrap(catalog.options.first { $0.id == "mp3" })
+        let owned = try XCTUnwrap(model.settings(of: mp3, for: .sound).first)
+        XCTAssertEqual(model.settings(of: mp3, for: .video), [owned], "one converter, one setting")
+        XCTAssertEqual(owned.note, "Used for videos and sound.")
+        XCTAssertEqual(owned.choice(in: model.changes), "standard")
+        model.choose("best", for: owned)
+        XCTAssertEqual(owned.choice(in: model.changes), "best")
+        XCTAssertEqual(AppSettings(defaults).converterSettings, ["audio-to-mp3/quality": "best"])
+        model.choose("standard", for: owned)
+        XCTAssertEqual(AppSettings(defaults).converterSettings, [:], "only what differs is stored")
+        defaults.set(["audio-to-mp3/quality": 7, "other": "x"] as [String: Any], forKey: "ConverterSettings")
+        model.refresh()
+        XCTAssertEqual(owned.choice(in: model.changes), "standard", "damaged")
+        XCTAssertEqual(model.settings(of: .compress, for: .pdf).map(\.id), ["compress-pdf/quality"])
+        XCTAssertEqual(model.settings(of: .compress, for: .video).map(\.id), ["compress-video/quality"])
+        XCTAssertEqual(model.settings(of: .share, for: .pdf), [])
+    }
+
+    /// The box opens beside its choice. Unseen: the windows are see-through.
+    func testSettingBoxOpensBelowItsButton() throws {
+        _ = NSApplication.shared
+        guard let screen = NSScreen.main?.visibleFrame, screen.height > 700 else { throw XCTSkip("no screen") }
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+        let view = NSHostingView(rootView: SettingsView(model: model(), tab: .wheel, openBox: "photo/jpg"))
+        let window = NSWindow(contentRect: NSRect(x: screen.midX - 260, y: screen.maxY - 660, width: 520, height: 660), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.contentView = view
+        window.orderFrontRegardless()
+        defer { window.close() }
+        var box: NSWindow?
+        let limit = Date().addingTimeInterval(5)
+        while Date() < limit, box == nil || !box!.isVisible {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+            box = NSApp.windows.first { !before.contains(ObjectIdentifier($0)) && $0 !== window && $0.parent === window }
+            box?.alphaValue = 0
+        }
+        let frame = try XCTUnwrap(box, "it didn't open").frame
+        print("BOX \(frame) in \(window.frame)")
+        XCTAssertTrue(window.frame.insetBy(dx: -60, dy: -60).intersects(frame))
+        XCTAssertGreaterThan(frame.height, 120)
+        box?.close()
     }
 
     func testDownloadedProgramsCanBeRemoved() throws {

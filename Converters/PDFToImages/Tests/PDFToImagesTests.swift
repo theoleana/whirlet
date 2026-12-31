@@ -21,6 +21,16 @@ final class PDFToImagesTests: ConverterTestCase {
         }
     }
 
+    func testSharpnessSetting() throws {
+        let source = try save(makePDF(pages: ["one"]), "page.pdf")
+        for type in ["jpg", "png"] {
+            for (choice, width) in [("screen", 556), ("standard", 1111), ("print", 1667)] {  // 400 points wide.
+                let result = try output(source, option: type, settings: ["pdf-to-\(type)/sharpness": choice])
+                XCTAssertEqual(NSBitmapImageRep(data: try Data(contentsOf: result.url))?.pixelsWide, width, choice)
+            }
+        }
+    }
+
     func testRotatedAndCroppedPageExportsUprightAndFull() throws {
         // Left half red, right half blue; turned a quarter clockwise, red must end up on top.
         let data = NSMutableData()

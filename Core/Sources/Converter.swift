@@ -90,6 +90,46 @@ public struct WheelOption: Equatable, Sendable {
     public static let text = WheelOption(id: "text", title: "Text", symbol: "text.alignleft", order: 600, makes: "txt")
 }
 
+/// Something about a converter that the owner may change in Settings, such as the quality of MP3s. A few named choices, never a number to type.
+public struct ConverterSetting: Equatable, Sendable {
+    public struct Choice: Equatable, Sendable {
+        /// Lower-case and stable: it is stored.
+        public let id: String
+        /// One or two words, such as "Smaller".
+        public let title: String
+        /// What that means exactly, such as "128 kbps".
+        public let detail: String
+
+        public init(_ id: String, _ title: String, _ detail: String) {
+            self.id = id
+            self.title = title
+            self.detail = detail
+        }
+    }
+
+    /// Unique in its converter, lower-case and stable: it is stored.
+    public let id: String
+    /// Such as "MP3 quality".
+    public let title: String
+    /// Two to four, from small to large.
+    public let choices: [Choice]
+    /// The ID of the choice that counts until the owner picks another.
+    public let usual: String
+    /// A short sentence below the choices, if they need one.
+    public let note: String?
+
+    public init(id: String, title: String, choices: [Choice], usual: String, note: String? = nil) {
+        self.id = id
+        self.title = title
+        self.choices = choices
+        self.usual = usual
+        self.note = note
+    }
+
+    /// The stored choice, or the usual one if that is missing or no longer exists.
+    func valid(_ stored: String?) -> String { choices.contains { $0.id == stored } ? stored! : usual }
+}
+
 /// What a converter does. Plain facts only: the wheel, the checks and the documentation use them.
 public struct ConverterInfo: Sendable {
     /// Unique among all converters, such as "image-to-pdf".
@@ -109,9 +149,12 @@ public struct ConverterInfo: Sendable {
     public let suggestsSharing: Bool
     /// It asks about one file, such as where to sign, so it isn't offered for several at once.
     public let oneFileOnly: Bool
+    /// What the owner may change in Settings. Read the answer with `job.setting("…")`.
+    public let settings: [ConverterSetting]
 
     public init(id: String, option: WheelOption, accepts: [String], produces: [String], tools: [Tool] = [],
-                acceptsAnyFile: Bool = false, acceptsFolders: Bool = false, suggestsSharing: Bool = false, oneFileOnly: Bool = false) {
+                acceptsAnyFile: Bool = false, acceptsFolders: Bool = false, suggestsSharing: Bool = false, oneFileOnly: Bool = false,
+                settings: [ConverterSetting] = []) {
         self.id = id
         self.option = option
         self.accepts = accepts
@@ -121,6 +164,7 @@ public struct ConverterInfo: Sendable {
         self.acceptsFolders = acceptsFolders
         self.suggestsSharing = suggestsSharing
         self.oneFileOnly = oneFileOnly
+        self.settings = settings
     }
 
     /// True if it names this type of file.

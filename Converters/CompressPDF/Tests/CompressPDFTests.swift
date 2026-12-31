@@ -18,6 +18,15 @@ final class CompressPDFTests: ConverterTestCase {
         XCTAssertTrue(try text(result.url).contains("Still real text"))
     }
 
+    func testQualitySetting() throws {
+        let source = try save(makePDF(pages: ["Still real text"], picture: grainyPicture(1800)), "big.pdf")
+        func size(_ settings: [String: String]) throws -> Int { try Data(contentsOf: output(source, option: "compress", settings: settings).url).count }
+        let usual = try size([:]), smallest = try size(["compress-pdf/quality": "smallest"]), sharper = try size(["compress-pdf/quality": "sharper"])
+        XCTAssertEqual(try size(["compress-pdf/quality": "balanced"]), usual, accuracy: 100)
+        XCTAssertLessThan(Double(smallest), Double(usual) * 0.8)
+        XCTAssertGreaterThan(Double(sharper), Double(usual) * 1.2)
+    }
+
     func testCompressKeepsSeeThroughPictures() throws {
         // A see-through green picture on a red page: around its circle the page must stay red.
         let side = 1200

@@ -226,6 +226,57 @@ final class MediaTests: ConverterTestCase {
         expectFailure(.tooLongForGIF, try sample("long.mp4", seconds: 61, size: "64x36", h264), option: "gif")
     }
 
+    func testSoundSettings() throws {
+        // Noise, so that the bit rate is really used.
+        func noise(_ name: String, rate: Int = 48000, _ options: [String]) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            try tool(FFmpeg.tool.locate().path, ["-v", "error", "-f", "lavfi", "-i", "anoisesrc=duration=6:sample_rate=\(rate):amplitude=0.4", "-ac", "2"] + options + [url.path])
+            return url
+        }
+        func rate(_ file: URL, _ type: String, _ choice: String?) throws -> Double {
+            let result = try output(file, option: type, settings: choice.map { ["audio-to-\(type)/quality": $0] } ?? [:]).url
+            return Double(try bytes(result)) * 8 / 6000
+        }
+        let wav = try noise("a.wav", [])
+        XCTAssertEqual(try rate(wav, "mp3", "smaller"), 128, accuracy: 6)
+        XCTAssertEqual(try rate(wav, "mp3", "best"), 320, accuracy: 12)
+        XCTAssertEqual(try rate(wav, "mp3", "standard"), try rate(wav, "mp3", nil), accuracy: 0.5)
+        let rates = try ["smaller", "standard", "best"].map { try rate(wav, "m4a", $0) }
+        print("m4a rates \(rates)")
+        XCTAssertLessThan(rates[0], rates[1] * 0.85)
+        XCTAssertLessThan(rates[1], rates[2] * 0.9)
+        XCTAssertEqual(rates[1], try rate(wav, "m4a", nil), accuracy: 0.5)
+        // AAC stays as it is, unless a smaller file was asked for and it would really be smaller.
+        let large = try noise("large.mov", ["-c:a", "aac_at", "-b:a", "256k"]), small = try noise("small.mov", ["-c:a", "aac_at", "-b:a", "96k"])
+        XCTAssertEqual(try rate(large, "m4a", "best"), try rate(large, "m4a", nil), accuracy: 0.5)
+        XCTAssertLessThan(try rate(large, "m4a", "smaller"), try rate(large, "m4a", nil) * 0.7)
+        XCTAssertEqual(try rate(small, "m4a", "smaller"), try rate(small, "m4a", nil), accuracy: 0.5)
+        // Old recordings with few samples a second can't use every bit rate.
+        let old = try noise("old.wav", rate: 8000, ["-ac", "1"])
+        for type in ["mp3", "m4a"] { for choice in ["smaller", "best"] { XCTAssertGreaterThan(try rate(old, type, choice), 5) } }
+    }
+
+    func testVideoSettings() throws {
+        let clip = try sample("clip.mp4", h264)
+        for (choice, height) in [("small", 240), ("medium", 360), ("large", 360)] {  // Never larger than the video.
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(try output(clip, option: "gif", settings: ["video-to-gif/size": choice]).url as CFURL, nil))
+            XCTAssertEqual(CGImageSourceCreateImageAtIndex(source, 0, nil)?.height, height, choice)
+        }
+        let big = try sample("big.mov", seconds: 1, size: "2560x1440", ["-c:v", "libx264", "-crf", "8", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+        for (choice, height) in [("full", CGFloat(1440)), ("smaller", 1080)] {
+            XCTAssertEqual(try facts(output(big, option: "mp4", settings: ["video-to-mp4/size": choice]).url).size?.height, height, choice)
+        }
+        let gif = try XCTUnwrap(CGImageSourceCreateWithURL(try output(big, option: "gif", settings: ["video-to-gif/size": "large"]).url as CFURL, nil))
+        XCTAssertEqual(CGImageSourceCreateImageAtIndex(gif, 0, nil)?.height, 480)
+        let sizes = try [("smaller", CGFloat(720)), ("standard", 1080), ("better", 1080)].map { choice, height in
+            let result = try output(big, option: "compress", settings: ["compress-video/quality": choice]).url
+            XCTAssertEqual(try facts(result).size?.height, height, choice)
+            return try bytes(result)
+        }
+        XCTAssertEqual(sizes, sizes.sorted())
+        XCTAssertEqual(Set(sizes).count, 3)
+    }
+
     func testEveryAudioKind() throws {
         let video = try sample("talk.mp4", h264)
         for type in ["mp3", "m4a", "wav"] {
