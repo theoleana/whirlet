@@ -9,7 +9,8 @@ public let converters: [any Converter] = [Highlights()]
 struct Highlights: FileConverter {
     let info = ConverterInfo(
         id: "highlights",
-        option: WheelOption(id: "highlights", title: "Highlights", symbol: "highlighter", order: 370, failureTitle: "Couldn't get the highlights from {files}"),
+        option: WheelOption(id: "highlights", title: "Highlights", symbol: "highlighter", order: 370, failureTitle: "Couldn't get the highlights from {files}",
+                            group: WheelGroup(id: "extract", title: "Take out", symbol: "tray.and.arrow.up", order: 150)),
         accepts: ["pdf"], produces: ["md"])
 
     func convert(_ file: URL, job: Job) throws -> Output {

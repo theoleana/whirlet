@@ -10,7 +10,9 @@ struct PDFPictures: FileConverter {
     let info = ConverterInfo(
         id: "pdf-pictures",
         option: WheelOption(id: "pictures", title: "Pictures", symbol: "photo.on.rectangle.angled", order: 380,
-                            failureTitle: "Couldn't take the pictures out of {files}"),
+                            failureTitle: "Couldn't take the pictures out of {files}",
+                            // The same group as in Highlights. Convert has no room for more.
+                            group: WheelGroup(id: "extract", title: "Take out", symbol: "tray.and.arrow.up", order: 150)),
         accepts: ["pdf"], produces: ["jpg", "png"])
 
     func convert(_ file: URL, job: Job) throws -> Output {
