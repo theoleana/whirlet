@@ -72,6 +72,44 @@ final class CatalogTests: ConverterTestCase {
         XCTAssertThrowsError(try catalog.run(.pdf, on: files, job: cancelled)[0].outcome.get()) { XCTAssertEqual($0 as? ConversionError, .cancelled) }
     }
 
+    private struct Adjustable: FileConverter {
+        let info: ConverterInfo
+        init(_ id: String, _ option: WheelOption, _ accepts: [String], choices: [String] = ["low", "high"], usual: String = "high", count: Int = 1) {
+            let setting = ConverterSetting(id: "quality", title: "Quality", choices: choices.map { .init($0, $0, "") }, usual: usual, note: "A note.")
+            info = ConverterInfo(id: id, option: option, accepts: accepts, produces: ["x"], settings: Array(repeating: setting, count: count))
+        }
+        func convert(_ file: URL, job: Job) throws -> Output { Output(url: file, note: job.setting("quality")) }
+    }
+
+    func testEachConverterGetsItsOwnSetting() throws {
+        let catalog = Catalog([Adjustable("sound", small, ["mp3", "mov"]), Adjustable("pdf", small, ["pdf"]), Fake("plain", .pdf, ["doc"])])
+        XCTAssertEqual(catalog.problems(), [])
+        XCTAssertEqual(catalog.settings(of: small, for: .pdf).map(\.id), ["pdf/quality"])
+        XCTAssertEqual(catalog.settings(of: small, for: .pdf).first?.note, "A note.")
+        XCTAssertEqual(catalog.settings(of: small, for: .video).map(\.id), ["sound/quality"])
+        XCTAssertEqual(catalog.settings(of: small, for: .video).first?.note, "A note. Used for videos and sound.")
+        XCTAssertEqual(catalog.settings(of: small, for: .photo), [])
+        XCTAssertEqual(catalog.settings(of: .pdf, for: .document), [])
+        let files = try [write("x", "a.mp3"), write("x", "b.pdf")]
+        func notes(_ settings: [String: String]) throws -> [String?] {
+            let job = Job()
+            job.settings = settings
+            return try catalog.run(small, on: files, job: job).map { try $0.outcome.get().note }
+        }
+        XCTAssertEqual(try notes([:]), ["high", "high"])
+        XCTAssertEqual(try notes(["sound/quality": "low"]), ["low", "high"], "one converter's choice is not another's")
+        XCTAssertEqual(try notes(["sound/quality": "gone", "pdf/quality": "low"]), ["high", "low"], "a choice that no longer exists")
+    }
+
+    func testSettingMistakesAreReported() {
+        func problems(_ converter: Adjustable) -> String { Catalog([converter]).problems().joined() }
+        XCTAssertEqual(problems(Adjustable("a", small, ["a"])), "")
+        XCTAssertTrue(problems(Adjustable("a", small, ["a"], usual: "none")).contains("isn't one of its choices"))
+        XCTAssertTrue(problems(Adjustable("a", small, ["a"], choices: ["high"])).contains("2 to 4 choices"))
+        XCTAssertTrue(problems(Adjustable("a", small, ["a"], choices: ["high", "high"])).contains("different IDs"))
+        XCTAssertTrue(problems(Adjustable("a", small, ["a"], count: 2)).contains("two settings"))
+    }
+
     func testMistakesAreReported() {
         XCTAssertEqual(catalog.problems(), [])
         func problem(_ converters: [any Converter], _ words: String, line: UInt = #line) {

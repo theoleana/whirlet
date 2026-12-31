@@ -151,13 +151,47 @@ public final class AppSettings {
         set { defaults.set(newValue, forKey: "FolderKeys") }
     }
 
+    /// What the owner changed about converters, such as "audio-to-mp3/quality": "best". Only what differs from the usual.
+    public var converterSettings: [String: String] {
+        get { (defaults.dictionary(forKey: "ConverterSettings") ?? [:]).compactMapValues { $0 as? String } }
+        set { if newValue.isEmpty { defaults.removeObject(forKey: "ConverterSettings") } else { defaults.set(newValue, forKey: "ConverterSettings") } }
+    }
+
     func strings(_ key: String) -> [String] { (defaults.object(forKey: key) as? [Any] ?? []).compactMap { $0 as? String } }
     func store(_ strings: [String], _ key: String) { defaults.set(strings, forKey: key) }
 
     public func countUse(of option: WheelOption) { if countsUses { uses[option.id, default: 0] += 1 } }
 }
 
+/// A setting together with the converter that it belongs to.
+public struct OwnedSetting: Equatable, Identifiable {
+    /// What it is stored under, such as "audio-to-mp3/quality".
+    public let id: String
+    public let setting: ConverterSetting
+    /// The kinds of files that it is used for. The same converter may appear under several.
+    public let kinds: [FileKind]
+
+    public func choice(in stored: [String: String]) -> String { setting.valid(stored[id]) }
+
+    /// The words below the choices, or nil.
+    public var note: String? {
+        let shared = kinds.count > 1 ? "Used for \(ListFormatter.localizedString(byJoining: kinds.map(\.words)))." : nil
+        let words = [setting.note, shared].compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+}
+
 extension Catalog {
+    /// What can be changed about an option for one kind of file. "Compress" is another converter for PDFs than for videos.
+    public func settings(of option: WheelOption, for kind: FileKind) -> [OwnedSetting] {
+        func kinds(_ info: ConverterInfo) -> [FileKind] {
+            FileKind.allCases.filter { kind in info.accepts.contains { FileKind(type: $0) == kind } || (info.acceptsAnyFile && kind != .other) || (info.isBroad && kind == .other) }
+        }
+        return converters.map(\.info).filter { $0.option.id == option.id && kinds($0).contains(kind) }.flatMap { info in
+            info.settings.map { OwnedSetting(id: "\(info.id)/\($0.id)", setting: $0, kinds: kinds(info)) }
+        }
+    }
+
     /// Everything the wheel can offer, for each kind of file, in wheel order.
     public var choices: [(kind: FileKind, options: [WheelOption])] {
         let broad = Set(converters.map(\.info).filter(\.isBroad).map(\.option.id)), anyFile = Set(converters.map(\.info).filter(\.acceptsAnyFile).map(\.option.id))

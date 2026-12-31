@@ -18,13 +18,18 @@ struct ConvertPhoto: FileConverter {
     private let format: PhotoFormat
 
     init(id: String, option: WheelOption, format: PhotoFormat, skipping: [String]) {
-        info = ConverterInfo(id: id, option: option, accepts: ImagePDF.types.filter { !skipping.contains($0) }, produces: [format.rawValue])
+        info = ConverterInfo(id: id, option: option, accepts: ImagePDF.types.filter { !skipping.contains($0) }, produces: [format.rawValue], settings: format == .jpg ? [
+            ConverterSetting(id: "quality", title: "JPG quality", choices: [.init("smaller", "Smaller", "75%"), .init("high", "High", "92%"), .init("best", "Best", "100%")],
+                             usual: "high", note: "How much detail photos keep."),
+        ] : [])
         self.format = format
     }
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let photo = try Photo(file, format: format)
-        return Output(url: try job.save(photo.encoded(as: format, quality: 0.92, job: job), beside: file, type: format.rawValue))
+        // PNG never loses anything, so it has no such setting.
+        let choices = ["smaller": 0.75, "best": 1.0], quality = format == .jpg ? choices[job.setting("quality")] ?? 0.92 : 1
+        return Output(url: try job.save(photo.encoded(as: format, quality: quality, job: job), beside: file, type: format.rawValue))
     }
 }
 
@@ -43,12 +48,16 @@ struct ShrinkPhoto: FileConverter {
             option: WheelOption(id: "small-\(format.rawValue)", title: "Small \(format.title)", symbol: "photo.badge.arrow.down", order: order,
                                 failureTitle: "Couldn't make {files} smaller"),
             accepts: ImagePDF.types.filter { $0 != "gif" },  // It would lose its movement.
-            produces: [format.rawValue], tools: format == .webp ? [Photo.cwebp] : [])
+            produces: [format.rawValue], tools: format == .webp ? [Photo.cwebp] : [],
+            settings: [ConverterSetting(id: "size", title: "Small \(format.title) size", choices: [
+                .init("smaller", "Smaller", "up to 2000 pixels"), .init("standard", "Standard", "up to 4000 pixels"), .init("full", "Full", "all pixels"),
+            ], usual: "standard", note: "The longer side of the photo.")])
     }
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let photo = try Photo(file, format: format)
-        let smaller = try photo.scaled(toFit: Self.longestSide).encoded(as: format, quality: format.smallQuality, job: job)
+        let side = ["smaller": 2000, "full": .max][job.setting("size")] ?? Self.longestSide
+        let smaller = try photo.scaled(toFit: side).encoded(as: format, quality: format.smallQuality, job: job)
         return try PhotoResult.save(smaller, original: file, format: format, job: job)
     }
 }

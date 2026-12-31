@@ -11,6 +11,8 @@ struct PictureQuality {
     let quality: Double
 
     static let usual = PictureQuality(resolution: 150, quality: 0.75)
+    /// The other choices in Settings.
+    static let named = ["smallest": PictureQuality(resolution: 100, quality: 0.6), "sharper": PictureQuality(resolution: 200, quality: 0.8)]
 
     /// Re-encodes pictures as JPEG. Text, links and drawings stay as they are.
     /// (PDFKit's own "optimize images" options leave the pictures of an existing PDF untouched.)

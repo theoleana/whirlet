@@ -12,6 +12,7 @@ final class SettingsModel: ObservableObject {
     private let updates: Updates?
     let watchedChoices: [(kind: FileKind, options: [WheelOption])]
     private let programs: [Download]
+    private let catalog: Catalog
     /// Replaced by the app: true while files are being converted.
     var isWorking = { false }
     /// Programs that Whirlet downloaded.
@@ -46,6 +47,8 @@ final class SettingsModel: ObservableObject {
 
     @Published private(set) var theme = Theme.indigo
     @Published private(set) var starred: Set<String> = []
+    /// What was changed about converters.
+    @Published private(set) var changes: [String: String] = [:]
     @Published private(set) var countsUses = true
     /// Such as "⌃⌘W"; nil if it's off.
     @Published private(set) var shortcut: String?
@@ -62,6 +65,7 @@ final class SettingsModel: ObservableObject {
     init(catalog: Catalog, settings: AppSettings, login: LoginItem, signatures: SignatureStore? = nil, updates: Updates? = nil) {
         choices = catalog.choices
         programs = catalog.downloads
+        self.catalog = catalog
         watchedChoices = catalog.unattended
         self.settings = settings
         self.login = login
@@ -90,6 +94,7 @@ final class SettingsModel: ObservableObject {
         recentStyle = settings.recentFilesStyle
         folderKeys = settings.folderCombination
         starred = settings.starred
+        changes = settings.converterSettings
         theme = .chosen(in: settings)
         shortcut = readShortcut()
         countsUses = settings.countsUses
@@ -176,6 +181,14 @@ final class SettingsModel: ObservableObject {
 
     func star(_ option: WheelOption, _ isStarred: Bool) {
         if isStarred { settings.starred.insert(option.id) } else { settings.starred.remove(option.id) }
+        refresh()
+    }
+
+    func settings(of option: WheelOption, for kind: FileKind) -> [OwnedSetting] { catalog.settings(of: option, for: kind) }
+
+    /// Counts from the next drop on.
+    func choose(_ choice: String, for owned: OwnedSetting) {
+        settings.converterSettings[owned.id] = choice == owned.setting.usual ? nil : choice
         refresh()
     }
 
@@ -317,9 +330,12 @@ struct SettingsView: View {
         }
     }
     @State private var tab: Tab
+    /// The choice whose small box is open, such as "sound/mp3".
+    @State private var openBox: String?
 
-    init(model: SettingsModel, tab: Tab = .general) {
+    init(model: SettingsModel, tab: Tab = .general, openBox: String? = nil) {
         self.model = model
+        _openBox = State(initialValue: openBox)
         _tab = State(initialValue: tab)
     }
 
@@ -580,7 +596,7 @@ struct SettingsView: View {
             }
         }
         HStack {
-            caption("Click a choice to show or hide it. Click its star to put it first.")
+            caption("Click a choice to show or hide it. Click its star to put it first, or … to change how it works.")
             Spacer()
             Button("Show Everything") { model.showEverything() }.disabled(model.hidden.keys.isEmpty)
         }
@@ -615,6 +631,27 @@ struct SettingsView: View {
         .accessibilityValue(isShown ? "Shown" : "Hidden")
         .accessibilityAddTraits(isShown ? .isSelected : [])
         .overlay(alignment: .topTrailing) { star(option) }
+        .overlay(alignment: .topLeading) { more(option, kind) }
+    }
+
+    /// Only on choices that have something to change, also while they are hidden.
+    @ViewBuilder private func more(_ option: WheelOption, _ kind: FileKind) -> some View {
+        let settings = model.settings(of: option, for: kind), key = "\(kind.rawValue)/\(option.id)", isOpen = openBox == key
+        if !settings.isEmpty {
+            Button { openBox = isOpen ? nil : key } label: {
+                Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(isOpen ? AnyShapeStyle(Color(nsColor: Look.theme.letters)) : AnyShapeStyle(.primary))
+                    .frame(width: 24, height: 16)
+                    .background { if isOpen { Capsule().fill(Self.accent) } }
+                    .padding(4).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Change how it works")
+            .accessibilityLabel("Options of \(option.title) for \(kind.title)")
+            .popover(isPresented: Binding(get: { openBox == key }, set: { if !$0, openBox == key { openBox = nil } }), arrowEdge: .bottom) {
+                SettingBox(model: model, settings: settings)
+            }
+        }
     }
 
     private func star(_ option: WheelOption) -> some View {
@@ -674,6 +711,47 @@ struct SettingsView: View {
             Image(systemName: warning ? "exclamationmark.triangle.fill" : "info.circle").foregroundStyle(warning ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
         }
         .font(.callout).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The small box beside a choice: what can be changed about it.
+struct SettingBox: View {
+    @ObservedObject var model: SettingsModel
+    let settings: [OwnedSetting]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(settings) { owned in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(owned.setting.title).font(.system(size: 13, weight: .semibold)).padding(.leading, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                    ForEach(owned.setting.choices, id: \.id) { line($0, owned) }
+                    if let note = owned.note {
+                        Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 8).padding(.top, 6)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 14)
+        .frame(width: 250)
+    }
+
+    private func line(_ choice: ConverterSetting.Choice, _ owned: OwnedSetting) -> some View {
+        let isChosen = owned.choice(in: model.changes) == choice.id, accent = Color(nsColor: Look.accent)
+        return Button { model.choose(choice.id, for: owned) } label: {
+            HStack(spacing: 8) {
+                Circle().strokeBorder(isChosen ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary), lineWidth: isChosen ? 4.5 : 1).frame(width: 14, height: 14)
+                Text(choice.title).font(.system(size: 13, weight: isChosen ? .semibold : .regular))
+                Spacer(minLength: 8)
+                Text(choice.detail).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 8).frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(accent.opacity(isChosen ? 0.17 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(choice.title), \(choice.detail)")
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 

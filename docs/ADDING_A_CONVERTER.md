@@ -36,6 +36,21 @@ One folder can hold a family (see `PDFToImages`): put several converters in the 
 
 Throw a `ConversionError` in words the owner understands; it is shown as "movie.mov: *your words*". Add your own in your folder.
 
+## Something to change in Settings
+
+If people may want it another way, such as smaller or better, offer 2 to 4 named choices, from small to large. Settings then shows a "…" on
+the converter's choice by itself. The usual choice must do what the converter did before.
+
+```swift
+ConverterInfo(id: "audio-to-mp3", …, settings: [
+    ConverterSetting(id: "quality", title: "MP3 quality", choices: [.init("smaller", "Smaller", "128 kbps"), .init("standard", "Standard", "about 190 kbps")], usual: "standard"),
+])
+```
+
+`job.setting("quality")` gives the ID of the choice. IDs are stored, so never change them. In tests:
+`output(file, option: "mp3", settings: ["audio-to-mp3/quality": "smaller"])`. Test every choice.
+Ask with `input` instead if the answer differs from file to file.
+
 ## Wheel groups
 
 The wheel shows only what fits the dragged files. Up to 8 options share one ring. With more, it shows groups first, and pointing at one opens

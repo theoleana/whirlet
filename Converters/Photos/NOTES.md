@@ -1,7 +1,7 @@
 # Photos
 
-- **JPG, PNG**: other picture types at full size (JPG quality 0.92). HEIC to JPG is the main use.
-- **Small JPG, Small HEIC, Small WebP**: lower quality, and at most 4000 pixels on the longer side. Saved as "name compressed".
+- **JPG, PNG**: other picture types at full size (JPG quality 0.92, or 0.75 or 1 if chosen in Settings). HEIC to JPG is the main use.
+- **Small JPG, Small HEIC, Small WebP**: lower quality, and at most 4000 pixels on the longer side (2000 or all, if chosen in Settings). Saved as "name compressed".
 - **Size limit**: fits a photo under a number of bytes, first by quality, then by pixels. JPG, HEIC and WebP keep their type;
   others become JPG, or WebP if they are transparent.
 - **Cut out**: the subject on a transparent background, as PNG at full size. macOS finds the subject (Vision); without a clear one it says so.

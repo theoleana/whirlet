@@ -45,6 +45,8 @@ struct Media {
     var duration: Double?
     let video: Video?
     let audioCodec: String?
+    /// In kilobits a second, if the file says so.
+    let audioRate: Int?
     let hasCover: Bool
     let size: Int
 
@@ -63,7 +65,9 @@ struct Media {
         let streams = text.components(separatedBy: "\n").filter { $0.contains("Stream #0:") }
         let pictures = streams.filter { $0.contains(": Video: ") }
         hasCover = pictures.contains { $0.contains("(attached pic)") }
-        audioCodec = streams.lazy.compactMap { Self.match(#": Audio: (\w+)"#, $0)?[0] }.first { $0 != "none" }
+        let sound = streams.first { line in Self.match(#": Audio: (\w+)"#, line).map { $0[0] != "none" } ?? false }
+        audioCodec = sound.flatMap { Self.match(#": Audio: (\w+)"#, $0)?[0] }
+        audioRate = sound.flatMap { Self.match(#", (\d+) kb/s"#, $0)?[0] }.flatMap { Int($0) }
         video = pictures.first { !$0.contains("(attached pic)") }.flatMap { line in
             guard let codec = Self.match(#": Video: (\w+)"#, line)?[0], let size = Self.match(#", (\d+)x(\d+)"#, line) else { return nil }
             return Video(codec: codec, width: Int(size[0]) ?? 0, height: Int(size[1]) ?? 0,

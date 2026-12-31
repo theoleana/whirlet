@@ -388,6 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func start(_ option: WheelOption, on files: [URL], job: Job, near place: NSPoint, isWatched: Bool = false, downloading programs: [Download] = []) {
         job.destination = settings.saveFolder
+        job.settings = settings.converterSettings
         if !isWatched { settings.countUse(of: option) }
         let entry = RunningJob(job)
         let queue = queues[option.id] ?? DispatchQueue(label: "conversion \(option.id)", qos: .userInitiated)

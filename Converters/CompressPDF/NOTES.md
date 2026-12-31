@@ -1,6 +1,6 @@
 # CompressPDF
 
-- **Compress**: pictures become JPEGs of at most 150 dots per inch. Text, links and drawings stay as they are.
+- **Compress**: pictures become JPEGs of at most 150 dots per inch (100 or 200, if chosen in Settings). Text, links and drawings stay as they are.
 - **Size limit** (asks for a number of MB; 1 MB = 1,000,000 bytes): picks the best of eight picture qualities that fits. If none does,
   it says how small it can get and saves nothing. It never turns text into pictures.
 
