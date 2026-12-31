@@ -85,6 +85,32 @@ final class StepsTests: XCTestCase {
         XCTAssertEqual(PDFDocument(url: locked.url)?.unlock(withPassword: "made-up-9"), true)
     }
 
+    /// Make a scan searchable, compress it, move it to a folder; then Undo.
+    func testScanToFolderAndUndo() throws {
+        let place = folder.appendingPathComponent("Done"), scan = folder.appendingPathComponent("scan.pdf")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        let page = try XCTUnwrap(PDFDocument(url: pdf("typed.pdf", pages: 1))?.page(at: 0)), box = page.bounds(for: .mediaBox), side = 3
+        let canvas = try XCTUnwrap(CGContext(data: nil, width: Int(box.width) * side, height: Int(box.height) * side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        canvas.setFillColor(.white)
+        canvas.fill(CGRect(x: 0, y: 0, width: canvas.width, height: canvas.height))
+        canvas.scaleBy(x: CGFloat(side), y: CGFloat(side))
+        page.draw(with: .mediaBox, to: canvas)
+        var frame = box
+        let context = try XCTUnwrap(CGContext(scan as CFURL, mediaBox: &frame, nil))
+        context.beginPDFPage(nil)
+        context.draw(try XCTUnwrap(canvas.makeImage()), in: box)
+        context.endPDFPage()
+        context.closePDF()
+        XCTAssertEqual(PDFDocument(url: scan)?.string?.contains("Words"), false)
+
+        let before = try Data(contentsOf: scan), job = Job(), result = try run(make(["searchable", "compress"], ending: .init(folder: place)), [scan], job: job)
+        XCTAssertEqual(result.url, place.appendingPathComponent("scan.pdf"))
+        XCTAssertEqual(PDFDocument(url: result.url)?.string?.contains("Words on page 1"), true)
+        XCTAssertEqual(try Data(contentsOf: scan), before)
+        XCTAssertFalse(try XCTUnwrap(UndoRecord(job.saved)).undo { try FileManager.default.removeItem(at: $0) }.feedback.isFailure)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: place.path), [])
+    }
+
     /// Anything that needs a person must stay out. If this fails after a new kind of question was added to `InputRequest`,
     /// add it to `isPassword` there: otherwise it looks like a password here.
     func testWhatCanBeAStep() {
