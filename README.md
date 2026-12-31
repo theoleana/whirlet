@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/theoleana/whirlet/releases/latest"><img src="https://img.shields.io/badge/Download_for_Mac-3D5BFF?style=for-the-badge" alt="Download for Mac"></a>
+  <a href="https://theoleana.github.io/whirlet/"><img src="https://img.shields.io/badge/Try_the_wheel_in_your_browser-1B1F4B?style=for-the-badge" alt="Try the wheel in your browser"></a>
 </p>
 
 <p align="center">
