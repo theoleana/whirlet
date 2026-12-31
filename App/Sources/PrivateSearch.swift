@@ -26,6 +26,7 @@ enum PrivateSearch {
     private struct PageText {
         let index: Int
         let text: String
+        var isRecognised = false
         let areas: (NSRange) -> [PageArea]
     }
 
@@ -60,7 +61,10 @@ enum PrivateSearch {
             for area in areas where !items[key]!.areas.contains(area) { items[key]!.areas.append(area) }
         }
         for page in pages {
-            for match in PrivateDetails.find(in: page.text) { add(match.kind, (page.text as NSString).substring(with: match.range), page.areas(match.range)) }
+            for match in PrivateDetails.find(in: page.text) {
+                let range = page.isRecognised && [.phone, .card].contains(match.kind) ? wholeNumber(match.range, in: page.text as NSString) : match.range
+                add(match.kind, (page.text as NSString).substring(with: range), page.areas(range))
+            }
         }
         for name in items.values.filter({ $0.kind == .name }).map(\.text) {
             for page in pages { for range in PrivateDetails.places(of: name, in: page.text) { add(.name, name, page.areas(range)) } }
@@ -68,6 +72,14 @@ enum PrivateSearch {
         let place = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
         result.items = items.sorted { ($0.value.kind.rawValue, place[$0.key]!) < ($1.value.kind.rawValue, place[$1.key]!) }.map(\.value)
         return result
+    }
+
+    /// Beside Arabic or Hebrew, the groups of a number are often recognised in another order, as in "4567 123 50 971+". Then only some of
+    /// them look like a phone or card number, so this takes in all the groups that stand together. The letters beside them may have been
+    /// recognised as Latin ones, so it can't depend on those.
+    static func wholeNumber(_ range: NSRange, in text: NSString) -> NSRange {
+        guard let groups = try? NSRegularExpression(pattern: #"[+(]*\p{N}[\p{N}()+./-]*(?:[ ]+[+(]*\p{N}[\p{N}()+./-]*)*"#) else { return range }
+        return groups.matches(in: text as String, range: text.lineRange(for: range)).map(\.range).filter { NSIntersectionRange($0, range).length > 0 }.reduce(range, NSUnionRange)
     }
 
     /// One for each line, a little larger than the letters, so that no edge peeks out.
@@ -87,7 +99,7 @@ enum PrivateSearch {
             text += line.text + "\n"
         }
         guard !lines.isEmpty else { return nil }
-        return PageText(index: index, text: text) { wanted in
+        return PageText(index: index, text: text, isRecognised: true) { wanted in
             lines.compactMap { range, line in
                 let part = NSIntersectionRange(range, wanted)
                 guard part.length > 0, let inLine = Range(NSRange(location: part.location - range.location, length: part.length), in: line.text),

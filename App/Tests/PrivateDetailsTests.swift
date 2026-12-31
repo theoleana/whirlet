@@ -73,6 +73,15 @@ final class PrivateDetailsTests: ConverterTestCase {
         return data as Data
     }
 
+    /// As macOS recognises them beside Arabic and Hebrew.
+    func testTakesInTheWholeNumber() {
+        for (line, part, whole) in [("Phone 4567 123 50 971+ call me", "4567 123 50", "4567 123 50 971+"), ("Tel +44 20 7946 0958.", "20 7946 0958", "+44 20 7946 0958."),
+                                    ("Call 020 7946 0958 now", "020 7946 0958", "020 7946 0958")] {
+            let text = "12 34\n\(line)\n56 78" as NSString
+            XCTAssertEqual(text.substring(with: PrivateSearch.wholeNumber(text.range(of: part), in: text)), whole)
+        }
+    }
+
     func testPlacesOnThePage() throws {
         for rotation in [0, 90, 180, 270] {
             let document = PDFDocument(data: Self.letter(rotation: rotation))!, page = document.page(at: 0)!
