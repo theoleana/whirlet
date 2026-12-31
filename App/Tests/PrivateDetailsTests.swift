@@ -76,7 +76,8 @@ final class PrivateDetailsTests: ConverterTestCase {
     /// As macOS recognises them beside Arabic and Hebrew.
     func testTakesInTheWholeNumber() {
         for (line, part, whole) in [("Phone 4567 123 50 971+ call me", "4567 123 50", "4567 123 50 971+"), ("Tel +44 20 7946 0958.", "20 7946 0958", "+44 20 7946 0958."),
-                                    ("Call 020 7946 0958 now", "020 7946 0958", "020 7946 0958")] {
+                                    ("Call 020 7946 0958 now", "020 7946 0958", "020 7946 0958"),
+                                    ("020 7946 0958 12 450 3 1250 88", "020 7946 0958", "020 7946 0958 12 450"), ("4111 1111 1111 1111 04/29", "4111 1111 1111 1111", "4111 1111 1111 1111")] {
             let text = "12 34\n\(line)\n56 78" as NSString
             XCTAssertEqual(text.substring(with: PrivateSearch.wholeNumber(text.range(of: part), in: text)), whole)
         }

@@ -75,11 +75,28 @@ enum PrivateSearch {
     }
 
     /// Beside Arabic or Hebrew, the groups of a number are often recognised in another order, as in "4567 123 50 971+". Then only some of
-    /// them look like a phone or card number, so this takes in all the groups that stand together. The letters beside them may have been
-    /// recognised as Latin ones, so it can't depend on those.
+    /// them look like a phone or card number, so this takes in the groups beside them, on each side as many as could still belong to it,
+    /// and not a whole row of a table. The letters nearby may have been recognised as Latin ones, so it can't depend on those.
     static func wholeNumber(_ range: NSRange, in text: NSString) -> NSRange {
-        guard let groups = try? NSRegularExpression(pattern: #"[+(]*\p{N}[\p{N}()+./-]*(?:[ ]+[+(]*\p{N}[\p{N}()+./-]*)*"#) else { return range }
-        return groups.matches(in: text as String, range: text.lineRange(for: range)).map(\.range).filter { NSIntersectionRange($0, range).length > 0 }.reduce(range, NSUnionRange)
+        func groups(_ pattern: String, _ part: NSRange) -> [NSRange] {
+            (try? NSRegularExpression(pattern: pattern))?.matches(in: text as String, range: part).map(\.range) ?? []
+        }
+        func digits(_ part: NSRange) -> Int { text.substring(with: part).filter(\.isNumber).count }
+        let group = #"[+(]*\p{N}[\p{N}()+./-]*"#
+        // What touches it always belongs to it.
+        let core = groups(group, text.lineRange(for: range)).filter { NSIntersectionRange($0, range).length > 0 }.reduce(range, NSUnionRange)
+        guard let row = groups("\(group)(?:[ ]+\(group))*", text.lineRange(for: range)).first(where: { NSIntersectionRange($0, core).length > 0 }) else { return core }
+        let beside = groups(group, row).filter { NSIntersectionRange($0, core).length == 0 }
+        func taken(_ side: [NSRange]) -> NSRange {
+            var all = core, count = digits(core)
+            for next in side {
+                count += digits(next)
+                guard count <= 16 else { break }  // A card number. Phone numbers are shorter.
+                all = NSUnionRange(all, next)
+            }
+            return all
+        }
+        return NSUnionRange(taken(beside.filter { $0.location > core.location }), taken(beside.filter { $0.location < core.location }.reversed()))
     }
 
     /// One for each line, a little larger than the letters, so that no edge peeks out.
