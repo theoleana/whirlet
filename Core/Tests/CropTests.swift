@@ -56,6 +56,14 @@ final class CropTests: XCTestCase {
         same(picture.dragged(from: corner, to: CGPoint(x: 900, y: 160), shape: nil, smallest: 20), CGRect(x: 100, y: 100, width: 300, height: 60))
         same(picture.dragged(from: corner, to: CGPoint(x: 40, y: 99), shape: nil, smallest: 20), CGRect(x: 40, y: 80, width: 60, height: 20))
         same(picture.dragged(from: corner, to: CGPoint(x: 900, y: 900), shape: 1, smallest: 20), CGRect(x: 100, y: 100, width: 200, height: 200), 0.01)
+        for shape in [nil, 1, 3] as [Double?] {
+            for angle in [0.0, 20] {
+                let picture = CropGeometry(size: CGSize(width: 400, height: 300), angle: angle), edge = picture.largest(shape: shape)
+                let outwards = picture.dragged(from: CGPoint(x: edge.maxX, y: edge.maxY), to: CGPoint(x: 900, y: 900), shape: shape, smallest: 20)
+                XCTAssertGreaterThanOrEqual(min(outwards.width, outwards.height), 19.99, "never empty, also at the edge")
+                XCTAssertTrue(picture.contains(outwards))
+            }
+        }
         same(picture.placed(CGRect(x: 380, y: -20, width: 60, height: 40)), CGRect(x: 340, y: 0, width: 60, height: 40))
     }
 }

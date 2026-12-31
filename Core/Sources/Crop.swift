@@ -89,6 +89,24 @@ public struct CropGeometry: Equatable, Sendable {
         return abs(at.x) + reach.width <= size.width / 2 + tolerance && abs(at.y) + reach.height <= size.height / 2 + tolerance
     }
 
+    /// True if a frame of this size has no room to move.
+    public func isFilled(by rect: CGRect) -> Bool {
+        let need = reach(rect.size)
+        return size.width / 2 - need.width < 0.5 && size.height / 2 - need.height < 0.5
+    }
+
+    /// As far from one frame, which must be inside, towards another as the picture reaches.
+    public func reached(from inside: CGRect, to wanted: CGRect) -> CGRect {
+        func between(_ t: Double) -> CGRect {
+            CGRect(x: inside.minX + (wanted.minX - inside.minX) * t, y: inside.minY + (wanted.minY - inside.minY) * t, width: inside.width + (wanted.width - inside.width) * t, height: inside.height + (wanted.height - inside.height) * t)
+        }
+        if contains(wanted) { return wanted }
+        // The picture has no dents, so there is exactly one place where the frame starts to stick out.
+        var low = 0.0, high = 1.0
+        for _ in 0..<40 { let half = (low + high) / 2; if contains(between(half)) { low = half } else { high = half } }
+        return between(low)
+    }
+
     /// The nearest place inside the picture. The frame keeps its shape, and gets smaller only if there is no room for it anywhere.
     public func placed(_ rect: CGRect) -> CGRect {
         var frame = rect.size, need = reach(frame)
@@ -115,19 +133,16 @@ public struct CropGeometry: Equatable, Sendable {
         var width = max(abs(moved.x - fixed.x), smallest), height = max(abs(moved.y - fixed.y), smallest)
         if let shape { if width / height > shape { height = width / shape } else { width = height * shape } }
         func frame(_ w: Double, _ h: Double) -> CGRect { CGRect(x: right > 0 ? fixed.x : fixed.x - w, y: down > 0 ? fixed.y : fixed.y - h, width: w, height: h) }
+        let least = shape.map { CGSize(width: smallest * max($0, 1), height: smallest * max($0, 1) / $0) } ?? CGSize(width: smallest, height: smallest)
+        /// Right at the edge there may be no room in that direction.
+        func usable(_ r: CGRect) -> CGRect { r.width < least.width - 0.001 || r.height < least.height - 0.001 ? placed(frame(least.width, least.height)) : r }
         if shape == nil, angle == 0 {  // Each side stops by itself, so the frame slides along the edge.
             width = min(width, right > 0 ? size.width - fixed.x : fixed.x)
             height = min(height, down > 0 ? size.height - fixed.y : fixed.y)
-            return frame(max(width, 0), max(height, 0))
+            return usable(frame(max(width, 0), max(height, 0)))
         }
-        if contains(frame(width, height)) { return frame(width, height) }
-        // From the smallest frame towards the wanted one. The picture has no dents, so there is exactly one place where the frame starts to stick out.
-        let least = shape.map { CGSize(width: smallest * max($0, 1), height: smallest * max($0, 1) / $0) } ?? CGSize(width: smallest, height: smallest)
         let start = contains(frame(least.width, least.height)) ? least : .zero
-        func between(_ share: Double) -> CGRect { frame(start.width + (width - start.width) * share, start.height + (height - start.height) * share) }
-        var low = 0.0, high = 1.0
-        for _ in 0..<40 { let half = (low + high) / 2; if contains(between(half)) { low = half } else { high = half } }
-        return between(low)
+        return usable(reached(from: frame(start.width, start.height), to: frame(width, height)))
     }
 }
 
