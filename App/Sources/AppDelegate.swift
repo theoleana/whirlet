@@ -358,6 +358,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = FillWindow(request, filling, finish: finish)
             questions.append(window)
             window.ask(near: place)
+        } else if let crop = request.crop {
+            let window = CropWindow(request, crop, finish: finish)
+            questions.append(window)
+            window.ask(near: place)
         } else {
             let window = InputWindow(request, finish: finish)
             questions.append(window)

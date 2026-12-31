@@ -271,6 +271,18 @@ let size = try job.pictureSize()        // width and height in pixels, 1 to 2000
 If both sides are set, `size.fit` says what to do with another shape: `.crop` to fill, or `.border`. `original` is only shown; leave it out for
 several pictures. In tests: `pictureSize: PictureSize(width: 1080, height: 1350, fit: .border)`; `question([file])?.picture?.check(…)` tries your check.
 
+## Asking which part of a picture to keep
+
+```swift
+return .crop(of: files[0], size: size, length: seconds) { seconds, side in try picture(at: seconds, longestSide: side) }   // one photo or video
+let crop = try job.crop()               // crop.turn 0, 90, 180 or 270 and crop.angle -45 to 45, both clockwise; crop.rect
+guard crop.problem(in: size) == nil else { … }      // the file may have changed since
+```
+
+`size` is the picture as people see it, in pixels. Leave out `length` for a photo. The closure runs in the background. First turn by `turn`, then by `angle`
+around the middle, and then cut out `crop.frame(in: size)`, which is counted from the top left of the picture after `turn` and never leaves the picture.
+In tests: `crop: PictureCrop(turn: 90, angle: -2, rect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))` on `convert`, `run` and the others.
+
 ## Long jobs: progress and Cancel
 
 Everything has a Cancel button already. To show how far you are, report it. Call it as often as you like, from any thread:

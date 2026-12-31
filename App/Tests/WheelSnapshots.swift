@@ -135,6 +135,7 @@ final class WheelSnapshots: XCTestCase {
         }
         for name in [NSAppearance.Name.aqua, .darkAqua] { try capturePages(name, to: "\(folder)/pages-\(name == .aqua ? "light" : "dark").png") }
         for name in [NSAppearance.Name.aqua, .darkAqua] { try captureSuggestions(name, to: "\(folder)/suggestions-\(name == .aqua ? "light" : "dark").png") }
+        for name in [NSAppearance.Name.aqua, .darkAqua] { for isVideo in [false, true] { try captureCrop(name, isVideo: isVideo, to: "\(folder)/crop-\(isVideo ? "video" : "photo")-\(name == .aqua ? "light" : "dark").png") } }
         for name in [NSAppearance.Name.aqua, .darkAqua] { try captureAreas(name, to: "\(folder)/areas-\(name == .aqua ? "light" : "dark").png") }
         for name in [NSAppearance.Name.aqua, .darkAqua] { for step in ["pad", "place"] { try captureSignature(name, step, to: "\(folder)/signature-\(step)-\(name == .aqua ? "light" : "dark").png") } }
         // The settings, as they are at first and with everything that can need attention.
@@ -365,6 +366,7 @@ final class WheelSnapshots: XCTestCase {
     }
 
     private var pageWindows: [AnyObject] = []
+    private var crops: [CropWindow] = []
 
     private func captureAreas(_ name: NSAppearance.Name, to path: String) throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
@@ -437,6 +439,49 @@ final class WheelSnapshots: XCTestCase {
     }
 
     /// Moves the contents to a window that can be off the screen. The file must still be there while `prepare` runs.
+    private func captureCrop(_ name: NSAppearance.Name, isVideo: Bool, to path: String) throws {
+        let picture = Self.lake(), request = InputRequest.crop(of: URL(fileURLWithPath: isVideo ? "/sailing.mov" : "/lake.jpg"), hint: "Drag the corners, or drag the frame to move it. Your original stays as it is.",
+                                                               size: CGSize(width: isVideo ? 2400 : 3600, height: isVideo ? 1350 : 2400), length: isVideo ? 18.4 : nil) { _, _ in picture }
+        let crop = CropWindow(request, request.crop!) { _, _ in }
+        crops.append(crop)
+        wait { crop.canvas.picture != nil }
+        if isVideo {
+            crop.moment.doubleValue = 7
+            crop.momentChosen()
+            crop.shapes.onPick(.portrait)
+        } else {
+            crop.ruler.onTurn(-2, false)
+            let old = crop.canvas.model.frame
+            crop.canvas.model.setFrame(old.insetBy(dx: old.width * 0.08, dy: old.height * 0.08))
+            crop.canvas.onChange()
+        }
+        let content = crop.window.contentView!
+        crop.window.contentView = nil
+        let front = FloatingPanel(size: NSSize(width: 760, height: 740))
+        front.appearance = NSAppearance(named: name)
+        front.backgroundColor = .windowBackgroundColor
+        front.contentView = content
+        try capture(front, over: name == .aqua ? .light : .dark, to: path)
+    }
+
+    /// A made-up view: sky, hills, water and a sail.
+    private static func lake() -> CGImage {
+        let w = 1200.0, h = 800.0, context = CGContext(data: nil, width: Int(w), height: Int(h), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        func fill(_ r: Double, _ g: Double, _ b: Double, _ points: [(Double, Double)]) {
+            context.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1))
+            context.addLines(between: points.map { CGPoint(x: $0.0 * w, y: $0.1 * h) })
+            context.fillPath()
+        }
+        fill(0.66, 0.80, 0.87, [(0, 0), (1, 0), (1, 1), (0, 1)])
+        fill(0.54, 0.64, 0.68, [(0, 0.38), (0, 0.5), (0.2, 0.75), (0.4, 0.5), (0.58, 0.7), (0.8, 0.5), (1, 0.62), (1, 0.38)])
+        fill(0.30, 0.46, 0.40, [(0, 0.38), (0, 0.48), (0.3, 0.52), (0.6, 0.45), (1, 0.5), (1, 0.38)])
+        fill(0.36, 0.58, 0.66, [(0, 0), (1, 0), (1, 0.38), (0, 0.38)])
+        fill(0.98, 0.96, 0.93, [(0.47, 0.6), (0.47, 0.33), (0.4, 0.33)])
+        fill(0.90, 0.41, 0.29, [(0.48, 0.56), (0.48, 0.33), (0.54, 0.33)])
+        fill(0.17, 0.23, 0.27, [(0.39, 0.31), (0.55, 0.31), (0.525, 0.26), (0.415, 0.26)])
+        return context.makeImage()!
+    }
+
     private func show(_ window: MarkWindow, _ name: NSAppearance.Name, _ path: String, prepare: () -> Void) throws {
         wait { window.isUsable }
         prepare()

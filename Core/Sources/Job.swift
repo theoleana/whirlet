@@ -16,6 +16,7 @@ public final class Job {
     private let boxes: [PageArea]?
     private let signed: Signature?
     private let filled: Filling?
+    private let cut: PictureCrop?
 
     private var handler: ((JobProgress) -> Void)?
     private var file = 1, files = 1
@@ -32,7 +33,8 @@ public final class Job {
 
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
     public init(password: Secret? = nil, sizeLimit: Int? = nil, text: String? = nil, timeRange: TimeRange? = nil, pages: [PageChoice]? = nil,
-                choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil) {
+                choice: String? = nil, pictureSize: PictureSize? = nil, areas: [PageArea]? = nil, signature: Signature? = nil, filling: Filling? = nil,
+                crop: PictureCrop? = nil) {
         secret = password
         limit = sizeLimit
         times = timeRange
@@ -42,6 +44,7 @@ public final class Job {
         boxes = areas
         signed = signature
         filled = filling
+        cut = crop
         words = text.flatMap { try? TextQuestion.text(from: $0).get() }
     }
 
@@ -57,6 +60,7 @@ public final class Job {
         case .areas(let areas): self.init(areas: areas)
         case .signature(let signature): self.init(signature: signature)
         case .filling(let filling): self.init(filling: filling)
+        case .crop(let crop): self.init(crop: crop)
         case .agreed: self.init()
         }
     }
@@ -120,6 +124,13 @@ public final class Job {
     public func filling() throws -> Filling {
         guard let filled, filled.problem() == nil else { throw ConversionError.noFilling }
         return filled
+    }
+
+    /// The part to keep, and how far to turn the picture. Only for converters whose `input` asks for it.
+    /// If the file may have changed since, check it with `problem(in:)` against the picture's size.
+    public func crop() throws -> PictureCrop {
+        guard let cut, cut.problem() == nil else { throw ConversionError.noCrop }
+        return cut
     }
 
     /// The ID of what the owner chose in Settings for one of the converter's own `settings`, or else the usual choice.
