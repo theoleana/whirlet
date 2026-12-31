@@ -42,7 +42,7 @@ public struct FolderMove {
 
     public init(to folder: URL, keepsOriginal: Bool = false) { (self.folder, self.keepsOriginal) = (folder, keepsOriginal) }
 
-    private struct Problem: Error { let code: Int32 }
+    struct Problem: Error { let code: Int32 }
 
     /// Call it off the main thread. One failure never stops the others.
     public func run(_ files: [URL], job: Job = Job()) -> (feedback: Feedback, record: Undoable?) {
@@ -142,7 +142,7 @@ public struct FolderMove {
     }
 
     /// Throws EEXIST if the name is taken.
-    private func rename(_ item: URL, to target: URL, isFolder: Bool) throws {
+    func rename(_ item: URL, to target: URL, isFolder: Bool) throws {
         if !lacksExclusiveRename {
             if renamex_np(item.path, target.path, UInt32(RENAME_EXCL)) == 0 { return }
             guard errno == ENOTSUP || errno == EINVAL else { throw Problem(code: errno) }

@@ -206,7 +206,7 @@ final class WheelSnapshots: XCTestCase {
         guard let folder = given["SNAPSHOT_DIR"], given["FULL"] != nil else { throw XCTSkip("no FULL") }
         _ = NSApplication.shared
         defer { Look.theme = .indigo }
-        let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
+        let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share, .rename])
         for (label, names) in [("one", ["a.pdf"]), ("several", ["a.pdf", "b.pdf", "c.pdf"]), ("photo", ["a.jpg"]), ("photos", ["a.jpg", "b.heic"]),
                                ("mixed", ["a.jpg", "a.pdf"]), ("video", ["a.mov"]), ("recording", ["a.m4a"]), ("word", ["a.docx"]), ("folder", [""])] where ["all", label].contains(given["FULL"]) {
             let options = catalog.options(for: names.map { $0.isEmpty ? FileManager.default.temporaryDirectory : URL(fileURLWithPath: "/\($0)") })
@@ -238,7 +238,7 @@ final class WheelSnapshots: XCTestCase {
         guard let folder = given["SNAPSHOT_DIR"], given["BOXES"] != nil else { throw XCTSkip("no BOXES") }
         _ = NSApplication.shared
         defer { Look.theme = .indigo }
-        let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
+        let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share, .rename])
         for theme in [Theme.indigo, Theme.own("FFE600")] {
             Look.theme = theme
             for name in [NSAppearance.Name.aqua, .darkAqua] {
