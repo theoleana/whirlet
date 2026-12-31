@@ -242,7 +242,7 @@ extension Job {
 
     /// Runs `body` with a private temporary folder that is removed afterwards.
     public func withTemporaryFolder<T>(_ body: (URL) throws -> T) throws -> T {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("file-converter-\(UUID().uuidString)")
+        let folder = TemporaryFolder.new()
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch {
             throw ConversionError.cannotWrite(error.localizedDescription)
         }

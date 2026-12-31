@@ -19,8 +19,8 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
 
     private let html: Data
     private let folder: URL?
-    /// The renderer's own, and there until it is gone itself. If the folder disappears while printing starts, macOS sends the
-    /// page to the printer instead.
+    /// The renderer's own. If the folder disappears while printing starts, macOS sends the page to the printer instead, so it is
+    /// removed only when nothing is being printed: see `discard`.
     private let folderForOutput: URL
     private var output: URL { folderForOutput.appendingPathComponent("page.pdf") }
     /// Set if macOS ever turned saving into printing. Then nothing more is made until the app is opened again.
@@ -35,6 +35,7 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
     private var didStart = false
     /// macOS doesn't keep the object it reports to when printing is done, so it keeps itself until then, even after stop().
     private var untilPrinted: WebRenderer?
+    private var isDiscarded = false
 
     /// Waits for the result, so it must not be called on the main thread.
     public static func pdf(_ html: String, folder: URL?, landscape: Bool = false, job: Job) throws -> Data {
@@ -51,6 +52,8 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
             let renderer = DispatchQueue.main.sync {
                 WebRenderer(html: html, folder: folder, landscape: landscape, rulesFolder: temporary)
             }
+            // At once, and not only when macOS lets go of the renderer: what was printed may be private.
+            defer { DispatchQueue.main.sync { renderer.discard() } }
             DispatchQueue.main.async { renderer.start { succeeded = $0; done.signal() } }
             let inTime = done.wait(timeout: .now() + timeout) == .success
             DispatchQueue.main.sync { renderer.stop() }
@@ -64,12 +67,21 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
     private init(html: String, folder: URL?, landscape: Bool, rulesFolder: URL) {
         self.html = Data(html.utf8)
         self.folder = folder?.resolvingSymlinksInPath()
-        folderForOutput = FileManager.default.temporaryDirectory.appendingPathComponent("Whirlet page \(getpid()) \(UUID().uuidString)")
+        folderForOutput = TemporaryFolder.new()
         self.landscape = landscape
         self.rulesFolder = rulesFolder
     }
 
-    deinit { try? FileManager.default.removeItem(at: folderForOutput) }
+    deinit { removeOutput() }
+
+    private func removeOutput() { try? FileManager.default.removeItem(at: folderForOutput) }
+
+    /// The result was read or isn't wanted any more. If the page is still being printed, its folder goes right after that.
+    private func discard() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        isDiscarded = true
+        if untilPrinted == nil { removeOutput() }
+    }
 
     private func start(_ finish: @escaping (Bool) -> Void) {
         self.finish = finish
@@ -202,6 +214,7 @@ public final class WebRenderer: NSObject, WKNavigationDelegate, WKURLSchemeHandl
             end(success)
             if isStopped { close() }
             untilPrinted = nil
+            if isDiscarded { removeOutput() }
         }
     }
 }

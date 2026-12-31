@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = usesAtStart
+        DispatchQueue.global(qos: .utility).async { TemporaryFolder.removeAbandoned() }
         Look.theme = .chosen(in: settings)
         makeMenu()
         watcher.onOpen = { [weak self] in self?.openWheel() }
