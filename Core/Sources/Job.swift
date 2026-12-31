@@ -24,11 +24,14 @@ public final class Job {
 
     /// The folder the owner chose for all results; nil means beside each original. Set it before the job starts.
     public var destination: URL?
+    /// Never falls back to the folder beside the original. For work that isn't finished yet.
+    var savesOnlyInDestination = false
     /// What the owner changed about converters, as `AppSettings.converterSettings` has it. Set it before the job starts.
     public var settings: [String: String] = [:]
     /// The converter at work.
     var converter: ConverterInfo?
     private var items: [SavedItem] = []
+    private var copies: Set<String> = []
     private var usedDestination = false, missedDestination = false
 
     /// The user's answer to the converter's `input` request. `sizeLimit` is in bytes.
@@ -146,6 +149,8 @@ public final class Job {
 
     /// Everything this drop created, for Undo.
     public var saved: [SavedItem] { lock.withLock { items } }
+    /// For sharing: everything it created, but not the second copy of the same thing.
+    public var results: [URL] { lock.withLock { items.map(\.url).filter { !copies.contains($0.path) } } }
     /// True if the chosen folder couldn't be used.
     public var missedFolder: Bool { lock.withLock { missedDestination } }
     /// Where the results are, for the message, if the owner chose a folder.
@@ -159,6 +164,15 @@ public final class Job {
     }
 
     func remember(_ item: SavedItem?) { if let item { lock.withLock { items.append(item) } } }
+    func markAsCopy(_ url: URL) { lock.withLock { _ = copies.insert(url.path) } }
+    /// Removes what was saved after the first `count` items, because the rest of it failed. Only what is exactly as it was just saved.
+    func takeBack(after count: Int) {
+        let made = lock.withLock { () -> [SavedItem] in
+            defer { items.removeSubrange(min(count, items.count)...) }
+            return Array(items.dropFirst(count))
+        }
+        made.filter(\.isUntouched).forEach { try? FileManager.default.removeItem(at: $0.url) }
+    }
     func remember(usedDestination used: Bool) { lock.withLock { if used { usedDestination = true } else { missedDestination = true } } }
 
     // MARK: Progress

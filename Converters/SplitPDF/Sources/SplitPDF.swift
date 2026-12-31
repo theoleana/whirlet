@@ -36,6 +36,6 @@ struct SplitPDF: FileConverter {
 }
 
 extension ConversionError {
-    static let onlyOnePage = ConversionError("it only has one page")
-    static func fitsInOne(_ pages: Int) -> ConversionError { ConversionError("it has no more than \(pages) pages, and Settings puts \(pages) in each file") }
+    static let onlyOnePage = ConversionError.nothingToDo("it only has one page")
+    static func fitsInOne(_ pages: Int) -> ConversionError { .nothingToDo("it has no more than \(pages) pages, and Settings puts \(pages) in each file") }
 }

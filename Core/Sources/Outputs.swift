@@ -187,7 +187,7 @@ extension Job {
                     let item = try save(destination)
                     remember(usedDestination: true)
                     return item
-                } catch is SaveProblem {
+                } catch is SaveProblem where !savesOnlyInDestination {
                     let item = try save(folder)
                     remember(usedDestination: false)
                     return item

@@ -156,7 +156,9 @@ final class CleanForSharingTests: ConverterTestCase {
         XCTAssertFalse(String(decoding: parts["word/_rels/document.xml.rels"]!, as: UTF8.self).contains("customXml"))
         let note = try XCTUnwrap(result.words)
         for words in ["names", "company", "dates", "edit history", "location", "2 comments", "tracked changes", "hidden text"] { XCTAssertTrue(note.contains(words), "\(words): \(note)") }
-        expectFailure(ConversionError("it has no hidden details to remove, but it does have 2 comments, tracked changes, with the old wording and hidden text"), result.url)
+        // Combined steps go on after this, so the warning has to travel with it.
+        expectFailure(.nothingToDo("it has no hidden details to remove, but it does have 2 comments, tracked changes, with the old wording and hidden text",
+                                   stillInside: ["2 comments", "tracked changes, with the old wording", "hidden text"]), result.url)
     }
 
     func testANameInTheTextIsMentioned() throws {

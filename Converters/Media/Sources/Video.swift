@@ -190,7 +190,7 @@ enum SmallerVideo {
 
 extension ConversionError {
     static let tooLongForGIF = ConversionError("it's longer than a minute, which is too long for a GIF, so trim it first")
-    static let videoAlreadySmall = ConversionError("it's already about as small as it gets, so nothing was saved")
-    static let videoFits = ConversionError("it's already under that size, so nothing was saved")
+    static let videoAlreadySmall = ConversionError.nothingToDo("it's already about as small as it gets, so nothing was saved")
+    static let videoFits = ConversionError.nothingToDo("it's already under that size, so nothing was saved")
     static let videoLimitTooSmall = ConversionError("it's too long to fit in that size, so try a higher limit or trim it first")
 }

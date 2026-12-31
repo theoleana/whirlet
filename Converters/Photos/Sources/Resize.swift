@@ -52,5 +52,5 @@ struct ResizePhoto: FileConverter {
 
 extension ConversionError {
     static let photoTooBig = ConversionError("the result would be too big")
-    static let photoHasThatSize = ConversionError("it already has that size, so nothing was saved")
+    static let photoHasThatSize = ConversionError.nothingToDo("it already has that size, so nothing was saved")
 }

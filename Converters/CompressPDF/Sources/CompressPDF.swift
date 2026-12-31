@@ -29,5 +29,5 @@ struct CompressPDF: FileConverter {
 }
 
 extension ConversionError {
-    static let alreadySmall = ConversionError("it's already about as small as it gets, so nothing was saved")
+    static let alreadySmall = ConversionError.nothingToDo("it's already about as small as it gets, so nothing was saved")
 }

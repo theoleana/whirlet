@@ -75,5 +75,5 @@ private final class DarkenedPage: PDFPage {
 }
 
 extension ConversionError {
-    static let nothingToDarken = ConversionError("its pages are dark already, or they are photos, which keep their colours")
+    static let nothingToDarken = ConversionError.nothingToDo("its pages are dark already, or they are photos, which keep their colours")
 }

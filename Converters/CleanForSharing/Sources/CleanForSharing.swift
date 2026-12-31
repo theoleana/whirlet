@@ -27,7 +27,7 @@ struct CleanForSharing: FileConverter {
         var result = try clean(data)
         if result.showsName(in: file.baseName) { result.left.append("a removed name in the file's own name") }
         guard !result.removed.isEmpty else {
-            throw result.left.isEmpty ? ConversionError.alreadyClean : ConversionError("it has no hidden details to remove, but it does have \(list(result.left))")
+            throw result.left.isEmpty ? ConversionError.alreadyClean : ConversionError.nothingToDo("it has no hidden details to remove, but it does have \(list(result.left))", stillInside: result.left)
         }
         // This is about privacy, so clean the result once more: there must be nothing left to find.
         guard try clean(result.data).removed.isEmpty else { throw ConversionError.staysUnclean }
@@ -113,7 +113,7 @@ func withoutFolders(_ text: String) -> String? {
 }
 
 extension ConversionError {
-    static let alreadyClean = ConversionError("I found no hidden details in it, so nothing was saved")
+    static let alreadyClean = ConversionError.nothingToDo("I found no hidden details in it, so nothing was saved")
     static let staysUnclean = ConversionError("I couldn't be sure that all hidden details were gone, so nothing was saved")
     static let signed = ConversionError("it has a digital signature, which cleaning would break")
 }

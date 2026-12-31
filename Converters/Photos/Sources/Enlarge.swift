@@ -63,7 +63,7 @@ struct EnlargePhoto: FileConverter {
 }
 
 extension ConversionError {
-    static let largeAlready = ConversionError("it's already large; this works up to 13 megapixels")
+    static let largeAlready = ConversionError.nothingToDo("it's already large; this works up to 13 megapixels")
     static let tooLargeFor4x = ConversionError("it's too large for 4x, which works up to 4 megapixels, so try 2x")
     static let enlargeFailed = ConversionError("this Mac couldn't enlarge it")
 }

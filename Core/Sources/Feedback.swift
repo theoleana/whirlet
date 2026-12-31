@@ -37,10 +37,14 @@ public struct Feedback: Equatable {
             }
         }
 
-        if results.contains(where: { if case .failure(.cancelled) = $0.outcome { return true } else { return false } }) {
+        if results.contains(where: { if case .failure(let error) = $0.outcome { return error.isStop } else { return false } }) {
             let names = saved.map(\.url.lastPathComponent)
             let kept = names.isEmpty ? "Nothing was saved." : names.count == 1 ? "\(names[0]) was already finished." : "\(names.count) files were already finished."
-            self.init(title: "Stopped", details: [kept] + (names.isEmpty ? [] : [place].compactMap { $0 }), warnings: Self.warnings(saved))
+            // Combined steps say which one it was.
+            let during = results.compactMap { result in
+                if case .failure(let error) = result.outcome, error.isStop, error != .cancelled { return "\(result.source.lastPathComponent): \(error.message)" } else { return nil }
+            }
+            self.init(title: "Stopped", details: Array(during.prefix(3)) + [kept] + (names.isEmpty ? [] : [place].compactMap { $0 }), warnings: Self.warnings(saved))
             return
         }
 
