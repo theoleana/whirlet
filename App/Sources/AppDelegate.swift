@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var textReader = TextReaderCare(settings)
     private var settingsWindow: SettingsWindow?
     private let spareMemory = SpareMemory()
+    private lazy var screenshots = Screenshots(settings)
     /// The most recent drop that saved something. Forgotten when the app quits.
     private var lastDrop: Undoable?
     /// What the most recent drop made, for sharing. Never from the watched folder.
@@ -210,15 +211,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         message.orderOut(nil)
         FolderWindow.prepare()
         wheelPanel.wheel.drag.copies = settings.recentFilesCopy
-        wheelPanel.offer(withBin(folders), files: settings.recentFilesStyle)
+        wheelPanel.offer(withBin(folders + (settings.offersScreenshot ? [.screenshot] : [])), files: settings.recentFilesStyle)
         wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
             self?.shortcuts.wheelClosed()
             if let folder = option.flatMap(FavouriteFolders.folder) { self?.open(folder, near: place) }
             if option?.isBin == true { self?.openBin(near: place) }
+            if option == .screenshot { self?.takeScreenshot(near: place) }
         }
         if settings.binPlace == .below { wheelPanel.offerBin() }  // For a recent file that is dragged out.
         shortcuts.wheelOpened { [weak self] in self?.wheelPanel.letGo(at: $0) }
         wheelPanel.fadeIn()
+    }
+
+    private func takeScreenshot(near place: NSPoint) {
+        screenshots.onAsk = { [weak self] in self?.ask($0, near: place, then: $1) }
+        screenshots.onMessage = { [weak self] in self?.message.show($0, symbol: $1, near: $2, for: $0.isFailure ? 8 : 2.5) }
+        screenshots.onSave = { [weak self] work, spot in self?.carry("Saving the screenshot…", near: spot, work: work) }
+        screenshots.onDone = { [weak self] in self?.spareMemory.handBack() }
+        screenshots.begin()
     }
 
     private func open(_ folder: URL, near place: NSPoint) {
@@ -527,6 +537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.share(self.lastResult.filter { FileManager.default.fileExists(atPath: $0.path) }, warnings: self.lastWarnings, near: Self.corner)
         }
+        menu.onScreenshot = { [weak self] in self?.takeScreenshot(near: Self.corner) }
         menu.onShowRunning = { [weak self] in self?.showRunning() }
         if let updates { menu.onUpdate = { updates.check() } }
         menu.onSettings = { [weak self] in self?.openSettings() }
