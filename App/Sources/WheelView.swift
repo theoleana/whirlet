@@ -21,6 +21,7 @@ final class WheelView: NSView {
     private var radius: CGFloat
     private(set) var tracker: WheelTracker
     var highlighted: WheelGeometry.Hit { tracker.hit }
+    var glassRadius: CGFloat { radius }
     /// The wheel opens under the pointer, so resting on Cancel only means something after having been elsewhere.
     private var hasLeftHub = false
     var isCancelling: Bool { hasLeftHub && tracker.hit == .hub }
@@ -54,6 +55,10 @@ final class WheelView: NSView {
     private var pressed: (place: Int, at: CGPoint)?
     /// The keyboard went outwards before the files were there.
     private var entersFiles = false
+    /// The glass grew, shrank or moved.
+    var onResize: (() -> Void)?
+    /// Looks at each key first. True if it was for the open apps beside the wheel.
+    var takesKey: ((NSEvent) -> Bool)?
 
     init(segments: [WheelOption], favourites: Set<String> = []) {
         tracker = WheelTracker(WheelMenu(segments, favourites: favourites))
@@ -116,6 +121,7 @@ final class WheelView: NSView {
         groupGlass.isHidden = !hasGroups
         glass.isHidden = hasGroups && radius <= inner  // Nothing of it could be seen.
         needsDisplay = true
+        onResize?()
     }
 
     private func updateFaces() {
@@ -324,6 +330,7 @@ final class WheelView: NSView {
 
     override func keyDown(with event: NSEvent) {
         guard isChoosing else { return super.keyDown(with: event) }
+        if takesKey?(event) == true { return }
         let isRightToLeft = userInterfaceLayoutDirection == .rightToLeft
         if tracker.style == .list, let file = tracker.file {
             switch event.keyCode {

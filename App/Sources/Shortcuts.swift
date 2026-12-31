@@ -36,8 +36,8 @@ final class Shortcuts {
 
     // MARK: Which keys
 
-    /// Only while there are favourite folders, so that the keys stay free for other apps otherwise.
-    private var folderKeys: KeyCombination? { settings.favouriteFolders.isEmpty ? nil : settings.folderCombination }
+    /// Only while the wheel has something to show, so that the keys stay free for other apps otherwise.
+    private var folderKeys: KeyCombination? { settings.hasFolderWheel ? settings.folderCombination : nil }
 
     /// The same keys do both. That includes the ones that macOS has for the files: once they are the folders' too, they come here first.
     private var isShared: Bool { folderKeys.map { $0 == settings.fileCombination || $0.words == serviceWords() } ?? false }

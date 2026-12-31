@@ -37,6 +37,8 @@ final class SettingsModel: ObservableObject {
     /// The paths of those that get a copy.
     @Published private(set) var copying: Set<String> = []
     @Published private(set) var binPlace = BinPlace.below
+    @Published private(set) var appsPlace = OpenAppsPlace.off
+    @Published private(set) var copiedResult = CopiedResult.file
     @Published private(set) var recentStyle = RecentFilesStyle.ring
     @Published private(set) var recentCopies = false
     @Published private(set) var folderKeys: KeyCombination?
@@ -111,6 +113,8 @@ final class SettingsModel: ObservableObject {
         }
         copying = settings.foldersThatCopy
         binPlace = settings.binPlace
+        appsPlace = settings.openAppsPlace
+        copiedResult = settings.copiedResult
         recentStyle = settings.recentFilesStyle
         recentCopies = settings.recentFilesCopy
         folderKeys = settings.folderCombination
@@ -265,6 +269,20 @@ final class SettingsModel: ObservableObject {
         refresh()
     }
 
+    func setAppsPlace(_ place: OpenAppsPlace) {
+        settings.openAppsPlace = place
+        onFavouritesChange()  // Without folders, the shortcut is only in use for the apps.
+        refresh()
+    }
+
+    func setCopiedResult(_ result: CopiedResult) {
+        settings.copiedResult = result
+        refresh()
+    }
+
+    /// The folder wheel has something to show.
+    var hasFolderWheel: Bool { !favourites.isEmpty || appsPlace != .off }
+
     func removeFavourite(_ folder: URL) { useFavourites(settings.favouriteFolders.filter { $0.path != folder.path }) }
 
     /// Puts the folder with this path where `place` is now.
@@ -320,7 +338,7 @@ final class SettingsModel: ObservableObject {
     }
 
     /// The same keys open the folders and the wheel for files.
-    var isOneForBoth: Bool { !favourites.isEmpty && folderKeys != nil && (folderKeys == fileKeys || folderKeys?.words == shortcut) }
+    var isOneForBoth: Bool { hasFolderWheel && folderKeys != nil && (folderKeys == fileKeys || folderKeys?.words == shortcut) }
 
     func stopRecording() {
         guard isRecording else { return }
@@ -514,6 +532,13 @@ struct SettingsView: View {
                 }
             } else {
                 Button("Add a Folder…") { model.addFavourite() }.disabled(model.favourites.count >= FavouriteFolders.limit)
+            }
+            Divider()
+            row("Open apps", "Shown with your folders. Click one to go to it.") {
+                Picker("Open apps", selection: Binding(get: { model.appsPlace }, set: { model.setAppsPlace($0) })) { ForEach(OpenAppsPlace.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    .labelsHidden().fixedSize()
+            }
+            if model.hasFolderWheel {
                 Divider()
                 row("Open the folder wheel", model.recording == .folders ? "Press the new keys. Escape cancels, Delete turns it off." : "Works in any app, with no file.") {
                     keys(.folders, model.folderKeys?.words ?? "Off", "Change the shortcut for the folder wheel")
@@ -522,9 +547,16 @@ struct SettingsView: View {
                 if model.areFolderKeysTaken, let keys = model.folderKeys { note("Another app uses \(keys.words), so it doesn't open the folders. Change it here or there.", warning: true) }
                 if model.isOneForBoth { note(Self.both, warning: false) }
                 Divider()
-                row("Let go to open", "Hold the shortcut, point at a folder and let go. After a quick tap, click a folder instead.") {
+                row("Let go to open", "Hold the shortcut, point at a folder or an app and let go. After a quick tap, click it instead.") {
                     Toggle("Let go to open", isOn: Binding(get: { model.letGoOpens }, set: model.useLetGo)).labelsHidden()
                 }
+                Divider()
+                row("What you copied", copiedWords) {
+                    Picker("What you copied", selection: Binding(get: { model.copiedResult }, set: { model.setCopiedResult($0) })) { ForEach(CopiedResult.allCases, id: \.self) { Text($0.title).tag($0) } }
+                        .labelsHidden().fixedSize()
+                }
+            }
+            if !model.favourites.isEmpty {
                 Divider()
                 row("Recent files", "Rest on a folder to see its newest files.") {
                     Picker("Recent files", selection: Binding(get: { model.recentStyle }, set: { model.setRecentStyle($0) })) { ForEach(RecentFilesStyle.allCases, id: \.self) { Text($0.title).tag($0) } }
@@ -548,6 +580,14 @@ struct SettingsView: View {
             }
         }
         if !model.favourites.isEmpty { caption("Move: the file leaves where it was. Copy: the original stays where it is. Click a folder on the wheel to open it. Drag them here to change the order. Up to \(FavouriteFolders.limit).") }
+    }
+
+    private var copiedWords: String {
+        switch model.copiedResult {
+        case .file: "Copy a picture or text, then choose Copied on the wheel. The result is saved."
+        case .paste: "Copy a picture or text, then choose Copied on the wheel. The result replaces it, and no file is saved."
+        case .off: "Copied pictures and text aren't on the wheel."
+        }
     }
 
     private var binWords: String {
@@ -866,13 +906,16 @@ final class SettingsWindow: NSWindow {
     /// It has closed and isn't needed any more: let go of it, because it takes a good deal of memory. The next one opens in the same place.
     var onClose = {}
     private static var last: (tab: SettingsView.Tab, frame: NSRect)?
+    private static var first = SettingsView.Tab.general
+    /// The next one opens with this tab.
+    static func start(at tab: SettingsView.Tab) { if last == nil { first = tab } else { last?.tab = tab } }
 
     init(model: SettingsModel) {
         self.model = model
         super.init(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         title = "\(Build.name) Settings"
         isReleasedWhenClosed = false
-        let view = NSHostingView(rootView: SettingsView(model: model, tab: Self.last?.tab ?? .general))
+        let view = NSHostingView(rootView: SettingsView(model: model, tab: Self.last?.tab ?? Self.first))
         view.sizingOptions = []  // The window decides, and the content scrolls.
         Look.dress(self, view)
         setContentSize(NSSize(width: Self.width, height: min(660, (NSScreen.main?.visibleFrame.height ?? 700) - 60)))

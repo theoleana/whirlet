@@ -60,6 +60,20 @@ another folder. If you'd rather read full names and dates, choose a list beside 
 A file you drag to another folder is moved, as in Finder, and apps such as Mail get a copy. If the original should always stay, choose **Copy** for
 **Drag a recent file out** in Settings.
 
+### Your open apps
+
+The apps you have open appear below the wheel. Click one to go to it, or hold the shortcut, point at it and let go, just as with a folder. In Settings
+you can put them beside the wheel instead, or turn them off.
+
+### Use what you copied
+
+Copy a picture or some text in any app, open the folder wheel and choose **Copied**. The usual wheel opens for it, so you can turn a copied picture into
+a PDF or read its text without saving it first. The result is saved in Downloads, or in the folder you chose for results, and **Copy It** makes it ready to
+paste. If you'd rather have it ready to paste straight away, with no file saved, choose that in Settings.
+
+Whirlet reads what you copied only when you choose **Copied**, and macOS may ask you first. Until then it only checks whether there is a picture or text.
+Passwords copied from apps that mark them as private are left out.
+
 ### Drop a file on a folder, or in the Bin
 
 <picture>
