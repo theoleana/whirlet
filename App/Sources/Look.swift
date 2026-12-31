@@ -271,6 +271,10 @@ final class ProgressRing: NSView {
 
 /// A round sign beside a message: green when it worked, orange when it didn't.
 final class Badge: NSView {
+    /// Instead of a symbol: the app's own icon, read from the app itself, because macOS may still remember an older one.
+    static let logo = "logo"
+    static let icon = Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap(NSImage.init) ?? MenuBarIcon.image(isWorking: false, isDevelopment: false)
+
     private let symbol: String, colors: [NSColor], letters: NSColor
 
     init(_ symbol: String, isFailure: Bool) {
@@ -285,6 +289,8 @@ final class Badge: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: 38, height: 38) }
 
     override func draw(_ dirtyRect: NSRect) {
+        // The icon has a margin of its own.
+        if symbol == Self.logo { return Self.icon.draw(in: bounds.insetBy(dx: -4, dy: -4)) }
         Look.gradient(colors, in: NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)))
         guard let icon = Look.icon(symbol, 16, .bold, letters) else { return }
         icon.draw(in: NSRect(x: bounds.midX - icon.size.width / 2, y: bounds.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height))

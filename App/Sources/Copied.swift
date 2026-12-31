@@ -4,7 +4,7 @@ import ConverterCore
 /// A picture or text that was copied in any app, written to a private folder so that the converters can use it like any file.
 /// The folder goes as soon as nobody holds on to this any more. If the app is stopped before that, it goes at the next start.
 final class CopiedItem {
-    enum Kind { case picture, text }
+    enum Kind { case picture, text, files }
 
     let file: URL
     /// Such as "1280 × 800", or how the text begins.
@@ -23,8 +23,10 @@ final class CopiedItem {
     /// Only looks at which types there are, never at what was copied, so macOS has no reason to ask and nothing is read by accident.
     static func kind(_ types: [NSPasteboard.PasteboardType]?) -> Kind? {
         guard let types else { return nil }
-        // Password apps mark what they copy, and files have the ordinary wheel.
-        guard !types.contains(where: { ["org.nspasteboard.ConcealedType", "NSFilenamesPboardType", "com.apple.pasteboard.promised-file-url"].contains($0.rawValue) || $0 == .fileURL }) else { return nil }
+        // Password apps mark what they copy, and a promised file doesn't exist yet.
+        guard !types.contains(where: { ["org.nspasteboard.ConcealedType", "com.apple.pasteboard.promised-file-url"].contains($0.rawValue) }) else { return nil }
+        // Finder adds the name as text and the icon as a picture.
+        if types.contains(where: { $0 == .fileURL || $0.rawValue == "NSFilenamesPboardType" }) { return .files }
         let hasText = types.contains(.string), hasPicture = types.contains { [.png, .tiff, jpeg].contains($0) }
         // Word and Excel add a picture of the text. Browsers add the address of a picture, but never formatted text.
         if hasText, !hasPicture || types.contains(.rtf) { return .text }
@@ -33,11 +35,18 @@ final class CopiedItem {
 
     private static let jpeg = NSPasteboard.PasteboardType("public.jpeg")
 
-    /// Nil if there is nothing usable or macOS doesn't allow it. macOS may ask first, so not on the main thread.
+    /// The files that were copied in Finder, as long as they are still there. Like `init`, not on the main thread.
+    static func files(from pasteboard: NSPasteboard) -> [URL] {
+        guard kind(pasteboard.types) == .files else { return [] }
+        return WheelView.files(on: pasteboard).filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// Nil for files, or if there is nothing usable or macOS doesn't allow it. macOS may ask first, so not on the main thread.
     init?(from pasteboard: NSPasteboard) {
         guard let kind = Self.kind(pasteboard.types) else { return nil }
         let data: Data, name: String
         switch kind {
+        case .files: return nil
         case .text:
             guard let text = pasteboard.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             (data, name, picture) = (Data(text.utf8), "Copied text.txt", nil)
@@ -106,8 +115,8 @@ final class CopiedLabel: FloatingPanel {
         return NSPoint(x: min(max(wheel.x - size.width / 2, area.minX), area.maxX - size.width), y: y)
     }
 
-    func show(_ item: CopiedItem, wheel: NSPoint, fullRadius: CGFloat, inside area: NSRect) {
-        (label.title, label.words, label.picture) = (item.title, item.words, item.picture)
+    func show(_ title: String, _ words: String, _ picture: NSImage?, wheel: NSPoint, fullRadius: CGFloat, inside area: NSRect) {
+        (label.title, label.words, label.picture) = (title, words, picture)
         label.needsDisplay = true
         setFrameOrigin(Self.place(wheel: wheel, fullRadius: fullRadius, inside: area))
         orderFrontRegardless()

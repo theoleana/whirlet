@@ -37,7 +37,9 @@ final class CopiedTests: XCTestCase {
         XCTAssertEqual(kind([.tiff]), .picture)
         XCTAssertEqual(kind([.png, .html, .string]), .picture, "from a browser")
         XCTAssertEqual(kind([.rtf, .string, .tiff]), .text, "from Word or Excel")
-        XCTAssertNil(kind([.fileURL, .string, .tiff]), "a file from Finder")
+        XCTAssertEqual(kind([.fileURL, .string, .tiff]), .files, "from Finder")
+        XCTAssertNil(kind([.fileURL, .init("org.nspasteboard.ConcealedType")]))
+        XCTAssertNil(kind([.fileURL, .init("com.apple.pasteboard.promised-file-url")]))
         XCTAssertNil(kind([.string, .init("org.nspasteboard.ConcealedType")]), "a password")
         XCTAssertNil(kind([.pdf]))
         XCTAssertNil(CopiedItem.kind(nil))
@@ -119,6 +121,53 @@ final class CopiedTests: XCTestCase {
         XCTAssertEqual(try saved(), ["Copied picture.pdf", "Copied picture.png"], "without the question about moving")
         XCTAssertFalse(settings.knowsAboutMoving)
         XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(held?.file.path)))
+    }
+
+    /// The folder wheel itself, for each kind of thing that can be copied.
+    func testCopiedIsOnTheFolderWheel() throws {
+        let settings = AppSettings(defaults), app = AppDelegate(defaults), place = folder.appendingPathComponent("Favourite", isDirectory: true), file = folder.appendingPathComponent("From Finder.txt")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        try Data("made up".utf8).write(to: file)
+        settings.favouriteFolders = [place]
+        settings.countsUses = false
+        app.clipboard = board
+        defer { app.wheelPanel.cancelChoice(); app.copiedLabel.disappear() }
+        func offered() -> [WheelOption] {
+            app.chooseFolder()
+            defer { app.wheelPanel.cancelChoice() }
+            return app.wheelPanel.wheel.tracker.menu.slices.compactMap { if case .option(let option) = $0 { option } else { nil } }
+        }
+        board.clearContents()
+        XCTAssertFalse(offered().contains(.copied))
+        put([(.string, Data("words".utf8))])
+        XCTAssertTrue(offered().contains(.copied))
+        put([(.tiff, try picture(.tiff)), (.html, Data("<img>".utf8))])
+        XCTAssertTrue(offered().contains(.copied))
+        board.clearContents()
+        board.writeObjects([file as NSURL])
+        XCTAssertTrue(offered().contains(.copied), "a file from Finder")
+        XCTAssertNil(CopiedItem(from: board))
+        XCTAssertEqual(CopiedItem.files(from: board).map(\.lastPathComponent), ["From Finder.txt"])
+
+        // Screenshot is with the apps, and on the wheel only without them.
+        XCTAssertFalse(offered().contains(.screenshot))
+        app.chooseFolder()
+        XCTAssertEqual(app.wheelPanel.apps.row.apps.last, .screenshot)
+        app.wheelPanel.cancelChoice()
+        settings.openAppsPlace = .off
+        XCTAssertTrue(offered().contains(.screenshot))
+
+        // A copied file goes to a favourite folder as a copy, although dropped files are moved there.
+        app.chooseFolder()
+        app.wheelPanel.wheel.onChoose(.copied)
+        let end = Date().addingTimeInterval(10)
+        while Date() < end, !app.copiedLabel.isVisible { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        XCTAssertTrue(app.wheelPanel.isChoosing)
+        app.wheelPanel.wheel.onChoose(FavouriteFolders.options([place])[0])
+        while Date() < end, app.isWorking || app.lastDrop == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: place.appendingPathComponent("From Finder.txt").path))
+        XCTAssertFalse(app.copiedLabel.isVisible)
     }
 
     /// Steps that end in a folder really save something, also when results are only pasted. Then Undo has to know.

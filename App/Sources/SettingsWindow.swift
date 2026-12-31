@@ -576,7 +576,7 @@ struct SettingsView: View {
                         .labelsHidden().fixedSize()
                 }
                 Divider()
-                row("Screenshot", "After your folders. Select part of the screen, then copy its text, save it or drag it out.") {
+                row("Screenshot", "\(model.appsPlace == .off ? "After your folders" : "With your open apps"). Select part of the screen, then copy its text, save it or drag it out.") {
                     Toggle("Screenshot on the folder wheel", isOn: Binding(get: { model.offersScreenshot }, set: model.offerScreenshot)).labelsHidden()
                 }
             }
@@ -608,9 +608,9 @@ struct SettingsView: View {
 
     private var copiedWords: String {
         switch model.copiedResult {
-        case .file: "Copy a picture or text, then choose Copied on the wheel. The result is saved."
-        case .paste: "Copy a picture or text, then choose Copied on the wheel. The result replaces it, and no file is saved."
-        case .off: "Copied pictures and text aren't on the wheel."
+        case .file: "Copy a picture, text or files, then choose Copied on the wheel. The result is saved."
+        case .paste: "Copy a picture or text, then choose Copied on the wheel. The result replaces it, and no file is saved. For copied files, it is saved."
+        case .off: "What you copied isn't on the wheel."
         }
     }
 

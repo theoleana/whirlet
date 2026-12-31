@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// With the owner's own options; made again when those change in Settings.
     private lazy var catalog = Catalog(ConverterRegistry.allConverters, extras: [.share, .rename]).with(settings.combinedOptions)
     private let watcher = DragWatcher()
-    private let wheelPanel = WheelPanel(segments: [])
+    let wheelPanel = WheelPanel(segments: [])
     private let message = MessagePanel()
     /// A long video doesn't hold up a photo, but the same converter never runs twice at once.
     private let line = WorkLine()
@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastWarnings: [String] = []
     private let shareSheet: ShareSheet = SystemShareSheet()
     private var isUndoing = false
-    private let copiedLabel = CopiedLabel()
+    let copiedLabel = CopiedLabel()
     /// Kept while its files may still be pasted or shared.
     private(set) var lastCopied: CopiedItem?
     private var quitWhenDone = false
@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wheelPanel.onOpenFile = { [weak self] in self?.open($0) }
         wheelPanel.onOpenApp = { [weak self] app in
             let place = NSEvent.mouseLocation
+            if app == .screenshot { self?.takeScreenshot(near: place); return }
             OpenApp.bringForward(app) {
                 self?.message.show(Feedback(title: "Couldn't open \(app.name)", details: ["Open it from the Dock instead."], isFailure: true), symbol: "questionmark.app", near: place, for: 5)
             }
@@ -201,7 +202,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Selected in Finder, then the keyboard shortcut or a right-click: the wheel opens for clicks and keys.
     private func chooseForSelected(_ files: [URL]) {
-        let place = NSEvent.mouseLocation, hidden = settings.hidden, ranking = ranking
+        choose(for: files, near: NSEvent.mouseLocation, isCopied: false)
+    }
+
+    /// With `isCopied`, the files were copied in Finder: then they are never moved, and there is no bin.
+    private func choose(for files: [URL], near place: NSPoint, isCopied: Bool) {
+        let hidden = settings.hidden, ranking = ranking
         openCount += 1
         message.orderOut(nil)
         guard !files.isEmpty else {
@@ -212,17 +218,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !options.isEmpty else {
             return message.show(Feedback(title: "Can't convert this", details: [], isFailure: true), symbol: "nosign", near: place, for: 4)
         }
-        wheelPanel.offer(withBin(options), favourites: ranking.starred)
+        wheelPanel.offer(isCopied ? options : withBin(options), favourites: ranking.starred)
         wheelPanel.choose(near: place) { [weak self] option in
-            if let option { self?.convert(files, with: option, near: place) }
+            self?.copiedLabel.disappear()
+            guard let self, let option else { return }
+            if isCopied, let folder = FavouriteFolders.folder(option) {
+                self.carry("Copying to \(folder.lastPathComponent)…", near: place) { FolderMove(to: folder, keepsOriginal: true).run(files, job: $0) }
+            } else { self.convert(files, with: option, near: place) }
         }
+        if isCopied { label(files.count == 1 ? "Copied file" : "\(files.count) copied files", files.map(\.lastPathComponent).joined(separator: ", "), NSWorkspace.shared.icon(forFile: files[0].path)) }
         wheelPanel.fadeIn()
     }
 
     // MARK: Favourite folders
 
     /// The shortcut was pressed: the wheel shows the favourite folders, and the chosen one opens in Finder. Pressed again, it closes.
-    private func chooseFolder() {
+    func chooseFolder() {
         guard !wheelPanel.isDraggingOut else { return }  // A recent file is still on its way out of the wheel.
         if wheelPanel.isChoosing { return wheelPanel.cancelChoice() }
         let place = NSEvent.mouseLocation
@@ -231,7 +242,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FolderWindow.prepare()
         wheelPanel.wheel.drag.copies = settings.recentFilesCopy
         let copied = settings.copiedResult != .off && CopiedItem.kind(clipboard.types) != nil ? [WheelOption.copied] : []
-        let choices = folders + copied + (settings.offersScreenshot ? [.screenshot] : [])
+        // Screenshot is with the open apps, or on the wheel if they are off.
+        let hasApps = settings.openAppsPlace != .off
+        let choices = folders + copied + (settings.offersScreenshot && !hasApps ? [.screenshot] : [])
         // Without folders, one slice would be the whole wheel.
         wheelPanel.offer(folders.isEmpty && choices.count < 2 ? choices + [.addFolders] : withBin(choices), files: settings.recentFilesStyle)
         wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
@@ -245,20 +258,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.binPlace == .below { wheelPanel.offerBin() }  // For a recent file that is dragged out.
         shortcuts.wheelOpened { [weak self] in self?.wheelPanel.letGo(at: $0) }
         wheelPanel.fadeIn()
-        if settings.openAppsPlace != .off { wheelPanel.offer(apps: OpenApp.all(), isBeside: settings.openAppsPlace == .beside) }
+        if hasApps { wheelPanel.offer(apps: OpenApp.all() + (settings.offersScreenshot ? [.screenshot] : []), isBeside: settings.openAppsPlace == .beside) }
     }
 
     // MARK: What was copied
 
-    /// Opens the ordinary wheel for the picture or text that was copied last. This is the only place where the app reads it.
+    /// Opens the ordinary wheel for the picture, text or files that were copied last. This is the only place where the app reads it.
     private func chooseForCopied(near place: NSPoint) {
         openCount += 1
         let current = openCount
         // macOS may ask the owner first.
         DispatchQueue.global(qos: .userInitiated).async { [clipboard] in
-            let item = CopiedItem(from: clipboard)
+            let files = CopiedItem.files(from: clipboard), item = CopiedItem(from: clipboard)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.openCount == current else { return }
+                if !files.isEmpty { return self.choose(for: files, near: place, isCopied: true) }
                 guard let item else {
                     return self.message.show(Feedback(title: "Couldn't use what you copied", details: ["Copy it again and try once more. If macOS asked and you said no, allow \(Build.name) in System Settings, under Privacy & Security, Paste from Other Apps."], isFailure: true),
                                              symbol: "doc.on.clipboard", near: place, for: 8)
@@ -277,8 +291,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.copiedLabel.disappear()
             if let option { self?.convert([item.file], with: option, near: place, copied: item) }
         }
-        copiedLabel.show(item, wheel: NSPoint(x: wheelPanel.frame.midX, y: wheelPanel.frame.midY), fullRadius: wheelPanel.wheel.tracker.fullRadius, inside: (wheelPanel.screen ?? NSScreen.main)?.visibleFrame ?? wheelPanel.frame)
+        label(item.title, item.words, item.picture)
         wheelPanel.fadeIn()
+    }
+
+    /// Says above the wheel what it is for.
+    private func label(_ title: String, _ words: String, _ picture: NSImage?) {
+        copiedLabel.show(title, words, picture, wheel: NSPoint(x: wheelPanel.frame.midX, y: wheelPanel.frame.midY), fullRadius: wheelPanel.wheel.tracker.fullRadius, inside: (wheelPanel.screen ?? NSScreen.main)?.visibleFrame ?? wheelPanel.frame)
     }
 
     /// The copied thing itself, as a file in a favourite folder.
@@ -617,7 +636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Feedback(title: "\(Build.name) is running", details: [
                 "Drag a file, hold \(Build.key), and drop it on what you want. To quit, use the icon in the menu bar.",
             ]),
-            symbol: "arrow.triangle.2.circlepath.circle.fill", near: NSPoint(x: area.maxX, y: area.maxY), for: 6)
+            symbol: Badge.logo, near: NSPoint(x: area.maxX, y: area.maxY), for: 6)
     }
 
     private func makeMenu() {

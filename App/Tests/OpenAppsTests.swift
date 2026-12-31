@@ -100,6 +100,11 @@ final class OpenAppsTests: XCTestCase {
         XCTAssertEqual(OpenAppsPanel.place(row, wheel: NSPoint(x: 700, y: 400), radius: 130, on: .below, inside: area), NSPoint(x: 527, y: 176))
     }
 
+    func testScreenshotIsNotCutOff() {
+        let width = NSAttributedString(string: OpenApp.screenshot.name, attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium)]).size().width
+        XCTAssertLessThan(width, OpenAppsView.cell)
+    }
+
     func testRealApps() {
         let apps = OpenApp.all()
         XCTAssertLessThanOrEqual(apps.count, OpenApp.limit)

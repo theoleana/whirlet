@@ -63,7 +63,7 @@ A file you drag to another folder is moved, as in Finder, and apps such as Mail 
 ### Your open apps
 
 The apps you have open appear below the wheel. Click one to go to it, or hold the shortcut, point at it and let go, just as with a folder. In Settings
-you can put them beside the wheel instead, or turn them off.
+you can put them beside the wheel instead, or turn them off. **Screenshot** is after the apps, or on the wheel if the apps are off.
 
 ### Use what you copied
 
@@ -71,7 +71,9 @@ Copy a picture or some text in any app, open the folder wheel and choose **Copie
 a PDF or read its text without saving it first. The result is saved in Downloads, or in the folder you chose for results, and **Copy It** makes it ready to
 paste. If you'd rather have it ready to paste straight away, with no file saved, choose that in Settings.
 
-Whirlet reads what you copied only when you choose **Copied**, and macOS may ask you first. Until then it only checks whether there is a picture or text.
+Files that you copied in Finder work too, like files that you drop: the results are saved as usual. A favourite folder gets a copy, so the originals stay.
+
+Whirlet reads what you copied only when you choose **Copied**, and macOS may ask you first. Until then it only checks whether there is a picture, text or files.
 Passwords copied from apps that mark them as private are left out.
 
 ### Drop a file on a folder, or in the Bin

@@ -3,11 +3,16 @@ import ConverterCore
 
 /// An app that is open now. The list is made when the folder wheel opens and dropped when it closes; nothing watches apps in between.
 struct OpenApp: Equatable {
-    static let limit = 16
+    /// With Screenshot, that makes two full lines.
+    static let limit = 15
+    /// Not an app: a button after them.
+    static let screenshot = OpenApp(name: WheelOption.screenshot.title, url: URL(fileURLWithPath: "/"), icon: NSImage(), symbol: WheelOption.screenshot.symbol)
 
     let name: String
     let url: URL
     let icon: NSImage
+    /// Drawn instead of the icon.
+    var symbol: String?
 
     /// Those that have a place in the Dock, in the order in which they were opened, so that each stays where it was.
     static func all() -> [OpenApp] {
@@ -161,8 +166,20 @@ final class OpenAppsView: NSView {
                 Look.accent.setFill()
                 NSBezierPath(roundedRect: cell.insetBy(dx: 1, dy: 1), xRadius: 16, yRadius: 16).fill()
             }
-            app.icon.draw(in: NSRect(x: cell.midX - 19, y: cell.minY + 22, width: 38, height: 38), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
-            Look.drawLine(app.name, size: 11, weight: .medium, isChosen ? Look.theme.letters : .labelColor, in: NSRect(x: cell.minX + 4, y: cell.minY + 5, width: cell.width - 8, height: 15), .center, shortened: .byTruncatingTail)
+            let box = NSRect(x: cell.midX - 19, y: cell.minY + 22, width: 38, height: 38)
+            if let symbol = app.symbol {
+                // A line and an outlined circle, so that it doesn't look like one more app.
+                Look.hairline.setFill()
+                if place > 0, columns == 1 { NSRect(x: cell.minX + 12, y: cell.maxY - 0.5, width: cell.width - 24, height: 1).fill(using: .sourceOver) }
+                if place % columns > 0 { NSRect(x: cell.minX - 0.5, y: cell.minY + 12, width: 1, height: cell.height - 24).fill(using: .sourceOver) }
+                let circle = NSBezierPath(ovalIn: box.insetBy(dx: 2, dy: 2)), ink = isChosen ? Look.theme.letters : NSColor.labelColor
+                Look.card.setFill()
+                if !isChosen { circle.fill() }
+                ink.withAlphaComponent(isChosen ? 0.8 : 0.3).setStroke()
+                circle.stroke()
+                if let icon = Look.icon(symbol, 16, .medium, ink) { icon.draw(in: NSRect(x: box.midX - icon.size.width / 2, y: box.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height)) }
+            } else { app.icon.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue]) }
+            Look.drawLine(app.name, size: 11, weight: .medium, isChosen ? Look.theme.letters : .labelColor, in: cell.insetBy(dx: app.symbol == nil ? 4 : 0, dy: 0).divided(atDistance: 20, from: .minYEdge).slice.divided(atDistance: 5, from: .minYEdge).remainder, .center, shortened: .byTruncatingTail)
         }
         (Look.isContrastWanted ? NSColor.labelColor : NSColor(white: 1, alpha: isDark ? 0.28 : 0.75)).setStroke()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.corner - 0.5, yRadius: Self.corner - 0.5).stroke()
