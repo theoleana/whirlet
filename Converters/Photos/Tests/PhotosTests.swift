@@ -208,6 +208,43 @@ final class PhotosTests: ConverterTestCase {
         expectFailure(.noSubject, try photo("wall.png", .png, plain.makeImage()!), option: "cut-out")
     }
 
+    func testCutOutSettings() throws {
+        let file = try photo("ball.heic", .heic, ball())
+        func cut(_ background: String, _ edges: String) throws -> CGImage { try read(output(file, option: "cut-out", settings: ["cut-out/background": background, "cut-out/edges": edges]).url).image }
+        let white = try cut("white", "whole")
+        XCTAssertEqual([white.width, white.height], [800, 600])
+        assertColour(white, 0.05, 0.05, [255, 255, 255, 255])
+        XCTAssertLessThan(colour(white, 0.5, 0.5)[2], 200, "the ball is still there")
+        let trimmed = try cut("clear", "trimmed"), box = try XCTUnwrap(CutOut.subject(in: cut("clear", "whole")))
+        XCTAssertEqual([trimmed.width, trimmed.height], [Int(box.width), Int(box.height)])
+        XCTAssertLessThan(trimmed.width, 700); XCTAssertGreaterThan(trimmed.width, 100)
+        assertColour(trimmed, 0.01, 0.01, [0, 0, 0, 0])
+        for (x, y) in [(0.5, 0.03), (0.5, 0.97), (0.03, 0.5), (0.97, 0.5)] { XCTAssertGreaterThan(colour(trimmed, x, y)[3], 100, "the ball touches every edge") }
+        let both = try cut("white", "trimmed")
+        XCTAssertEqual(both.width, trimmed.width)
+        assertColour(both, 0.01, 0.01, [255, 255, 255, 255])
+    }
+
+    func testJoinGaps() throws {
+        let files = [try photo("a.png", .png, plain(200, 100, 1, 0, 0)), try photo("b.png", .png, plain(200, 100, 0, 0, 1))]
+        func joined(_ layout: String, _ gap: String) throws -> CGImage {
+            let job = Job(choice: layout)
+            job.settings = ["join-photos/gap": gap]
+            return try read(XCTUnwrap(run(files, option: "join-photos", job: job).first).outcome.get().url).image
+        }
+        let long = try joined("long", "wide"), wide = try joined("wide", "small"), grid = try joined("grid", "wide")
+        XCTAssertEqual([long.width, long.height], [200, 216])
+        assertColour(long, 0.5, 0.5, [255, 255, 255, 255])
+        assertColour(long, 0.5, 0.2, [255, 0, 0, 255]); assertColour(long, 0.5, 0.8, [0, 0, 255, 255])
+        XCTAssertEqual([wide.width, wide.height], [403, 100])
+        XCTAssertEqual([grid.width, grid.height], [416, 100])
+        for layout in [JoinPhotos.Layout.long, .wide, .grid] {
+            let plan = JoinPhotos.plan(Array(repeating: CGSize(width: 4032, height: 3024), count: 100), layout, gap: 0.08)
+            XCTAssertLessThanOrEqual(max(plan.size.width, plan.size.height), 30_200)
+            XCTAssertTrue(plan.boxes.allSatisfy { CGRect(origin: .zero, size: plan.size).contains($0) })
+        }
+    }
+
     func testNoLocationChangesNothingElse() throws {
         for (ext, type) in [("jpg", UTType.jpeg), ("heic", .heic), ("png", .png), ("tiff", .tiff)] {
             let file = try photo("trip.\(ext)", type, grainyPicture(200), orientation: 6)

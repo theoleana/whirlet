@@ -32,6 +32,45 @@ final class PDFStampTests: ConverterTestCase {
         }
     }
 
+    func testNumberSettings() throws {
+        let file = try save(makePDF(pages: (1...12).map { "Words \($0)a" }), "a.pdf")
+        func numbered(_ settings: [String: String]) throws -> PDFDocument {
+            try open(output(file, option: "page-numbers", settings: Dictionary(uniqueKeysWithValues: settings.map { ("pdf-page-numbers/\($0)", $1) })).url)
+        }
+        let spots = ["centre": CGRect(x: 190, y: 5, width: 20, height: 20), "right": CGRect(x: 350, y: 5, width: 40, height: 20), "top": CGRect(x: 350, y: 275, width: 40, height: 20)]
+        for choice in spots.keys {
+            let page = try numbered(["place": choice]).page(at: 3)!
+            for (name, area) in spots { XCTAssertEqual(ink(page, area) > 0.002, name == choice, "\(choice): \(name)") }
+        }
+        let cover = try numbered(["first": "off", "style": "total", "place": "right"])
+        XCTAssertFalse(cover.page(at: 0)!.string!.contains("of 12"))
+        XCTAssertTrue(cover.page(at: 1)!.string!.contains("2 of 12")); XCTAssertTrue(cover.page(at: 11)!.string!.contains("12 of 12"))
+        XCTAssertLessThan(ink(cover.page(at: 11)!, CGRect(x: 396, y: 0, width: 4, height: 30)), 0.001, "it reaches the edge")
+        let single = try save(makePDF(pages: ["Alone"]), "b.pdf")
+        XCTAssertTrue(try text(output(single, option: "page-numbers", settings: ["pdf-page-numbers/first": "off"]).url).contains("1"), "there is nothing but the first page")
+    }
+
+    func testWatermarkSettings() throws {
+        let file = try save(makePDF(pages: [""]), "a.pdf")
+        func mark(_ strength: String, _ colour: String) throws -> PDFPage {
+            let job = Job(text: "Draft")
+            job.settings = ["pdf-watermark/strength": strength, "pdf-watermark/colour": colour]
+            return try open(run([file], option: "watermark", job: job)[0].outcome.get().url).page(at: 0)!
+        }
+        let middle = CGRect(x: 100, y: 75, width: 200, height: 150)
+        let inks = try ["light", "standard", "strong"].map { ink(try mark($0, "grey"), middle) }
+        XCTAssertGreaterThan(inks[0], 0.002); XCTAssertGreaterThan(inks[1], inks[0] * 1.5); XCTAssertGreaterThan(inks[2], inks[1] * 1.4)
+        for colour in ["red", "blue"] {
+            let rep = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(mark("strong", colour).thumbnail(of: CGSize(width: 400, height: 300), for: .mediaBox).tiffRepresentation)))
+            var red = 0.0, blue = 0.0
+            for x in stride(from: 0, to: rep.pixelsWide, by: 2) { for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                let found = try XCTUnwrap(rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                red += found.redComponent; blue += found.blueComponent
+            } }
+            XCTAssertEqual(red > blue, colour == "red", colour)
+        }
+    }
+
     func testTurnedAndCroppedPages() throws {
         for turned in [0, 90, 180, 270] {
             let source = try XCTUnwrap(PDFDocument(data: makePDF(pages: ["Words"])))

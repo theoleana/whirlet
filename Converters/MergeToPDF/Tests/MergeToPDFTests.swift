@@ -33,6 +33,17 @@ final class MergeToPDFTests: ConverterTestCase {
         XCTAssertEqual(few.count, 2)
     }
 
+    func testPageSizeForPhotos() throws {
+        let image = folder.appendingPathComponent("a.png"), destination = CGImageDestinationCreateWithURL(image as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, grainyPicture(40), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let job = Job()
+        job.settings = ["merge-to-pdf/paper": "a4"]
+        let merged = try run([image, save(makePDF(pages: ["b"]), "b.pdf")], job: job)[0].outcome.get().url, document = try XCTUnwrap(PDFDocument(url: merged))
+        XCTAssertEqual(document.page(at: 0)!.bounds(for: .mediaBox).height, 841.89, accuracy: 0.1)
+        XCTAssertEqual(document.page(at: 1)!.bounds(for: .mediaBox).size, CGSize(width: 400, height: 300), "pages of PDFs stay as they are")
+    }
+
     func testMergeOrderIsByNameLikeFinder() {
         let files = ["page 10.pdf", "Page 2.pdf", "page 1.pdf"].map { URL(fileURLWithPath: "/x/\($0)") }
         XCTAssertEqual(MergeToPDF.order(files).map(\.lastPathComponent), ["page 1.pdf", "Page 2.pdf", "page 10.pdf"])

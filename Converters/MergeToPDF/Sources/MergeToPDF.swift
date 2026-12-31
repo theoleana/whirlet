@@ -11,7 +11,7 @@ struct MergeToPDF: CombiningConverter {
     let info = ConverterInfo(
         id: "merge-to-pdf",
         option: WheelOption(id: "merge", title: "Merge", symbol: "square.stack.3d.up", order: 900, group: .pages),
-        accepts: ["pdf"] + ImagePDF.types, produces: ["pdf"])
+        accepts: ["pdf"] + ImagePDF.types, produces: ["pdf"], settings: [ImagePDF.paperSetting("Page size for photos", note: "Pages from PDFs stay as they are.")])
     let minimumFiles = 2
 
     /// By name, the way Finder sorts names ("page 2" before "page 10").
@@ -29,7 +29,7 @@ struct MergeToPDF: CombiningConverter {
             let part: Result<Data, ConversionError> = ConversionError.catching {
                 if job.isCancelled { throw ConversionError.cancelled }
                 try Inputs.check(file)
-                guard file.pathExtension.lowercased() == "pdf" else { return try ImagePDF.pdfData(for: file) }
+                guard file.pathExtension.lowercased() == "pdf" else { return try ImagePDF.pdfData(for: file, paper: job.setting("paper")) }
                 _ = try PDFSupport.open(file)
                 return try Data(contentsOf: file)
             }

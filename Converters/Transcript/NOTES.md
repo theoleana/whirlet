@@ -11,4 +11,6 @@ Subtitles have at most two lines of 42 letters and last at most 6 seconds.
 - It doesn't say who is speaking.
 - Compared with bundling a speech model (about 490 MB): not needed, since every word of the English sample was right.
 
+In Settings: when a transcript gets times, and subtitle lines of 28 or 42 letters.
+
 Open source used: FFmpeg 9.1, GPL-3.0-or-later, https://ffmpeg.martin-riedl.de.

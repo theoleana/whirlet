@@ -4,7 +4,7 @@
 - **Small JPG, Small HEIC, Small WebP**: lower quality, and at most 4000 pixels on the longer side (2000 or all, if chosen in Settings). Saved as "name compressed".
 - **Size limit**: fits a photo under a number of bytes, first by quality, then by pixels. JPG, HEIC and WebP keep their type;
   others become JPG, or WebP if they are transparent.
-- **Cut out**: the subject on a transparent background, as PNG at full size. macOS finds the subject (Vision); without a clear one it says so.
+- **Cut out**: the subject on a transparent background, as PNG at full size. Settings offers a white background, and trimming to the subject. macOS finds the subject (Vision); without a clear one it says so.
 - **No location**: removes GPS and place names. JPG and HEIC keep exactly the same picture data; PNG and TIFF are written again without loss.
   A WebP also loses its date and camera. The result is read again and refused if any location is left. AVIF, BMP and GIF aren't offered.
 - **Text**: the text in a photo or screenshot, line by line (Vision, through `Support/TextReading`).
@@ -13,7 +13,7 @@
   across several guides in December 2026; they change now and then.
 - **Enlarge**: 2x or 4x with Real-ESRGAN, which invents believable detail. It always works at 4x; for 2x the result is halved. The original
   may have up to 13 megapixels for 2x and 4.2 for 4x. It takes about 11 seconds per megapixel on an M4 Pro, and longer on older Macs.
-- **Join photos**: below each other, side by side, or a grid, in the order of their names. The first two crop nothing. A grid of photos with
+- **Join photos**: below each other, side by side, or a grid, in the order of their names. Settings offers gaps between them. The first two crop nothing. A grid of photos with
   different shapes crops them to squares. PNG if all are PNG, otherwise JPG. Date and place are left out.
 - **SVG to PNG**: the longest side is at least 2048 pixels, because icons are often only 24 wide, and at most 8192.
 - **App icon**: a folder with an `.icns` for the Mac and square PNGs from 16 to 1024. Photos are cropped to a square; logos with a

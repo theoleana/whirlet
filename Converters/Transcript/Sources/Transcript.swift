@@ -10,21 +10,24 @@ struct Transcript: FileConverter {
     let info = ConverterInfo(
         id: "recording-to-text", option: .text,
         accepts: ["mp3", "m4a", "m4b", "wav", "aac", "flac", "aif", "aiff", "aifc", "ogg", "oga", "opus", "wma", "caf", "amr"] + Speech.videoTypes,
-        produces: ["txt"], tools: Speech.tools)
+        produces: ["txt"], tools: Speech.tools,
+        settings: [ConverterSetting(id: "times", title: "Times in the transcript", choices: [
+            .init("never", "Never", "words only"), .init("long", "Automatic", "from 2 minutes"), .init("always", "Always", "each paragraph"),
+        ], usual: "long")])
 
     var language = Speech.macLanguage
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let passages = try Speech.passages(in: file, language: language, job: job)
-        let text = Self.layOut(passages)
+        let text = Self.layOut(passages, times: job.setting("times"))
         guard !text.isEmpty else { throw ConversionError.noSpeech }
         return Output(url: try job.save(Data(text.utf8), beside: file, type: "txt"))
     }
 
     // MARK: Writing
 
-    /// Paragraphs, split at pauses or when one gets long. Longer recordings get the time at each paragraph.
-    static func layOut(_ passages: [Speech.Passage]) -> String {
+    /// Paragraphs, split at pauses or when one gets long. Longer recordings get the time at each paragraph, unless Settings says otherwise.
+    static func layOut(_ passages: [Speech.Passage], times: String = "long") -> String {
         var paragraphs: [(start: Double, end: Double, text: String)] = []
         for passage in passages {
             let text = passage.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,7 +38,7 @@ struct Transcript: FileConverter {
                 paragraphs.append((passage.start, passage.end, text))
             }
         }
-        let timed = (paragraphs.last?.end ?? 0) >= 120
+        let timed = times == "always" || times != "never" && (paragraphs.last?.end ?? 0) >= 120
         return paragraphs.map { (timed ? "[\(clock($0.start))] " : "") + $0.text + "\n" }.joined(separator: "\n")
     }
 

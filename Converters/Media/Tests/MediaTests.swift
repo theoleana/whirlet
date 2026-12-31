@@ -277,6 +277,31 @@ final class MediaTests: ConverterTestCase {
         XCTAssertEqual(Set(sizes).count, 3)
     }
 
+    func testSpeedSettings() throws {
+        let file = try colours()
+        for (option, speed, seconds) in [("speed-1-5", "1.25x", 2.4), ("speed-1-5", "1.75x", 1.71), ("speed-2", "3x", 1.0), ("speed-2", "4x", 0.75), ("speed-2", "8x", 0.375)] {
+            let result = try output(file, option: option, settings: ["video-\(option)/speed": speed]).url
+            XCTAssertEqual(result.lastPathComponent, "colours \(speed).mp4")
+            XCTAssertEqual(try facts(result).seconds, seconds, accuracy: 0.1, speed)
+            XCTAssertTrue(try facts(result).sound, speed)
+            XCTAssertEqual(try colour(result, at: seconds / 2), "green", speed)
+            if seconds >= 1 { XCTAssertEqual(try pitch(convert(result, option: "wav")), 440, accuracy: 15, speed) }
+        }
+        XCTAssertEqual([1.25, 2, 3, 8].map(SpeedUpVideo.tempo), ["atempo=1.25", "atempo=2", "atempo=2,atempo=1.5", "atempo=2,atempo=2,atempo=2"])
+        let catalog = Catalog(converters), two = try XCTUnwrap(catalog.options.first { $0.id == "speed-2" })
+        XCTAssertEqual(catalog.named(two, [:]), two)
+        XCTAssertEqual(catalog.named(two, ["video-speed-2/speed": "3x"]).title, "3x speed")
+        XCTAssertEqual(catalog.named(two, ["video-speed-2/speed": "9x"]).title, "2x speed", "a choice that no longer exists")
+    }
+
+    func testGIFSmoothness() throws {
+        let clip = try sample("clip.mp4", h264)
+        let counts = try ["light", "standard", "smooth"].map { choice in
+            CGImageSourceGetCount(try XCTUnwrap(CGImageSourceCreateWithURL(output(clip, option: "gif", settings: ["video-to-gif/smoothness": choice]).url as CFURL, nil)))
+        }
+        for (count, expected) in zip(counts, [16.0, 24, 40]) { XCTAssertEqual(Double(count), expected, accuracy: 2) }
+    }
+
     func testEveryAudioKind() throws {
         let video = try sample("talk.mp4", h264)
         for type in ["mp3", "m4a", "wav"] {

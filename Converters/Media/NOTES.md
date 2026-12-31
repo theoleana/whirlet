@@ -6,11 +6,11 @@
 - **MP3, M4A, WAV**: from sound files, or just the sound of a video. AAC sound goes into M4A unchanged. Titles and covers are kept.
 - **Size limit**: two-pass encoding for a number of bytes; lowers the picture size when there is little room.
 - **Mute**: H.264 and HEVC pictures are kept exactly; others are encoded again.
-- **1.5x speed, 2x speed**: voices keep their pitch. At most 60 pictures a second.
+- **1.5x speed, 2x speed**: Settings changes them to 1.25x or 1.75x, and to 3x, 4x or 8x; the wheel then shows that speed (`wheelTitle`). Voices keep their pitch. At most 60 pictures a second.
 - **Trim**: keeps one part, exact to the picture, so it is encoded again.
 - **Join**: several sound files into one, in Finder's name order. All MP3 stays MP3, all WAV stays WAV, anything else becomes M4A.
 
-Settings (the "…"): MP3 and M4A quality, MP4 size, GIF size, and how far Compress goes. AAC sound goes into M4A unchanged, except with
+Settings (the "…"): MP3 and M4A quality, MP4 size, GIF size and smoothness (8, 12 or 20 pictures a second), and how far Compress goes. AAC sound goes into M4A unchanged, except with
 "Smaller" when it has more than 150 kbps. MP4 "Smaller" re-encodes H.264 too if it is over 1080p. Join keeps its own fixed quality.
 
 Choices and limits:

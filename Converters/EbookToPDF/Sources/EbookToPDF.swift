@@ -13,7 +13,8 @@ struct EbookToPDF: FileConverter {
     /// Far more than any book. Stops small files that unpack to fill the disk.
     static let largest = 2_000_000_000
 
-    let info = ConverterInfo(id: "ebook-to-pdf", option: .pdf, accepts: ["epub", "mobi", "azw", "azw3", "prc"], produces: ["pdf"], tools: [Self.unzip])
+    let info = ConverterInfo(id: "ebook-to-pdf", option: .pdf, accepts: ["epub", "mobi", "azw", "azw3", "prc"], produces: ["pdf"], tools: [Self.unzip],
+                             settings: [TextSize.setting("Text size of ebooks")])
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let handle = try FileHandle(forReadingFrom: file)
@@ -64,7 +65,7 @@ struct EbookToPDF: FileConverter {
             if job.isCancelled { throw ConversionError.cancelled }
             job.report(Double(index) / Double(book.chapters.count), "Laying out the pages")
             guard let html = book.html(chapter) else { continue }
-            let data = try WebRenderer.pdf(html, folder: folder, job: job)
+            let data = try WebRenderer.pdf(TextSize.apply(job.setting("text-size"), to: html), folder: folder, job: job)
             guard let part = PDFDocument(data: data) else { throw ConversionError.renderFailed }
             for number in 0..<part.pageCount {
                 guard let page = part.page(at: number) else { continue }

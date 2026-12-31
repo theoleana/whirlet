@@ -15,6 +15,12 @@ public enum ImagePDF {
     /// Longest page side in points (A4 height). Only the page is scaled; every pixel is kept.
     static let maxPageSide: CGFloat = 842
 
+    /// For converters that let the owner choose the page size.
+    public static func paperSetting(_ title: String, note: String? = nil) -> ConverterSetting {
+        ConverterSetting(id: "paper", title: title, choices: [.init("own", "Same as the photo", "no edges"), .init("a4", "A4", "210 × 297 mm"), .init("letter", "US Letter", "8.5 × 11 in")], usual: "own", note: note)
+    }
+    private static let papers = ["a4": CGSize(width: 595.28, height: 841.89), "letter": CGSize(width: 612, height: 792)]
+
     /// JPEG quality for photos stored in formats PDF can't hold directly (HEIC, AVIF).
     static let photoQuality = 0.9
 
@@ -30,7 +36,8 @@ public enum ImagePDF {
             .map { type in supportedTypes.contains { type.conforms(to: $0) } } ?? false
     }
 
-    public static func pdfData(for source: URL) throws -> Data {
+    /// `paper` is a choice of `paperSetting`. On real paper the picture is as large as fits, with the sheet turned its way.
+    public static func pdfData(for source: URL, paper: String = "own") throws -> Data {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let image = CGImageSourceCreateWithURL(source as CFURL, options),
               let typeID = CGImageSourceGetType(image),
@@ -57,7 +64,7 @@ public enum ImagePDF {
                 if isPhotoFormat, let smaller = asJPEG(page.picture) {
                     page = Page(picture: smaller, orientation: page.orientation, dpi: page.dpi)
                 }
-                draw(page, in: context)
+                draw(page, on: papers[paper], in: context)
             }
         }
         context.closePDF()
@@ -97,14 +104,21 @@ public enum ImagePDF {
         return CGFloat(x)
     }
 
-    private static func draw(_ page: Page, in context: CGContext) {
+    private static func draw(_ page: Page, on sheet: CGSize?, in context: CGContext) {
         let picture = page.picture
         var size = CGSize(width: CGFloat(picture.width) * 72 / page.dpi, height: CGFloat(picture.height) * 72 / page.dpi)
         let shrink = min(1, maxPageSide / max(size.width, size.height))
         size.width *= shrink
         size.height *= shrink
 
-        let (transform, paper) = placement(page.orientation, size: size)
+        var (transform, paper) = placement(page.orientation, size: size)
+        if let sheet {
+            let turned = paper.width > paper.height ? CGSize(width: sheet.height, height: sheet.width) : sheet
+            let scale = min(turned.width / paper.width, turned.height / paper.height)
+            transform = transform.concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                .concatenating(CGAffineTransform(translationX: (turned.width - paper.width * scale) / 2, y: (turned.height - paper.height * scale) / 2))
+            paper = turned
+        }
         var box = CGRect(origin: .zero, size: paper)
         context.beginPage(mediaBox: &box)
         context.concatenate(transform)

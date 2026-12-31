@@ -43,6 +43,15 @@ final class DarkPDFTests: ConverterTestCase {
         keep(result, "dark")
     }
 
+    func testColourOfThePages() throws {
+        let file = try save(makePDF(pages: ["Real words"]), "a.pdf")
+        for (choice, shade) in [("black", 0.0), ("dark", 0.11), ("grey", 0.2)] {
+            let result = try output(file, option: "dark", settings: ["dark-pdf/paper": choice]).url, paper = colour(try open(result).page(at: 0)!, 380, 5)
+            XCTAssertEqual(paper.red, shade, accuracy: 0.03, choice); XCTAssertEqual(paper.blue, shade, accuracy: 0.03, choice)
+            keep(result, "dark-\(choice)")
+        }
+    }
+
     func testColoursStayAndOnlyTheBrightnessTurns() throws {
         let file = try save(draw { context in
             self.fill(context, 0, 0, 0, CGRect(x: 20, y: 20, width: 50, height: 50))

@@ -7,4 +7,6 @@
 
 Known limits: tables and formulas are read as they come. One language for the whole document. Siri's voices can't be used by apps. Scans need Searchable first.
 
+In Settings: the speed. 150, 220 or 275 words a minute for `say`; the normal one is the voice's own.
+
 Open source used (name, version, licence, source URL): none.

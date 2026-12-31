@@ -11,6 +11,8 @@ Source code and Jupyter notebooks as PDFs. They share a folder because both need
 Known limits: interactive charts (Plotly, widgets) show their text, unless a picture is saved with them. Wide tables shrink the page. Notebooks from before 2015
 (format 3) are refused. Files without an extension, such as `Makefile`, aren't offered.
 
+In Settings: the text size and line numbers, for code. Notebooks have no choices.
+
 Open source used, unchanged, inside `Vendor/WebLibraries` as Swift text (licences in `LICENCES.txt`):
 
 | | version | licence | source | sha256 |

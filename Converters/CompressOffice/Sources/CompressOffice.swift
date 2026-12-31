@@ -10,7 +10,10 @@ struct CompressOffice: FileConverter {
         // The same slice as for PDFs, so it must match the one in CompressPDF exactly.
         option: WheelOption(id: "compress", title: "Compress", symbol: "arrow.down.right.and.arrow.up.left", order: 200,
                             failureTitle: "Couldn't make {files} smaller", group: .tools),
-        accepts: ["docx", "pptx"], produces: ["docx", "pptx"])
+        accepts: ["docx", "pptx"], produces: ["docx", "pptx"],
+        settings: [ConverterSetting(id: "quality", title: "Compress Office files", choices: [
+            .init("smaller", "Smaller", "up to 1200 pixels"), .init("standard", "Standard", "up to 2000 pixels"), .init("sharper", "Sharper", "up to 3000 pixels"),
+        ], usual: "standard", note: "For the pictures inside. Nothing else changes.")])
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let original = try Data(contentsOf: file, options: .mappedIfSafe)
@@ -21,7 +24,7 @@ struct CompressOffice: FileConverter {
         guard archive.contains("[Content_Types].xml") else { throw ConversionError.damaged }
         if archive.names.contains(where: { $0.hasPrefix("_xmlsignatures/") }) { throw ConversionError.signed }
 
-        let count = try OfficePictures.shrink(in: &archive, job: job)
+        let count = try OfficePictures.shrink(in: &archive, to: OfficePictures.sizes[job.setting("quality")] ?? OfficePictures.usual, job: job)
         guard count > 0 else { throw ConversionError.nothingToShrink }
         let smaller = try archive.data()
         // A saving under 3% isn't worth a second file.

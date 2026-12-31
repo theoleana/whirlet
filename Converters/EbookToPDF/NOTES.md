@@ -10,6 +10,8 @@ EPUB books, and Kindle books (`.mobi`, `.azw`, `.azw3`, `.prc`) that aren't lock
 Known limits: Kindle's newest format (`.kfx`) and picture-only "print replica" books don't work. Books with scrambled fonts use Georgia. Sound and video are left out.
 Links into the middle of a chapter go to its start.
 
+In Settings: the text size.
+
 Open source used: libmobi 0.12, LGPL-3.0-or-later (`Vendor/LibMobi/COPYING.txt`), with miniz inside it (MIT).
 Source: https://github.com/bfabiszewski/libmobi/releases/download/v0.12/libmobi-0.12.tar.gz,
 sha256 `9a6fb2c56b916f8fa8b15e0c71008d908109508c944ea1d297881d4e277bf7e7`.

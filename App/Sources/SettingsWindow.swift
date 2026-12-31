@@ -208,6 +208,9 @@ final class SettingsModel: ObservableObject {
         refresh()
     }
 
+    /// As the wheel calls it now.
+    func title(_ option: WheelOption) -> String { catalog.named(option, changes).title }
+
     func settings(of option: WheelOption, for kind: FileKind) -> [OwnedSetting] { catalog.settings(of: option, for: kind) }
 
     /// Counts from the next drop on.
@@ -633,7 +636,7 @@ struct SettingsView: View {
                         Picker(kind.title, selection: Binding(get: { model.watchedOptions[kind] ?? "" }, set: { model.watch(kind, $0.isEmpty ? nil : $0) })) {
                             Text("Leave alone").tag("")
                             Divider()
-                            ForEach(options, id: \.id) { Text($0.title).tag($0.id) }
+                            ForEach(options, id: \.id) { Text(model.title($0)).tag($0.id) }
                         }
                         .labelsHidden().fixedSize()
                     }
@@ -690,7 +693,7 @@ struct SettingsView: View {
         return Button { model.show(option, for: kind, !isShown) } label: {
             VStack(spacing: 6) {
                 Image(systemName: option.symbol).font(.system(size: 17)).frame(height: 22)
-                Text(option.title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(model.title(option)).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(isShown ? .primary : .secondary)
             .opacity(isShown ? 1 : 0.75)
@@ -702,7 +705,7 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .help(isShown ? "On the wheel. Click to hide it." : "Hidden. Click to show it.")
-        .accessibilityLabel("\(option.title) for \(kind.title)")
+        .accessibilityLabel("\(model.title(option)) for \(kind.title)")
         .accessibilityValue(isShown ? "Shown" : "Hidden")
         .accessibilityAddTraits(isShown ? .isSelected : [])
         .overlay(alignment: .topTrailing) { star(option) }
@@ -722,7 +725,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
             .help("Change how it works")
-            .accessibilityLabel("Options of \(option.title) for \(kind.title)")
+            .accessibilityLabel("Options of \(model.title(option)) for \(kind.title)")
             .popover(isPresented: Binding(get: { openBox == key }, set: { if !$0, openBox == key { openBox = nil } }), arrowEdge: .bottom) {
                 SettingBox(model: model, settings: settings)
             }
@@ -737,7 +740,7 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .help(isStarred ? "Remove the star" : "Put it first on the wheel")
-        .accessibilityLabel("\(option.title) is a favourite")
+        .accessibilityLabel("\(model.title(option)) is a favourite")
         .accessibilityAddTraits(isStarred ? .isSelected : [])
     }
 

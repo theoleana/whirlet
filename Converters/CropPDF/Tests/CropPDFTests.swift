@@ -45,6 +45,13 @@ final class CropPDFTests: ConverterTestCase {
         XCTAssertNotNil(result.note)
     }
 
+    func testSpaceAroundTheWords() throws {
+        let file = try save(sample([CGRect(x: 100, y: 150, width: 380, height: 500)]), "book.pdf")
+        for (choice, edge) in [("narrow", CGFloat(9)), ("medium", 17), ("wide", 28)] {
+            check(try crops(output(file, option: "crop-margins", settings: ["crop-pdf/space": choice]).url)[0], CGRect(x: 100, y: 150, width: 380, height: 500).insetBy(dx: -edge, dy: -edge))
+        }
+    }
+
     func testAFullCoverStaysWhole() throws {
         let boxes = [CGRect(x: 0, y: 0, width: 600, height: 800), CGRect(x: 100, y: 100, width: 400, height: 600), CGRect(x: 100, y: 100, width: 400, height: 600)]
         // The cover is one colour all over, so give it some variety.

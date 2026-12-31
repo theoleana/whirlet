@@ -70,6 +70,21 @@ final class HandoutsTests: ConverterTestCase {
         XCTAssertTrue(paper.contains(turned)); XCTAssertTrue(paper.contains(cropped))
     }
 
+    func testPaperAndFrames() throws {
+        let source = try save(makePDF(pages: ["", ""], size: slide), "talk.pdf")
+        func dark(_ settings: [String: String]) throws -> (CGSize, Int) {
+            let page = try XCTUnwrap(PDFDocument(url: output(source, option: "handout-2", settings: settings).url)?.page(at: 0)), size = page.bounds(for: .mediaBox).size
+            let picture = page.thumbnail(of: CGSize(width: size.width * 2, height: size.height * 2), for: .mediaBox)
+            let rep = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(picture.tiffRepresentation)))
+            var count = 0
+            for y in 0..<rep.pixelsHigh { if (rep.colorAt(x: rep.pixelsWide / 2, y: y)?.usingColorSpace(.sRGB)?.redComponent ?? 1) < 0.95 { count += 1 } }
+            return (size, count)
+        }
+        let usual = try dark([:]), plain = try dark(["handout-2/paper": "letter", "handout-2/frames": "off"])
+        XCTAssertEqual(usual.0.height, 841.89, accuracy: 0.1); XCTAssertGreaterThan(usual.1, 0)
+        XCTAssertEqual(plain.0, CGSize(width: 612, height: 792)); XCTAssertEqual(plain.1, 0)
+    }
+
     func testOnePageIsRefused() throws {
         expectFailure(.onlyOnePage, try save(makePDF(pages: ["one"]), "single.pdf"), option: "handout-2")
     }

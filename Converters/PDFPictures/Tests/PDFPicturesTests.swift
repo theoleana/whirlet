@@ -46,6 +46,17 @@ final class PDFPicturesTests: ConverterTestCase {
         XCTAssertEqual(try image(files[0]).pixelsWide, 700)
     }
 
+    func testSmallOnesCanBeLeftOut() throws {
+        func grey(_ side: Int, _ shade: UInt8) -> (String, Data) { (facts(side, side, "/ColorSpace /DeviceGray /BitsPerComponent 8"), Data(repeating: shade, count: side * side)) }
+        let only = ["pdf-pictures/which": "large"]
+        let both = try save(pdf([grey(120, 90), grey(200, 30)], shown: [4, 5]), "both.pdf")
+        XCTAssertEqual(try output(both).fileCount, 2)
+        let result = try output(both, option: "pictures", settings: only)
+        XCTAssertEqual(result.fileCount, 1)
+        XCTAssertEqual(try image(result.url).pixelsWide, 200)
+        XCTAssertThrowsError(try output(save(pdf([grey(120, 90)], shown: [4]), "small.pdf"), option: "pictures", settings: only)) { XCTAssertEqual($0 as? ConversionError, .onlySmallPictures) }
+    }
+
     func testJPEGsComeOutUntouched() throws {
         let jpeg = try XCTUnwrap(NSBitmapImageRep(cgImage: grainyPicture(300)).representation(using: .jpeg, properties: [.compressionFactor: 0.6]))
         let file = try save(pdf([(facts(300, 300, "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"), jpeg)], shown: [4]), "photo.pdf")

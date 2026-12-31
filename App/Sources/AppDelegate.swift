@@ -150,10 +150,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return message.show(explanation, symbol: "eye.slash", near: NSEvent.mouseLocation, for: 5)
         }
         let ranking = ranking
-        wheelPanel.offer(withBin(ranking.sorted(catalog.options(for: files, hiding: hidden)) + folders), favourites: ranking.starred)
+        wheelPanel.offer(withBin(ranking.sorted(options(for: files, hiding: hidden)) + folders), favourites: ranking.starred)
         wheelPanel.show(near: NSEvent.mouseLocation)
         if !files.isEmpty, settings.binPlace == .below { wheelPanel.offerBin() }
         wheelPanel.fadeIn()
+    }
+
+    private func options(for files: [URL], hiding hidden: HiddenOptions) -> [WheelOption] {
+        let changes = settings.converterSettings
+        return catalog.options(for: files, hiding: hidden).map { catalog.named($0, changes) }
     }
 
     /// Never alone: the whole wheel would be the bin.
@@ -183,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return message.show(Feedback(title: "Nothing is selected", details: ["Select files in Finder first, then try again."]), symbol: "cursorarrow.click", near: place, for: 4)
         }
         if folders.isEmpty, let explanation = catalog.allHidden(for: files, hiding: hidden) { return message.show(explanation, symbol: "eye.slash", near: place, for: 5) }
-        let options = ranking.sorted(catalog.options(for: files, hiding: hidden)) + folders
+        let options = ranking.sorted(options(for: files, hiding: hidden)) + folders
         guard !options.isEmpty else {
             return message.show(Feedback(title: "Can't convert this", details: [], isFailure: true), symbol: "nosign", near: place, for: 4)
         }

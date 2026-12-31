@@ -11,13 +11,16 @@ struct CropPDF: FileConverter {
         id: "crop-pdf",
         option: WheelOption(id: "crop-margins", title: "Crop", symbol: "crop", order: 295,
                             failureTitle: "Couldn't crop {files}", group: .pages),
-        accepts: ["pdf"], produces: ["pdf"])
+        accepts: ["pdf"], produces: ["pdf"],
+        settings: [ConverterSetting(id: "space", title: "Space around the words", choices: [
+            .init("narrow", "Narrow", "about 3 mm"), .init("medium", "Medium", "about 6 mm"), .init("wide", "Wide", "about 10 mm"),
+        ], usual: "narrow")])
 
-    /// What is left around the contents, in points: about 3 mm.
-    static let edge: CGFloat = 9
+    /// What is left around the contents, in points: about 3 mm, and the other choices.
+    static let edge: CGFloat = 9, edges: [String: CGFloat] = ["medium": 17, "wide": 28]
 
     func convert(_ file: URL, job: Job) throws -> Output {
-        let document = try PDFSupport.open(file)
+        let document = try PDFSupport.open(file), edge = Self.edges[job.setting("space")] ?? Self.edge
         var pages: [(page: PDFPage, view: PageView, ink: CGRect?)] = []
         for index in 0..<document.pageCount {
             if job.isCancelled { throw ConversionError.cancelled }
@@ -37,7 +40,7 @@ struct CropPDF: FileConverter {
             // A cover that fills the paper has no margins; it mustn't stop the others from being cropped.
             let full = Set(group.filter { index in pages[index].ink.map { $0.width > size.width * 0.96 && $0.height > size.height * 0.96 } ?? false })
             let boxes = group.filter { !full.contains($0) }.compactMap { pages[$0].ink }
-            let crop = boxes.dropFirst().reduce(boxes.first ?? whole) { $0.union($1) }.insetBy(dx: -Self.edge, dy: -Self.edge).intersection(whole)
+            let crop = boxes.dropFirst().reduce(boxes.first ?? whole) { $0.union($1) }.insetBy(dx: -edge, dy: -edge).intersection(whole)
             for index in group {
                 let used = full.contains(index) ? whole : crop
                 before += size.width * size.height; after += used.width * used.height

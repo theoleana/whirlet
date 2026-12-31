@@ -96,6 +96,17 @@ final class CompressOfficeTests: ConverterTestCase {
         expectFailure(.nothingToShrink, result.url)
     }
 
+    func testSizeOfPictures() throws {
+        let source = try docx([("image1.jpeg", encoded(grainyPicture(3600), .jpeg))], "essay.docx")
+        var sizes: [Int] = []
+        for (choice, width) in [("smaller", 1200), ("standard", 2000), ("sharper", 3000)] {
+            let data = try Data(contentsOf: output(source, option: "compress", settings: ["compress-office/quality": choice]).url)
+            XCTAssertEqual(try picture(Archive(data), "word/media/image1.jpeg").pixelsWide, width)
+            sizes.append(data.count)
+        }
+        XCTAssertEqual(sizes, sizes.sorted())
+    }
+
     func testSlidesUsePathsWithDots() throws {
         let slide = "ppt/slides/_rels/slide1.xml.rels"
         func links(_ target: String) -> Data { Data("<Relationships xmlns=\"\(main)/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"x\" Target=\"\(target)\"/><Relationship Id=\"rId2\" Type=\"y\" Target=\"https://example.com/ppt/media/a.png\" TargetMode=\"External\"/></Relationships>".utf8) }

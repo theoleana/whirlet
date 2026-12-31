@@ -6,18 +6,21 @@ public let converters: [any Converter] = [CodeToPDF(), NotebookToPDF()]
 
 /// Source code with colours and line numbers.
 struct CodeToPDF: FileConverter {
-    let info = ConverterInfo(id: "code-to-pdf", option: .pdf, accepts: Self.languages.keys.sorted(), produces: ["pdf"])
+    let info = ConverterInfo(id: "code-to-pdf", option: .pdf, accepts: Self.languages.keys.sorted(), produces: ["pdf"], settings: [
+        TextSize.setting("Text size of code"),
+        ConverterSetting(id: "lines", title: "Line numbers in code", choices: [.init("on", "On", "beside every line"), .init("off", "Off", "only the code")], usual: "on"),
+    ])
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let code = try SourceText.read(file).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         var lines = try ScriptEngine().highlight(code, language: Self.language(of: file, code))
         while let last = lines.last, last.isEmpty { lines.removeLast() }
         if job.isCancelled { throw ConversionError.cancelled }
-        let digits = String(lines.count).count
-        let body = lines.enumerated().map { "<div class=\"line\"><i>\($0 + 1)</i><code>\($1.isEmpty ? " " : $1)</code></div>" }.joined()
+        let digits = String(lines.count).count, isNumbered = job.setting("lines") != "off"
+        let body = lines.enumerated().map { "<div class=\"line\">\(isNumbered ? "<i>\($0 + 1)</i>" : "")<code>\($1.isEmpty ? " " : $1)</code></div>" }.joined()
         let html = Page.html("<h1>\(Page.escape(file.lastPathComponent))</h1><div class=\"source\">\(body)</div>",
-                             style: ".line i { width: \(digits + 1)ch; } .line code { padding-left: \(digits + 3)ch; }")
-        return Output(url: try job.save(WebRenderer.pdf(html, folder: nil, job: job), beside: file, type: "pdf"))
+                             style: !isNumbered ? "" : ".line i { width: \(digits + 1)ch; } .line code { padding-left: \(digits + 3)ch; }")
+        return Output(url: try job.save(WebRenderer.pdf(TextSize.apply(job.setting("text-size"), to: html), folder: nil, job: job), beside: file, type: "pdf"))
     }
 
     /// Extension → highlight.js language. "" means no colours. Text, Markdown, HTML and CSV belong to TextToPDF.

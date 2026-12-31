@@ -25,6 +25,20 @@ final class CodeToPDFTests: ConverterTestCase {
         XCTAssertEqual(lines[3], "<span class=\"hljs-comment\">   over two lines */</span>")
     }
 
+    func testCodeSettings() throws {
+        let file = try write((1...90).map { "value = \($0 + 1000)" }.joined(separator: "\n"), "a.py")
+        let plain = try output(file, option: "pdf", settings: ["code-to-pdf/lines": "off"]).url, usual = try convert(file)
+        keep(plain, "code-plain")
+        XCTAssertTrue(try text(usual).split(whereSeparator: \.isWhitespace).contains("42"))
+        XCTAssertFalse(try text(plain).split(whereSeparator: \.isWhitespace).contains("42"))
+        XCTAssertTrue(try text(plain).contains("value = 1042"))
+        let widths = try ["small", "standard", "large"].map { choice -> CGFloat in
+            let found = try XCTUnwrap(PDFDocument(url: output(file, option: "pdf", settings: ["code-to-pdf/text-size": choice]).url)?.findString("value = 1005", withOptions: []).first)
+            return found.bounds(for: found.pages[0]).width
+        }
+        XCTAssertEqual(widths[0] / widths[1], 0.85, accuracy: 0.05); XCTAssertEqual(widths[2] / widths[1], 1.25, accuracy: 0.05)
+    }
+
     func testLongFilesAndLongLines() throws {
         let code = (1...600).map { "value_\($0) = \($0)" }.joined(separator: "\n") + "\nlong = '" + String(repeating: "abcdefghij ", count: 60) + "THEEND'"
         let pdf = try convert(write(code, "long.py"))

@@ -8,4 +8,6 @@
 Known limits: running titles and page numbers count as contents. Dark scanner edges look like contents too, so such scans hardly change.
 The rare reader that ignores crop boxes still shows the margins.
 
+In Settings: the space left around the contents: 9, 17 or 28 points.
+
 Open source used (name, version, licence, source URL): none.

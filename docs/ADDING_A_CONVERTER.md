@@ -49,6 +49,8 @@ ConverterInfo(id: "audio-to-mp3", …, settings: [
 
 `job.setting("quality")` gives the ID of the choice. IDs are stored, so never change them. In tests:
 `output(file, option: "mp3", settings: ["audio-to-mp3/quality": "smaller"])`. Test every choice.
+If a choice makes the option's title wrong, give it a `wheelTitle`, as the video speeds do. For text size and paper size, use `TextSize` (WebPDF) and
+`ImagePDF.paperSetting`.
 Ask with `input` instead if the answer differs from file to file.
 
 ## Wheel groups

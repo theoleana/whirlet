@@ -7,28 +7,33 @@ struct Subtitles: FileConverter {
     let info = ConverterInfo(
         id: "video-subtitles", option: WheelOption(id: "subtitles", title: "Subtitles", symbol: "captions.bubble", order: 460, makes: "srt",
                                                    failureTitle: "Couldn't make subtitles for {files}"),
-        accepts: Speech.videoTypes, produces: ["srt"], tools: Speech.tools)
+        accepts: Speech.videoTypes, produces: ["srt"], tools: Speech.tools,
+        settings: [ConverterSetting(id: "lines", title: "Subtitle lines", choices: [
+            .init("short", "Short", "up to 28 letters"), .init("standard", "Standard", "up to 42 letters"),
+        ], usual: "standard", note: "Short lines suit upright videos.")])
 
     var language = Speech.macLanguage
 
     func convert(_ file: URL, job: Job) throws -> Output {
-        let cues = Self.cues(try Speech.passages(in: file, language: language, job: job).flatMap(\.words))
+        let line = job.setting("lines") == "short" ? 28 : Self.line
+        let cues = Self.cues(try Speech.passages(in: file, language: language, job: job).flatMap(\.words), line: line)
         guard !cues.isEmpty else { throw ConversionError.noSpeech }
-        return Output(url: try job.save(Data(Self.srt(cues).utf8), beside: file, type: "srt"), note: "You can correct it in TextEdit.")
+        return Output(url: try job.save(Data(Self.srt(cues, line: line).utf8), beside: file, type: "srt"), note: "You can correct it in TextEdit.")
     }
 
     struct Cue: Equatable { var start: Double, end: Double, text: String }
 
     /// The usual limits for comfortable reading: two lines of 42 letters, and no more than 6 seconds.
-    private static let line = 42, longest = 6.0, shortest = 1.2
+    static let line = 42
+    private static let longest = 6.0, shortest = 1.2
 
-    static func cues(_ words: [Speech.Word]) -> [Cue] {
+    static func cues(_ words: [Speech.Word], line: Int = line) -> [Cue] {
         var cues: [Cue] = []
         for word in words where !word.text.trimmingCharacters(in: .whitespaces).isEmpty {
             if let last = cues.last {
                 let joined = last.text + word.text
                 let ended = ".?!".contains(last.text.suffix(1)) && last.text.count > 8
-                if !ended, wrapped(joined) != nil, word.end - last.start <= longest, word.start - last.end < 1 {
+                if !ended, wrapped(joined, line: line) != nil, word.end - last.start <= longest, word.start - last.end < 1 {
                     cues[cues.count - 1] = Cue(start: last.start, end: word.end, text: joined)
                     continue
                 }
@@ -44,7 +49,7 @@ struct Subtitles: FileConverter {
     }
 
     /// In one line, or two of similar length. Nil if it doesn't fit.
-    static func wrapped(_ text: String) -> String? {
+    static func wrapped(_ text: String, line: Int = line) -> String? {
         let text = text.trimmingCharacters(in: .whitespaces)
         if text.count <= line { return text }
         let spaces = text.indices.filter { text[$0] == " " }
@@ -52,8 +57,8 @@ struct Subtitles: FileConverter {
         return options.min { abs($0.0.count - $0.1.count) < abs($1.0.count - $1.1.count) }.map { "\($0.0)\n\($0.1)" }
     }
 
-    static func srt(_ cues: [Cue]) -> String {
-        cues.enumerated().map { "\($0 + 1)\n\(clock($1.start)) --> \(clock($1.end))\n\(wrapped($1.text) ?? $1.text)\n" }.joined(separator: "\n")
+    static func srt(_ cues: [Cue], line: Int = line) -> String {
+        cues.enumerated().map { "\($0 + 1)\n\(clock($1.start)) --> \(clock($1.end))\n\(wrapped($1.text, line: line) ?? $1.text)\n" }.joined(separator: "\n")
     }
 
     static func clock(_ seconds: Double) -> String {

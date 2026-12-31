@@ -10,7 +10,10 @@ struct DarkPDF: FileConverter {
     let info = ConverterInfo(
         id: "dark-pdf",
         option: WheelOption(id: "dark", title: "Dark", symbol: "moon", order: 335, failureTitle: "Couldn't darken {files}", group: .pages),
-        accepts: ["pdf"], produces: ["pdf"])
+        accepts: ["pdf"], produces: ["pdf"],
+        settings: [ConverterSetting(id: "paper", title: "Colour of the pages", choices: [
+            .init("black", "Black", "darkest"), .init("dark", "Dark grey", "softer"), .init("grey", "Grey", "softest"),
+        ], usual: "dark")])
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let document = try PDFSupport.open(file), count = document.pageCount
@@ -19,6 +22,7 @@ struct DarkPDF: FileConverter {
         for index in 0..<count {
             guard let page = document.page(at: index) as? DarkenedPage else { throw ConversionError.renderFailed }
             page.isStopped = { job.isCancelled }
+            page.paper = ["black": 0, "grey": 0.2][job.setting("paper")] ?? 0.11
             page.isDrawn = { job.report(Double(index + 1) / Double(count), "Darkening the pages") }
             pages.append(page)
         }
@@ -50,6 +54,7 @@ private final class DarkenedPage: PDFPage {
     var isStopped: (() -> Bool)?
     var isDrawn: (() -> Void)?
     var look: PageLook?
+    var paper: CGFloat?
 
     override func draw(with box: PDFDisplayBox, to context: CGContext) {
         guard let isStopped else { return super.draw(with: box, to: context) }
@@ -63,7 +68,7 @@ private final class DarkenedPage: PDFPage {
             context.fill(look.sheet)
             context.restoreGState()
             super.draw(with: box, to: context)
-            look.darken(context)
+            look.darken(context, paper: paper ?? 0.11)
         }
         isDrawn?()
     }

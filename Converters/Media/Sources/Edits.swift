@@ -56,23 +56,38 @@ struct MuteVideo: FileConverter {
     }
 }
 
-/// Faster, with voices at their normal pitch.
+/// Faster, with voices at their normal pitch. The wheel shows the speed that is chosen in Settings.
 struct SpeedUpVideo: FileConverter {
     let info: ConverterInfo
-    private let speed: Double, title: String
+    private let usual: Double
 
-    init(_ speed: Double, title: String, id: String, order: Int) {
-        self.speed = speed
-        self.title = title
-        info = ConverterInfo(id: "video-\(id)", option: WheelOption(id: id, title: "\(title) speed", symbol: "forward", order: order, failureTitle: "Couldn't speed up {files}", group: .tools),
-                             accepts: VideoTypes.all, produces: ["mp4"], tools: [FFmpeg.tool])
+    init(_ speeds: [Double], usual: Double, id: String, order: Int) {
+        self.usual = usual
+        info = ConverterInfo(id: "video-\(id)", option: WheelOption(id: id, title: "\(Self.words(usual)) speed", symbol: "forward", order: order, failureTitle: "Couldn't speed up {files}", group: .tools),
+                             accepts: VideoTypes.all, produces: ["mp4"], tools: [FFmpeg.tool], settings: [
+            ConverterSetting(id: "speed", title: "Speed", choices: speeds.map {
+                .init(Self.words($0), Self.words($0), "1 minute takes \(Int((60 / $0).rounded())) s", wheelTitle: "\(Self.words($0)) speed")
+            }, usual: Self.words(usual), note: "The wheel shows the speed you pick."),
+        ])
+    }
+
+    private static func words(_ speed: Double) -> String { String(format: "%gx", speed) }
+
+    /// One step of FFmpeg's filter keeps every bit of sound only up to twice as fast.
+    static func tempo(_ speed: Double) -> String {
+        var steps: [String] = [], rest = speed
+        while rest > 2 { steps.append("atempo=2"); rest /= 2 }
+        return (steps + [String(format: "atempo=%g", rest)]).joined(separator: ",")
     }
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let media = try Media(file, job: job), video = try media.needVideo()
-        let faster = "setpts=PTS/\(speed)," + VideoSettings.filter(video, shortSide: 2160)
+        let title = job.setting("speed"), speed = Double(title.dropLast()) ?? usual
+        // With the rate named here, the first picture isn't held for longer than the others, which would leave the sound ahead.
+        let rate = String(format: "%g", min(max(video.framesPerSecond, 1), 60))
+        let faster = "setpts=PTS/\(speed),fps=\(rate)," + VideoSettings.filter(video, shortSide: 2160)
         var arguments = VideoSettings.tracks + picture(faster) + ["-fpsmax", "60"]
-        if media.audioCodec != nil { arguments += ["-af", "atempo=\(speed)"] + VideoSettings.sound(192) }
+        if media.audioCodec != nil { arguments += ["-af", Self.tempo(speed)] + VideoSettings.sound(192) }
         arguments += VideoSettings.playable
         return try edited(media, name: "\(file.baseName) \(title)", arguments, length: media.duration.map { $0 / speed }, saying: "Speeding up the video", job: job)
     }

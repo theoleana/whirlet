@@ -7,4 +7,6 @@
 Known limits: a picture that the PDF stores in strips comes out in strips. Crops, turns and labels that the PDF adds on top aren't applied.
 Pictures in special inks (Separation, DeviceN, Lab) and tiny ones written into the page itself are skipped; the first are counted in the message.
 
+In Settings: leave out pictures under 200 pixels on the shorter side.
+
 Open source used (name, version, licence, source URL): none.

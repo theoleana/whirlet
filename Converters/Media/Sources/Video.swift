@@ -54,17 +54,18 @@ struct VideoToGIF: FileConverter {
     let info = ConverterInfo(
         id: "video-to-gif", option: WheelOption(id: "gif", title: "GIF", symbol: "photo.stack", order: 420, makes: "gif"),
         accepts: VideoTypes.all, produces: ["gif"], tools: [FFmpeg.tool],
-        settings: [ConverterSetting(id: "size", title: "GIF size", choices: [.init("small", "Small", "240p"), .init("medium", "Medium", "360p"), .init("large", "Large", "480p")],
-                                    usual: "medium", note: "For videos of up to one minute.")])
+        settings: [ConverterSetting(id: "size", title: "GIF size", choices: [.init("small", "Small", "240p"), .init("medium", "Medium", "360p"), .init("large", "Large", "480p")], usual: "medium"),
+                   ConverterSetting(id: "smoothness", title: "GIF smoothness", choices: [.init("light", "Light", "8 pictures a second"), .init("standard", "Standard", "12 a second"), .init("smooth", "Smooth", "20 a second")],
+                                    usual: "standard", note: "Smoother GIFs are larger. For videos of up to one minute.")])
 
     static let longest: Double = 60
 
     func convert(_ file: URL, job: Job) throws -> Output {
         let media = try Media(file, job: job), video = try media.needVideo()
         if let duration = media.duration, duration > Self.longest { throw ConversionError.tooLongForGIF }
-        // Its own best 256 colours; 12 pictures a second and few pixels keep the size sensible.
-        let side = ["small": 240, "large": 480][job.setting("size")] ?? 360
-        let filter = "[0:V:0]fps=12,\(VideoSettings.filter(video, shortSide: side, flags: "lanczos")),split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3[out]"
+        // Its own best 256 colours; few pictures a second and few pixels keep the size sensible.
+        let side = ["small": 240, "large": 480][job.setting("size")] ?? 360, rate = ["light": 8, "smooth": 20][job.setting("smoothness")] ?? 12
+        let filter = "[0:V:0]fps=\(rate),\(VideoSettings.filter(video, shortSide: side, flags: "lanczos")),split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3[out]"
         return try job.withTemporaryFolder { folder in
             let result = folder.appendingPathComponent("video.gif")
             // The limit also covers recordings that don't state their length.

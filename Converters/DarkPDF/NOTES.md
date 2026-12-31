@@ -14,4 +14,6 @@ Known limits: a scanned page is one picture, so photos on it are darkened too, a
 rounded corners keep a light edge. PDFKit writes fonts again, so files with hundreds of pages can grow a few times over.
 Very old PDF readers that don't know blend modes would show the page wrongly.
 
+In Settings: black, dark grey or grey pages.
+
 Open source used (name, version, licence, source URL): none.

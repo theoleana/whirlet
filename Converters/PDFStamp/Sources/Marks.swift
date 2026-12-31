@@ -6,7 +6,8 @@ import PDFKit
 struct NumberMark {
     enum Place: CaseIterable { case centre, right, left, topRight }
 
-    let number: Int
+    /// Such as "3" or "3 of 12".
+    let words: String
     let place: Place
     let isOnDark: Bool
     let size: CGSize
@@ -14,9 +15,9 @@ struct NumberMark {
     /// About 10 points on A4, and in proportion on slides and posters.
     private static func letters(_ size: CGSize) -> CGFloat { max(hypot(size.width, size.height) * 0.0105, 5) }
 
-    /// The room a number takes, wide enough for four digits.
-    static func room(_ place: Place, on size: CGSize) -> CGRect {
-        let letters = letters(size), width = letters * 2.6, edge = letters * 3.6
+    /// The room a number takes, wide enough for four digits, or for "1234 of 1234".
+    static func room(_ place: Place, on size: CGSize, withTotal: Bool = false) -> CGRect {
+        let letters = letters(size), width = letters * (withTotal ? 6.4 : 2.6), edge = letters * 3.6
         let x: CGFloat
         switch place {
         case .centre: x = size.width / 2 - width / 2
@@ -28,7 +29,7 @@ struct NumberMark {
 
     func draw(_ context: CGContext) {
         let room = Self.room(place, on: size)
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(number), attributes: [
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [
             .font: NSFont(name: "Helvetica", size: Self.letters(size)) ?? .systemFont(ofSize: Self.letters(size)),
             .foregroundColor: NSColor(white: isOnDark ? 1 : 0.15, alpha: 1),
         ]))
@@ -45,17 +46,16 @@ struct NumberMark {
     }
 }
 
-/// Where the numbers go: the same place on every page, wherever they cover the least. Bottom centre if that is free.
+/// Where the numbers go: the same place on every page. If there is a choice, wherever they cover the least, and bottom centre if that is free.
 enum NumberPlace {
-    static func best(for document: PDFDocument, job: Job) throws -> (place: NumberMark.Place, isDark: [Bool]) {
-        let places = NumberMark.Place.allCases
+    static func best(for document: PDFDocument, of places: [NumberMark.Place] = NumberMark.Place.allCases, withTotal: Bool = false, job: Job) throws -> (place: NumberMark.Place, isDark: [Bool]) {
         var taken = [Int](repeating: 0, count: places.count), dark: [[Bool]] = []
         for index in 0..<document.pageCount {
             if job.isCancelled { throw ConversionError.cancelled }
             try autoreleasepool {
                 guard let page = document.page(at: index) else { throw ConversionError.damaged }
                 let size = PageView(page).size
-                let looks = places.map { look(at: NumberMark.room($0, on: size), of: page) }
+                let looks = places.map { look(at: NumberMark.room($0, on: size, withTotal: withTotal), of: page) }
                 for (place, look) in looks.enumerated() where look.isTaken { taken[place] += 1 }
                 dark.append(looks.map(\.isDark))
             }
@@ -86,13 +86,19 @@ struct WatermarkMark {
     private let line: CTLine
     private let size: CGSize
     private let bounds: CGRect
-    private static let ink = CGColor(gray: 0.45, alpha: 0.28)
+    private let ink: CGColor
+    private static let inks: [String: (CGFloat, CGFloat, CGFloat)] = ["red": (0.8, 0.1, 0.1), "blue": (0.1, 0.3, 0.8)]
+    private static let strengths: [String: CGFloat] = ["light": 0.15, "strong": 0.5]
 
-    init(_ words: String, on size: CGSize) {
+    /// `strength` and `colour` are the choices in Settings.
+    init(_ words: String, on size: CGSize, strength: String = "standard", colour: String = "grey") {
         self.size = size
+        let alpha = Self.strengths[strength] ?? 0.28
+        let ink = Self.inks[colour].map { CGColor(srgbRed: $0.0, green: $0.1, blue: $0.2, alpha: alpha) } ?? CGColor(gray: 0.45, alpha: alpha)
+        self.ink = ink
         func line(_ letters: CGFloat) -> CTLine {
             CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [
-                .font: NSFont(name: "Helvetica-Bold", size: letters) ?? .boldSystemFont(ofSize: letters), .foregroundColor: NSColor(cgColor: Self.ink)!,
+                .font: NSFont(name: "Helvetica-Bold", size: letters) ?? .boldSystemFont(ofSize: letters), .foregroundColor: NSColor(cgColor: ink)!,
             ]))
         }
         let natural = max(CTLineGetTypographicBounds(line(100), nil, nil, nil), 1) / 100
@@ -114,7 +120,7 @@ struct WatermarkMark {
             CTRunGetPositions(run, CFRange(), &places)
             if CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs) {
                 context.saveGState()
-                context.setAlpha(0.35)
+                context.setAlpha(ink.alpha * 1.25)
                 context.textMatrix = .identity
                 CTFontDrawGlyphs(font, glyphs, places, count, context)
                 context.restoreGState()
@@ -125,7 +131,7 @@ struct WatermarkMark {
             }
         }
         context.addPath(shape)
-        context.setFillColor(Self.ink)
+        context.setFillColor(ink)
         context.fillPath()
     }
 }

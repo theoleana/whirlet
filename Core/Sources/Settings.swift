@@ -27,6 +27,7 @@ public enum FileKind: String, CaseIterable, Sendable {
         "mkv": .video, "webm": .video, "flv": .video, "wmv": .video, "avi": .video, "mts": .video, "m2ts": .video,
         "ogg": .sound, "oga": .sound, "opus": .sound, "flac": .sound, "wma": .sound, "amr": .sound, "caf": .sound, "m4b": .sound,
         "ts": .document,  // TypeScript here; macOS says video.
+        "exs": .document,  // Elixir here; a Mac with Logic says sound.
     ]
 
     public init(type: String) {
@@ -215,6 +216,17 @@ extension Catalog {
         return converters.map(\.info).filter { $0.option.id == option.id && kinds($0).contains(kind) }.flatMap { info in
             info.settings.map { OwnedSetting(id: "\(info.id)/\($0.id)", setting: $0, kinds: kinds(info)) }
         }
+    }
+
+    /// The option under the name that fits what the owner chose, such as "3x speed" instead of "2x speed".
+    public func named(_ option: WheelOption, _ stored: [String: String]) -> WheelOption {
+        for info in converters.map(\.info) where info.option.id == option.id {
+            for setting in info.settings {
+                let chosen = setting.valid(stored["\(info.id)/\(setting.id)"])
+                if let title = setting.choices.first(where: { $0.id == chosen })?.wheelTitle { return option.named(title) }
+            }
+        }
+        return option
     }
 
     /// Everything the wheel can offer, for each kind of file, in wheel order.

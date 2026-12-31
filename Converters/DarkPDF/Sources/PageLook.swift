@@ -40,7 +40,8 @@ struct PageLook {
     }
 
     /// Goes on top of the drawn page. It is all done with blend modes, so the page underneath stays as it was: real, searchable words.
-    func darken(_ context: CGContext) {
+    /// `paper` is how light the page stays: 0 is black.
+    func darken(_ context: CGContext, paper: CGFloat) {
         context.saveGState()
         defer { context.restoreGState() }
         for picture in kept {
@@ -59,7 +60,7 @@ struct PageLook {
             context.setBlendMode(.color)
             context.draw(colours.picture, in: colours.place)
         }
-        cover(.screen, 0.11)  // Softer than pure black.
+        cover(.screen, paper)  // Softer than pure black.
     }
 }
 

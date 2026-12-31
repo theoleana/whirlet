@@ -13,4 +13,6 @@
 Known limits: PDFKit writes fonts and pictures again, so the file size changes, sometimes to a few times the original.
 A document that has page numbers already gets a second set.
 
+In Settings: where numbers go, "3" or "3 of 12", and whether the first page gets one (the second is 2 either way). How strong a watermark is, and its colour.
+
 Open source used (name, version, licence, source URL): none.

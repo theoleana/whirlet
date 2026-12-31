@@ -10,7 +10,13 @@ struct JoinPhotos: CombiningConverter {
     let info = ConverterInfo(
         id: "join-photos", option: WheelOption(id: "join-photos", title: "Join photos", symbol: "square.grid.2x2", order: 260,
                                                failureTitle: "Couldn't join {files}", group: .tools, combinedVerb: "Joined"),
-        accepts: ImagePDF.types.filter { $0 != "gif" }, produces: ["jpg", "png"])
+        accepts: ImagePDF.types.filter { $0 != "gif" }, produces: ["jpg", "png"],
+        settings: [ConverterSetting(id: "gap", title: "Space between photos", choices: [
+            .init("standard", "Standard", "thin, in grids only"), .init("small", "Small", "always"), .init("wide", "Wide", "always"),
+        ], usual: "standard")])
+
+    /// Compared with the width of a photo.
+    private static let gaps = ["small": 0.03, "wide": 0.08]
     let minimumFiles = 2
 
     func input(for files: [URL]) throws -> InputRequest? {
@@ -51,7 +57,7 @@ struct JoinPhotos: CombiningConverter {
 
     private func join(_ parts: [Part], job: Job) throws -> Output {
         guard let layout = Layout(rawValue: try job.choice()) else { throw ConversionError.photoFailed }
-        let plan = Self.plan(parts.map(\.size), layout)
+        let plan = Self.plan(parts.map(\.size), layout, gap: Self.gaps[job.setting("gap")])
         let png = parts.allSatisfy { $0.file.pathExtension.lowercased() == "png" }
         let space = parts.allSatisfy { $0.space == parts[0].space } ? parts[0].space : nil
         let canvas = try Canvas(width: Int(plan.size.width), height: Int(plan.size.height), space: space, transparent: png && parts.contains(where: \.transparent))
@@ -66,18 +72,19 @@ struct JoinPhotos: CombiningConverter {
     }
 
     /// Where each photo goes, counted from the top left, in whole pixels.
-    static func plan(_ sizes: [CGSize], _ layout: Layout) -> (size: CGSize, boxes: [CGRect]) {
-        if layout == .grid { return grid(sizes) }
+    static func plan(_ sizes: [CGSize], _ layout: Layout, gap: Double? = nil) -> (size: CGSize, boxes: [CGRect]) {
+        if layout == .grid { return grid(sizes, gap: gap) }
         // Side by side is the same thing turned over.
         let sizes = layout == .long ? sizes : sizes.map { CGSize(width: $0.height, height: $0.width) }
         let shared = min(sizes.map(\.width).max() ?? 1, 3000)
-        let total = sizes.reduce(0) { $0 + shared * $1.height / $1.width }
+        let between = gap ?? 0, total = sizes.reduce(shared * between * Double(sizes.count - 1)) { $0 + shared * $1.height / $1.width }
         // JPG ends at 65535, and few programs open pictures that long.
         let scale = min(1, 30_000 / total, (Double(ResizePhoto.mostPixels) / (shared * total)).squareRoot())
         let width = max(1, (shared * scale).rounded())
         var end = 0.0, boxes: [CGRect] = []
         for size in sizes {
             let height = max(1, (width * size.height / size.width).rounded())
+            if !boxes.isEmpty { end += (width * between).rounded() }
             boxes.append(CGRect(x: 0, y: end, width: width, height: height))
             end += height
         }
@@ -85,15 +92,15 @@ struct JoinPhotos: CombiningConverter {
         return (CGSize(width: end, height: width), boxes.map { CGRect(x: $0.minY, y: $0.minX, width: $0.height, height: $0.width) })
     }
 
-    /// Equal cells with a thin line between them. Photos of one shape stay whole; a mixture is cropped to squares.
-    private static func grid(_ sizes: [CGSize]) -> (size: CGSize, boxes: [CGRect]) {
+    /// Equal cells with a thin line between them, or a wider gap. Photos of one shape stay whole; a mixture is cropped to squares.
+    private static func grid(_ sizes: [CGSize], gap: Double?) -> (size: CGSize, boxes: [CGRect]) {
         let columns = Int(Double(sizes.count).squareRoot().rounded(.up)), rows = (sizes.count + columns - 1) / columns
         let shapes = sizes.map { $0.width / $0.height }
         let shape = shapes.max()! / shapes.min()! < 1.02 ? shapes[0] : 1
         let biggest = sizes.map { max($0.width, $0.height) }.max()!
         let side = min(biggest, 8000 / Double(columns))
         let width = max(1, (shape >= 1 ? side : side * shape).rounded()), height = max(1, (shape >= 1 ? side / shape : side).rounded())
-        let gap = max(2, (side / 60).rounded())
+        let gap = max(2, (side * (gap ?? 1 / 60)).rounded())
         let whole = CGSize(width: Double(columns) * (width + gap) - gap, height: Double(rows) * (height + gap) - gap)
         let boxes = sizes.indices.map { index -> CGRect in
             let row = index / columns, inRow = min(columns, sizes.count - row * columns)

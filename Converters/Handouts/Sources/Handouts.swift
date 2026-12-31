@@ -17,7 +17,10 @@ struct Handout: FileConverter {
             id: "handout-\(perSheet)",
             option: WheelOption(id: "handout-\(perSheet)", title: "\(perSheet) per page",
                                 symbol: perSheet == 2 ? "rectangle.split.1x2" : "rectangle.split.2x2", order: 320 + perSheet, group: .pages),
-            accepts: ["pdf"], produces: ["pdf"])
+            accepts: ["pdf"], produces: ["pdf"], settings: [
+                ConverterSetting(id: "paper", title: "Paper", choices: [.init("a4", "A4", "210 × 297 mm"), .init("letter", "US Letter", "8.5 × 11 in")], usual: "a4"),
+                ConverterSetting(id: "frames", title: "Frames", choices: [.init("on", "On", "a thin line around pages"), .init("off", "Off", "no lines")], usual: "on"),
+            ])
     }
 
     func convert(_ file: URL, job: Job) throws -> Output {
@@ -26,8 +29,8 @@ struct Handout: FileConverter {
         let pages = (0..<document.pageCount).compactMap { document.page(at: $0) }
         guard pages.count == document.pageCount else { throw ConversionError.damaged }
 
-        let layout = Layout.best(for: pages.map(\.shownSize), perSheet: perSheet)
-        let data = NSMutableData()
+        let layout = Layout.best(for: pages.map(\.shownSize), perSheet: perSheet, paper: job.setting("paper") == "letter" ? Layout.letter : Layout.a4)
+        let framed = job.setting("frames") != "off", data = NSMutableData()
         var paper = CGRect(origin: .zero, size: layout.paper)
         guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &paper, nil)
         else { throw ConversionError.renderFailed }
@@ -35,7 +38,7 @@ struct Handout: FileConverter {
             if job.isCancelled { throw ConversionError.cancelled }
             autoreleasepool {
                 context.beginPDFPage(nil)
-                for (cell, page) in zip(layout.cells, pages[start..<min(start + perSheet, pages.count)]) { draw(page, in: cell, context) }
+                for (cell, page) in zip(layout.cells, pages[start..<min(start + perSheet, pages.count)]) { draw(page, in: cell, framed: framed, context) }
                 context.endPDFPage()
             }
         }
@@ -47,7 +50,7 @@ struct Handout: FileConverter {
         return Output(url: url, note: "\(pages.count) pages on \(sheets) \(sheets == 1 ? "sheet" : "sheets")")
     }
 
-    private func draw(_ page: PDFPage, in cell: CGRect, _ context: CGContext) {
+    private func draw(_ page: PDFPage, in cell: CGRect, framed: Bool, _ context: CGContext) {
         let size = page.shownSize
         guard size.width > 0, size.height > 0 else { return }
         let scale = min(cell.width / size.width, cell.height / size.height)
@@ -59,6 +62,7 @@ struct Handout: FileConverter {
         context.scaleBy(x: scale, y: scale)
         page.draw(with: .cropBox, to: context)  // Turns rotated pages the right way up and includes notes.
         context.restoreGState()
+        guard framed else { return }
         context.setStrokeColor(gray: 0.6, alpha: 1)
         context.setLineWidth(0.5)
         context.stroke(frame)
@@ -78,13 +82,13 @@ struct Layout: Equatable {
     let paper: CGSize
     let cells: [CGRect]
 
-    static let a4 = CGSize(width: 595.28, height: 841.89)
+    static let a4 = CGSize(width: 595.28, height: 841.89), letter = CGSize(width: 612, height: 792)
     static let margin: CGFloat = 28, gap: CGFloat = 16
 
     /// Turns the sheet and the grid whichever way shows the pages biggest.
-    static func best(for pages: [CGSize], perSheet: Int) -> Layout {
+    static func best(for pages: [CGSize], perSheet: Int, paper sheet: CGSize = a4) -> Layout {
         let grids = perSheet == 2 ? [(1, 2), (2, 1)] : [(2, 2)]
-        let choices = [a4, CGSize(width: a4.height, height: a4.width)].flatMap { paper in
+        let choices = [sheet, CGSize(width: sheet.height, height: sheet.width)].flatMap { paper in
             grids.map { Layout(paper: paper, columns: $0.0, rows: $0.1) }
         }
         func shown(_ layout: Layout) -> CGFloat {

@@ -6,20 +6,23 @@ import UniformTypeIdentifiers
 
 /// Shrinks the pictures in an Office file, keeping every link to them right.
 enum OfficePictures {
-    /// Longest side in pixels: sharp on a full screen slide and on a printed A4 page.
-    static let longestSide = 2000
-    static let quality = 0.75
+    /// The longest side in pixels, and the JPEG quality.
+    struct Size { let longest: Int, quality: Double }
+    /// Sharp on a full screen slide and on a printed A4 page.
+    static let usual = Size(longest: 2000, quality: 0.75)
+    /// The other choices in Settings.
+    static let sizes = ["smaller": Size(longest: 1200, quality: 0.65), "sharper": Size(longest: 3000, quality: 0.85)]
     /// Pictures below this many bytes aren't worth touching.
     static let worthwhile = 50_000
 
     /// Returns how many pictures became smaller.
-    static func shrink(in archive: inout Archive, job: Job) throws -> Int {
+    static func shrink(in archive: inout Archive, to size: Size, job: Job) throws -> Int {
         var count = 0, renamed: [String: String] = [:]
         for name in archive.names where name.contains("/media/") && ["jpg", "jpeg", "png", "tif", "tiff", "bmp"].contains((name as NSString).pathExtension.lowercased()) {
             if job.isCancelled { throw ConversionError.cancelled }
             try autoreleasepool {
                 let old = try archive.read(name)
-                guard old.count > worthwhile, let new = smaller(old), new.data.count < old.count * 9 / 10 else { return }
+                guard old.count > worthwhile, let new = smaller(old, size), new.data.count < old.count * 9 / 10 else { return }
                 let type = (name as NSString).pathExtension.lowercased()
                 if new.type == "jpg" ? ["jpg", "jpeg"].contains(type) : type == "png" { try archive.replace(name, with: new.data) } else {
                     let base = (name as NSString).deletingPathExtension
@@ -36,22 +39,22 @@ enum OfficePictures {
     }
 
     /// The picture with fewer pixels or as a JPEG, or nil if it's best left alone.
-    static func smaller(_ data: Data) -> (data: Data, type: String)? {
+    static func smaller(_ data: Data, _ size: Size) -> (data: Data, type: String)? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary), CGImageSourceGetCount(source) == 1,
               CGImageSourceGetStatus(source) == .statusComplete, let kind = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil), let space = image.colorSpace,
               space.model == .rgb || space.model == .monochrome || space.model == .indexed, image.bitsPerComponent <= 16 else { return nil }
         let longest = max(image.width, image.height)
         guard longest > 64 else { return nil }
-        let scale = min(1, CGFloat(longestSide) / CGFloat(longest))
+        let scale = min(1, CGFloat(size.longest) / CGFloat(longest))
         let isClear = hasTransparency(image)
         guard let picture = redrawn(image, scale, isClear: isClear) else { return nil }
         // Office shows the pixels as they are stored, so a photo's "turned" mark has to stay a mark.
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let turned = properties?[kCGImagePropertyOrientation]
 
-        let png = kind.conforms(to: .jpeg) ? nil : encoded(picture, .png, turned)
-        let jpg = isClear ? nil : encoded(picture, .jpeg, turned)
+        let png = kind.conforms(to: .jpeg) ? nil : encoded(picture, .png, size, turned)
+        let jpg = isClear ? nil : encoded(picture, .jpeg, size, turned)
         // Screenshots and diagrams stay PNG, which is sharper, unless JPEG is far smaller.
         if let jpg, png.map({ jpg.count * 2 < $0.count }) ?? true { return (jpg, "jpg") }
         return png.map { ($0, "png") }
@@ -78,10 +81,10 @@ enum OfficePictures {
         return context.makeImage()
     }
 
-    private static func encoded(_ image: CGImage, _ type: UTType, _ turned: Any?) -> Data? {
+    private static func encoded(_ image: CGImage, _ type: UTType, _ size: Size, _ turned: Any?) -> Data? {
         let data = NSMutableData()
         guard let target = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
-        var properties: [CFString: Any] = type == .jpeg ? [kCGImageDestinationLossyCompressionQuality: quality] : [:]
+        var properties: [CFString: Any] = type == .jpeg ? [kCGImageDestinationLossyCompressionQuality: size.quality] : [:]
         if let turned { properties[kCGImagePropertyOrientation] = turned }
         CGImageDestinationAddImage(target, image, properties as CFDictionary)
         return CGImageDestinationFinalize(target) ? data as Data : nil

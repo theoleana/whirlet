@@ -20,6 +20,24 @@ final class TextToPDFTests: ConverterTestCase {
         XCTAssertTrue(try text(convert(write("Wide ünï", "wide.txt", .utf16))).contains("Wide ünï"))
     }
 
+    func testTextSize() throws {
+        let lines = (1...300).map { "Line \($0) of the notes" }
+        for (file, option) in [(try write(lines.joined(separator: "\n"), "notes.txt"), "text"), (try write(lines.joined(separator: "\n\n"), "notes.md"), "markdown")] {
+            var heights: [CGFloat] = [], counts: [Int] = []
+            for choice in ["small", "standard", "large"] {
+                let url = try output(file, option: "pdf", settings: ["text-to-pdf/text-size": choice]).url, document = try XCTUnwrap(PDFDocument(url: url))
+                keep(url, "\(option)-\(choice)")
+                let found = try XCTUnwrap(document.findString("Line 7 of the notes", withOptions: []).first)
+                heights.append(found.bounds(for: found.pages[0]).width)
+                counts.append(document.pageCount)
+                XCTAssertTrue(try text(url).contains("Line 300 of the notes"), choice)
+                XCTAssertEqual(document.page(at: 0)!.bounds(for: .mediaBox).width, 595, accuracy: 1)
+            }
+            XCTAssertEqual(heights[0] / heights[1], 0.85, accuracy: 0.05, option); XCTAssertEqual(heights[2] / heights[1], 1.25, accuracy: 0.05, option)
+            XCTAssertEqual(counts, counts.sorted()); XCTAssertGreaterThan(counts[2], counts[0])
+        }
+    }
+
     func testMarkdown() throws {
         let source = """
             # Big title

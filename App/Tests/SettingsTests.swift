@@ -196,6 +196,7 @@ final class SettingsTests: XCTestCase {
         let kinds: [FileKind: [String]] = [.photo: ["jpg", "heic", "webp", "avif"], .video: ["mov", "mp4", "mkv", "webm", "avi", "3gp", "m2ts"],
                                            .sound: ["mp3", "wav", "opus", "flac", "wma", "aifc"], .document: ["docx", "md", "csv", "html", "rtf", "odp", "xls"]]
         XCTAssertEqual(FileKind(type: "ts"), .document)
+        XCTAssertEqual(FileKind(type: "exs"), .document)
         for (kind, types) in kinds { for type in types { XCTAssertEqual(FileKind(type: type), kind, type) } }
         // Each option that the wheel offers for one file can be found in the settings under that file's kind.
         for type in Set(ConverterRegistry.allConverters.flatMap(\.info.accepts)) {
@@ -254,6 +255,16 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(model.settings(of: .compress, for: .pdf).map(\.id), ["compress-pdf/quality"])
         XCTAssertEqual(model.settings(of: .compress, for: .video).map(\.id), ["compress-video/quality"])
         XCTAssertEqual(model.settings(of: .share, for: .pdf), [])
+    }
+
+    func testTheWheelShowsTheChosenSpeed() throws {
+        let model = SettingsModel(catalog: Catalog(ConverterRegistry.allConverters), settings: AppSettings(defaults), login: login())
+        let option = try XCTUnwrap(model.choices.flatMap(\.options).first { $0.id == "speed-2" }), owned = try XCTUnwrap(model.settings(of: option, for: .video).first)
+        XCTAssertEqual(model.title(option), "2x speed")
+        model.choose("4x", for: owned)
+        XCTAssertEqual(model.title(option), "4x speed")
+        model.choose("2x", for: owned)
+        XCTAssertEqual(model.title(option), "2x speed")
     }
 
     /// The box opens beside its choice. Unseen: the windows are see-through.

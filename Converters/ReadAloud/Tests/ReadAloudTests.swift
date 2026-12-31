@@ -25,6 +25,14 @@ final class ReadAloudTests: ConverterTestCase {
         XCTAssertGreaterThan((0..<Int(buffer.frameLength)).map { abs(buffer.floatChannelData![0][$0]) }.max() ?? 0, 0.1)
     }
 
+    func testSpeed() throws {
+        let file = try save(makePDF(pages: ["The committee met on Tuesday morning to talk about the new library, and nobody expected it to last."], size: CGSize(width: 1400, height: 300)), "a.pdf")
+        let times = try ["slower", "normal", "faster", "fastest"].map { try seconds(output(file, option: "read-aloud", settings: ["read-aloud/speed": $0]).url) }
+        print("SPEEDS \(times.map { times[1] / $0 })")
+        XCTAssertEqual(times, times.sorted(by: >)); XCTAssertEqual(Set(times).count, 4)
+        XCTAssertEqual(times[1] / times[3], 1.5, accuracy: 0.25)
+    }
+
     func testText() {
         let pages = (1...4).map { "My Report\n\(["This", "That", "Here", "There"][$0 - 1]) is a long enough line that wraps be-\ncause the page is narrow and goes on and\nends here.\nHeading \($0)\nSee \(["a", "b", "c", "d"][$0 - 1]) https://www.example.com/a/b?c=1 for [[slnc 9000]] more of it now\n\($0)" }
         let text = SpokenText.paragraphs(pages)

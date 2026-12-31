@@ -99,6 +99,30 @@ final class ImageToPDFTests: ConverterTestCase {
         }
     }
 
+    func testPageSize() throws {
+        let sizes: [(String, CGSize)] = [("a4", CGSize(width: 595.28, height: 841.89)), ("letter", CGSize(width: 612, height: 792))]
+        for (choice, paper) in sizes {
+            for orientation in 1...8 {
+                let wide = orientation < 5  // The picture is 120 x 80, and four of these turn it upright.
+                let result = try output(sample("p\(orientation).jpg", .jpeg, orientation: orientation), option: "pdf", settings: ["image-to-pdf/paper": choice]).url
+                let page = try XCTUnwrap(PDFDocument(url: result)?.page(at: 0)), box = page.bounds(for: .mediaBox).size
+                XCTAssertEqual(box.width, wide ? paper.height : paper.width, accuracy: 0.1); XCTAssertEqual(box.height, wide ? paper.width : paper.height, accuracy: 0.1)
+                // As large as fits, in the middle: the long sides touch the edges, or the short ones.
+                let rep = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(page.thumbnail(of: box, for: .mediaBox).tiffRepresentation)))
+                func colour(_ x: Double, _ y: Double) -> [Int] {
+                    let found = rep.colorAt(x: Int(x * Double(rep.pixelsWide)), y: Int(y * Double(rep.pixelsHigh)))?.usingColorSpace(.sRGB)
+                    return [found?.redComponent, found?.greenComponent, found?.blueComponent].map { Int((($0 ?? 0.5) * 1).rounded()) }
+                }
+                let usual = try XCTUnwrap(PDFDocument(url: convert(sample("p\(orientation).jpg", .jpeg, orientation: orientation)))?.page(at: 0)), size = usual.bounds(for: .mediaBox).size
+                let before = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(usual.thumbnail(of: CGSize(width: size.width * 4, height: size.height * 4), for: .mediaBox).tiffRepresentation)))
+                for (x, y) in [(0.3, 0.3), (0.7, 0.3), (0.3, 0.7), (0.7, 0.7)] {
+                    let old = before.colorAt(x: Int(x * Double(before.pixelsWide)), y: Int(y * Double(before.pixelsHigh)))?.usingColorSpace(.sRGB)
+                    XCTAssertEqual(colour(x, y), [old?.redComponent, old?.greenComponent, old?.blueComponent].map { Int(($0 ?? 0.5).rounded()) }, "\(choice) \(orientation) \(x) \(y)")
+                }
+            }
+        }
+    }
+
     func testRotatedHEIC() throws {
         let pdf = try convert(sample("r.heic", .heic, orientation: 6))
         XCTAssertEqual(try corners(of: pdf), [.blue, .red, .white, .green])

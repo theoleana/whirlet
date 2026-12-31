@@ -8,6 +8,8 @@ struct FoundPicture {
     /// Counted from 1: the first page that has it.
     let page: Int
     let stream: CGPDFStreamRef
+    /// In pixels.
+    let shorterSide: Int
 
     struct Saved {
         let data: Data
@@ -57,7 +59,7 @@ enum PictureFinder {
             switch values.name("Subtype") {
             case "Image":
                 let width = values.integer("Width") ?? 0, height = values.integer("Height") ?? 0
-                if min(width, height) >= smallestSide, width * height >= smallestArea { pictures.append(FoundPicture(page: page, stream: stream)) }
+                if min(width, height) >= smallestSide, width * height >= smallestArea { pictures.append(FoundPicture(page: page, stream: stream, shorterSide: min(width, height))) }
             case "Form":
                 if let inner = values.dictionary("Resources") { look(in: inner, page: page, depth: depth + 1, &seen, &pictures) }
             default: break

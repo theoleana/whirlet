@@ -47,6 +47,18 @@ final class TranscriptTests: ConverterTestCase {
         XCTAssertEqual(Transcript.layOut([]), "")
     }
 
+    func testTranscriptAndSubtitleSettings() {
+        let short = [Speech.Passage(start: 0, end: 2, text: "Hello."), .init(start: 9, end: 10, text: " Next topic.")], long = [Speech.Passage(start: 0, end: 2, text: "Start."), .init(start: 3725, end: 3730, text: " End.")]
+        XCTAssertEqual(Transcript.layOut(short, times: "always"), "[0:00] Hello.\n\n[0:09] Next topic.\n")
+        XCTAssertEqual(Transcript.layOut(long, times: "never"), "Start.\n\nEnd.\n")
+        XCTAssertEqual(Transcript.layOut(long, times: "long"), Transcript.layOut(long))
+        let many = (0..<60).map { Speech.Word(start: Double($0) * 0.2, end: Double($0) * 0.2 + 0.2, text: " word") }, cues = Subtitles.cues(many, line: 28)
+        XCTAssertGreaterThan(cues.count, Subtitles.cues(many).count)
+        let lines = Subtitles.srt(cues, line: 28).split(separator: "\n").filter { $0.contains("word") }
+        XCTAssertTrue(lines.allSatisfy { $0.count <= 28 }, "\(lines)")
+        XCTAssertEqual(lines.joined(separator: " ").components(separatedBy: "word").count, 61, "no word is lost")
+    }
+
     func testSubtitles() throws {
         let sound = try spoken(words + " The gym is closed, but the swimming pool stays open until eight in the evening on weekdays.", "talk.aiff")
         let video = folder.appendingPathComponent("talk.mov")

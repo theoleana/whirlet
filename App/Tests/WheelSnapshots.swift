@@ -248,6 +248,7 @@ final class WheelSnapshots: XCTestCase {
                 (settings.theme, settings.ownColor) = (theme.id, theme.seed)
                 settings.starred = ["zip"]
                 settings.hidden.set(.compress, for: .video, hidden: true)
+                settings.converterSettings = ["video-speed-2/speed": "3x"]
                 let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(defaults: defaults, isAllowed: false, build: "x"))
                 let view = NSHostingView(rootView: SettingsView(model: model, tab: .wheel, openBox: "video/mp3"))
                 view.setFrameSize(NSSize(width: SettingsWindow.width, height: 1750))

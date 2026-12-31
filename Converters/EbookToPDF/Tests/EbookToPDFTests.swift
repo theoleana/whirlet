@@ -67,6 +67,17 @@ final class EbookToPDFTests: ConverterTestCase {
         XCTAssertEqual(progress.last?.text, "Laying out the pages")
     }
 
+    func testTextSize() throws {
+        let file = try epub(parts)
+        let widths = try ["small", "standard", "large"].map { choice -> CGFloat in
+            let url = try output(file, option: "pdf", settings: ["ebook-to-pdf/text-size": choice]).url
+            keep(url, "ebook-\(choice)")
+            let found = try XCTUnwrap(PDFDocument(url: url)?.findString("After the script.", withOptions: []).first)
+            return found.bounds(for: found.pages[0]).width
+        }
+        XCTAssertEqual(widths[0] / widths[1], 0.85, accuracy: 0.05); XCTAssertEqual(widths[2] / widths[1], 1.25, accuracy: 0.05)
+    }
+
     func testOlderContentsList() throws {
         var parts = parts
         parts["OEBPS/package.opf"] = parts["OEBPS/package.opf"]!.replacingOccurrences(of: "<item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"/>", with: "<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>")

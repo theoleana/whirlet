@@ -67,6 +67,10 @@ public struct WheelOption: Equatable, Sendable {
         self.combinedVerb = combinedVerb
     }
 
+    func named(_ title: String) -> WheelOption {
+        WheelOption(id: id, title: title, symbol: symbol, order: order, makes: makes, failureTitle: failureTitle, group: group, combinedVerb: combinedVerb)
+    }
+
     /// True if the file already is what this option makes.
     func isAlready(_ file: URL) -> Bool {
         let type = file.pathExtension.lowercased()
@@ -99,11 +103,14 @@ public struct ConverterSetting: Equatable, Sendable {
         public let title: String
         /// What that means exactly, such as "128 kbps".
         public let detail: String
+        /// What the wheel calls the option while this is chosen, if its usual title would be wrong then, such as "3x speed".
+        public let wheelTitle: String?
 
-        public init(_ id: String, _ title: String, _ detail: String) {
+        public init(_ id: String, _ title: String, _ detail: String, wheelTitle: String? = nil) {
             self.id = id
             self.title = title
             self.detail = detail
+            self.wheelTitle = wheelTitle
         }
     }
 
