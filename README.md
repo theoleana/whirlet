@@ -179,6 +179,8 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
   opens for them.
 - **By itself:** choose a **watched folder** in Settings, and new files in it are converted as they arrive. Files that need an answer from you, such as
   a password, are left for the wheel.
+- **Rename** gives one file or a whole batch new names, such as "Lecture 1", "Lecture 2" and so on. You see every new name first, a name that is taken is
+  never used, and **Undo** gives the old names back. This changes the files themselves, not copies.
 - **Share** on the wheel, or on a finished result, opens macOS's own list, such as AirDrop, Mail and Messages. Whirlet sends nothing by itself.
 - **Your favourites first:** in Settings, choose what the wheel shows and star what you use most.
 - **Smaller or better:** some choices in Settings, such as MP3, GIF and Compress, have a **…** for the quality or size.

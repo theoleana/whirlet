@@ -332,7 +332,7 @@ final class InputWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 }
 
 /// This app has no Edit menu, so the usual shortcuts, Paste above all, need help to reach the field.
-private final class InputPanel: NSPanel {
+final class InputPanel: NSPanel {
     /// Gets 1 for down or right and -1 for up or left. False if it has no use for them.
     var onArrow: ((Int) -> Bool)?
 

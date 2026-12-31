@@ -4,7 +4,7 @@ import ConverterRegistry
 import TextReading
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share])
+    private let catalog = Catalog(ConverterRegistry.allConverters, extras: [.share, .rename])
     private let watcher = DragWatcher()
     private let wheelPanel = WheelPanel(segments: [])
     private let message = MessagePanel()
@@ -261,6 +261,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Asks nothing first, because Undo puts everything back.
     private func putInBin(_ files: [URL], near place: NSPoint) { carry("Moving to the Bin…", near: place) { FileBin().run(files, job: $0) } }
 
+    /// Shows the new names first. Nothing happens until the person presses Rename.
+    private func rename(_ files: [URL], near place: NSPoint) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let batch = RenameBatch(files)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let window = RenameWindow(batch) { [weak self] window, rows in
+                    self?.questions.removeAll { $0 === window }
+                    if let rows { self?.carry("Renaming…", near: place) { Renaming().run(rows, job: $0) } }
+                }
+                self.questions.append(window)
+                window.ask(near: place)
+            }
+        }
+    }
+
     /// Runs `work` off the main thread, one after another, and says how it went.
     private func carry(_ words: String, near place: NSPoint, work: @escaping (Job) -> (feedback: Feedback, record: Undoable?)) {
         let job = Job(), entry = RunningJob(job)
@@ -295,6 +311,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func convert(_ files: [URL], with option: WheelOption, near place: NSPoint, agreed: [Download] = []) {
         if let folder = FavouriteFolders.folder(option) { return move(files, to: folder, keepsOriginals: FavouriteFolders.copies(option), near: place) }
         if option.isBin { return putInBin(files, near: place) }
+        if option == .rename {
+            settings.countUse(of: option)
+            return rename(files, near: place)
+        }
         if option == .share {
             settings.countUse(of: option)
             return share(files, near: place)
