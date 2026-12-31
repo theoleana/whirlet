@@ -163,9 +163,14 @@ final class WheelSnapshots: XCTestCase {
                     settings.countUse(of: .pdf)
                     settings.watchedFolder = URL(fileURLWithPath: "/Volumes/Backup/Inbox")
                     settings.watchedOptions = [.photo: "small-jpg", .pdf: "compress"]
+                    settings.favouriteFolders = ["Taxes", "Photos"].map { URL(fileURLWithPath: "/Volumes/Backup/\($0)", isDirectory: true) }
+                    settings.folderCombination = KeyCombination(code: 13, held: [.option, .command])
+                    settings.fileCombination = settings.folderCombination
                 }
                 let model = SettingsModel(catalog: catalog, settings: settings, login: LoginItem(service: service, defaults: defaults, isAllowed: true, build: "x"))
-                for (tab, height) in [(SettingsView.Tab.general, 640.0), (.wheel, 1800), (.folders, 680)] {
+                model.readShortcut = { "⌃⌘W" }
+                model.refresh()
+                for (tab, height) in [(SettingsView.Tab.general, 640.0), (.wheel, 1800), (.folders, 900)] {
                     let view = NSHostingView(rootView: SettingsView(model: model, tab: tab))
                     view.setFrameSize(NSSize(width: SettingsWindow.width, height: height))
                     let front = FloatingPanel(size: view.frame.size)

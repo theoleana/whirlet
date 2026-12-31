@@ -151,6 +151,18 @@ public final class AppSettings {
         set { defaults.set(newValue, forKey: "FolderKeys") }
     }
 
+    /// The owner's own shortcut for the files selected in Finder, stored like `folderKeys`. Nil means the one that macOS has.
+    public var fileKeys: [Int]? {
+        get { defaults.object(forKey: "FileKeys") as? [Int] }
+        set { defaults.set(newValue, forKey: "FileKeys") }
+    }
+
+    /// Hold the shortcut, point at a favourite folder and let go to open it.
+    public var letGoOpens: Bool {
+        get { defaults.object(forKey: "LetGoOpens") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "LetGoOpens") }
+    }
+
     func strings(_ key: String) -> [String] { (defaults.object(forKey: key) as? [Any] ?? []).compactMap { $0 as? String } }
     func store(_ strings: [String], _ key: String) { defaults.set(strings, forKey: key) }
 

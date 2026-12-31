@@ -31,14 +31,30 @@ final class SettingsModel: ObservableObject {
 
     @Published private(set) var favourites: [(folder: URL, isThere: Bool)] = []
     @Published private(set) var folderKeys: KeyCombination?
-    /// The next keys pressed become the shortcut.
-    @Published private(set) var isRecording = false
+    @Published private(set) var fileKeys: KeyCombination?
+    enum Shortcut { case folders, files }
+    /// The next keys pressed become this shortcut.
+    @Published private(set) var recording: Shortcut?
+    var isRecording: Bool { recording != nil }
+    @Published private(set) var letGoOpens = true
+    /// Another app has the folders' keys.
+    @Published private(set) var areFolderKeysTaken = false
+    /// macOS doesn't let the app ask Finder what is selected, which the owner's own keys for files need.
+    @Published private(set) var isFinderRefused = false
     @Published private(set) var keyProblem: String?
     private var keyMonitor: Any?
     /// The favourite folders or their shortcut were changed.
     var onFavouritesChange = {}
     /// Replaced by the app: starts to use these keys, or none. False if that isn't possible.
     var tryKeys: (KeyCombination?) -> Bool = { _ in true }
+    var isFolderKeyTaken = { false }
+    /// Replaced in tests. May make macOS ask.
+    var askForFinder: (@escaping (Bool) -> Void) -> Void = { use in
+        DispatchQueue.global(qos: .userInitiated).async {
+            let isAllowed = Finder.mayControl()
+            DispatchQueue.main.async { use(isAllowed) }
+        }
+    }
 
     @Published private(set) var theme = Theme.indigo
     @Published private(set) var starred: Set<String> = []
@@ -82,6 +98,9 @@ final class SettingsModel: ObservableObject {
             return (folder, FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder) && isFolder.boolValue)
         }
         folderKeys = settings.folderCombination
+        fileKeys = settings.fileCombination
+        letGoOpens = settings.letGoOpens
+        areFolderKeysTaken = !isRecording && folderKeys != nil && isFolderKeyTaken()
         starred = settings.starred
         theme = .chosen(in: settings)
         shortcut = readShortcut()
@@ -207,14 +226,19 @@ final class SettingsModel: ObservableObject {
 
     private func useFavourites(_ folders: [URL]) {
         settings.favouriteFolders = folders
-        refresh()
         onFavouritesChange()
+        refresh()
     }
 
-    func startRecording() {
-        guard !isRecording else { return }
+    func useLetGo(_ on: Bool) {
+        settings.letGoOpens = on
+        refresh()
+    }
+
+    func startRecording(_ shortcut: Shortcut) {
+        stopRecording()
         _ = tryKeys(nil)  // Otherwise the present keys would open the wheel.
-        (isRecording, keyProblem) = (true, nil)
+        (recording, keyProblem, areFolderKeysTaken) = (shortcut, nil, false)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.isRecording else { return event }
             self.record(KeyCombination(code: Int(event.keyCode), held: event.modifierFlags))
@@ -222,24 +246,37 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    /// Escape cancels, and Delete switches the shortcut off.
+    /// Escape cancels. Delete switches the folders' shortcut off, and gives the files the one that macOS has.
     func record(_ keys: KeyCombination) {
-        guard isRecording else { return }
+        guard let recording else { return }
         if keys.held.isEmpty, keys.code == 53 { return stopRecording() }
-        if keys.held.isEmpty, keys.code == 51 { settings.folderCombination = nil; return stopRecording() }
+        if keys.held.isEmpty, keys.code == 51 { return save(nil, as: recording) }
         guard keys.isUsable else { return keyProblem = "Hold Control, Option or Command as well." }
-        guard !keys.isTakenByMacOS, keys != KeyCombination(code: 13, held: [.control, .command]) else { return keyProblem = "\(keys.words) is already used by \(keys.isTakenByMacOS ? "macOS" : Build.name). Try others." }
+        guard !keys.isTakenByMacOS else { return keyProblem = "\(keys.words) is already used by macOS. Try others." }
+        // macOS brings these to the app by itself, without any permission.
+        if recording == .files, keys.words == shortcut { return save(nil, as: .files) }
         guard tryKeys(keys) else { return keyProblem = "Another app uses \(keys.words). Try others." }
-        settings.folderCombination = keys
-        stopRecording()
+        save(keys, as: recording)
     }
+
+    private func save(_ keys: KeyCombination?, as shortcut: Shortcut) {
+        switch shortcut {
+        case .folders: settings.folderCombination = keys
+        case .files: settings.fileCombination = keys
+        }
+        stopRecording()
+        if keys != nil, shortcut == .files || isOneForBoth { askForFinder { [weak self] in self?.isFinderRefused = !$0 } } else if fileKeys == nil { isFinderRefused = false }
+    }
+
+    /// The same keys open the folders and the wheel for files.
+    var isOneForBoth: Bool { !favourites.isEmpty && folderKeys != nil && (folderKeys == fileKeys || folderKeys?.words == shortcut) }
 
     func stopRecording() {
         guard isRecording else { return }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        (keyMonitor, isRecording, keyProblem) = (nil, false, nil)
-        refresh()
+        (keyMonitor, recording, keyProblem) = (nil, nil, nil)
         onFavouritesChange()
+        refresh()
     }
 
     func countUses(_ on: Bool) {
@@ -423,16 +460,29 @@ struct SettingsView: View {
             } else {
                 Button("Add a Folder…") { model.addFavourite() }.disabled(model.favourites.count >= FavouriteFolders.limit)
                 Divider()
-                row("Open the folder wheel", model.isRecording ? "Press the new keys. Escape cancels, Delete turns it off." : "Works in any app, with no file.") {
-                    Text(model.isRecording ? "…" : model.folderKeys?.words ?? "Off").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: Look.pill)))
-                    Button(model.isRecording ? "Cancel" : "Change…") { if model.isRecording { model.stopRecording() } else { model.startRecording() } }
-                        .accessibilityLabel(model.isRecording ? "Keep the shortcut as it was" : "Change the shortcut for the folder wheel")
+                row("Open the folder wheel", model.recording == .folders ? "Press the new keys. Escape cancels, Delete turns it off." : "Works in any app, with no file.") {
+                    keys(.folders, model.folderKeys?.words ?? "Off", "Change the shortcut for the folder wheel")
                 }
-                if let problem = model.keyProblem { note(problem, warning: true) }
+                if model.recording == .folders, let problem = model.keyProblem { note(problem, warning: true) }
+                if model.areFolderKeysTaken, let keys = model.folderKeys { note("Another app uses \(keys.words), so it doesn't open the folders. Change it here or there.", warning: true) }
+                if model.isOneForBoth { note(Self.both, warning: false) }
+                Divider()
+                row("Let go to open", "Hold the shortcut, point at a folder and let go. After a quick tap, click a folder instead.") {
+                    Toggle("Let go to open", isOn: Binding(get: { model.letGoOpens }, set: model.useLetGo)).labelsHidden()
+                }
             }
         }
         if !model.favourites.isEmpty { caption("Drop a file on a folder to move it there. Click a folder to open it. Drag them here to change the order. Up to \(FavouriteFolders.limit).") }
+    }
+
+    private static let both = "One shortcut for both: with files selected in Finder it opens the wheel for them, and otherwise your folders."
+
+    @ViewBuilder private func keys(_ shortcut: SettingsModel.Shortcut, _ words: String, _ label: String) -> some View {
+        let isRecording = model.recording == shortcut
+        Text(isRecording ? "…" : words).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: Look.pill)))
+        Button(isRecording ? "Cancel" : "Change…") { if isRecording { model.stopRecording() } else { model.startRecording(shortcut) } }
+            .accessibilityLabel(isRecording ? "Keep the shortcut as it was" : label)
     }
 
     private func favourite(_ folder: URL, _ isThere: Bool, _ place: Int) -> some View {
@@ -510,14 +560,18 @@ struct SettingsView: View {
 
     @ViewBuilder private var wheel: some View {
         card("Without dragging") {
-            row("Keyboard shortcut", "Select files in Finder and press it, or right-click them and choose Convert with \(Build.name)….") {
-                Text(model.shortcut ?? (model.isShortcutMissing() ? "Not set" : "Off")).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: Look.pill)))
-                Button("Change…") { FinderShortcut.openSystemSettings() }.accessibilityLabel("Change the keyboard shortcut in System Settings")
+            row("Keyboard shortcut", model.recording == .files ? "Press the new keys. Escape cancels, Delete goes back to the one macOS has." : "Select files in Finder and press it, or right-click them and choose Convert with \(Build.name)….") {
+                keys(.files, model.fileKeys?.words ?? model.shortcut ?? (model.isShortcutMissing() ? "Not set" : "Off"), "Change the shortcut for files selected in Finder")
             }
-            caption(model.shortcut == nil && model.isShortcutMissing()
-                ? "macOS hasn't picked up the shortcut. To set it, press Change…, choose Services, then Files and Folders, and double-click the end of the line Convert with \(Build.name)…."
-                : "macOS keeps this shortcut. In the window that opens, choose Services, then Files and Folders. Untick it there to turn it off.")
+            if model.recording == .files, let problem = model.keyProblem { note(problem, warning: true) }
+            if model.isOneForBoth { note(Self.both, warning: false) }
+            if model.isFinderRefused { note("\(Build.name) may not ask Finder what is selected. Allow it in System Settings, under Privacy & Security, Automation.", warning: true) }
+            if let usual = model.shortcut {
+                HStack {
+                    caption("\(usual) \(model.fileKeys == nil ? "belongs to macOS. To" : "works too, because it belongs to macOS. To") turn it off, open System Settings, choose Services, then Files and Folders, and untick Convert with \(Build.name)….")
+                    Button("Open…") { FinderShortcut.openSystemSettings() }.accessibilityLabel("Open the keyboard shortcuts in System Settings")
+                }
+            }
         }
         card("Order on the wheel") {
             row("Starred choices come first", "With many choices, they get their own Favourites group.") {}

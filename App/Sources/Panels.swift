@@ -70,6 +70,13 @@ final class WheelPanel: FloatingPanel {
 
     func cancelChoice() { finish(nil) }
 
+    /// The shortcut was let go with the pointer here: like a click.
+    func letGo(at point: NSPoint) {
+        guard isChoosing else { return }
+        let place = wheel.convert(convertPoint(fromScreen: point), from: nil)
+        wheel.click(CGPoint(x: place.x - wheel.bounds.midX, y: place.y - wheel.bounds.midY))
+    }
+
     private func finish(_ option: WheelOption?) {
         guard isChoosing else { return }
         isChoosing = false
