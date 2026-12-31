@@ -1,6 +1,7 @@
 import ConverterCore
 import Foundation
 import PDFKit
+import TextReading
 import Vision
 
 /// Goes through the pages of a PDF for private details. Pages without text, such as scans, are read with macOS's own text recognition.
@@ -40,9 +41,11 @@ enum PrivateSearch {
                 let text = page.string ?? ""
                 if text.contains(where: { $0.isLetter || $0.isNumber }) {
                     pages.append(PageText(index: index, text: text) { areas(of: $0, on: page, index) })
-                } else if let read = recognise(page, index) {
+                } else if let read = recognise(page, index, isStopped) {
                     result.recognised += 1
                     pages.append(read)
+                } else if isStopped() {
+                    result.searched -= 1  // Stopped in the middle of it.
                 } else { result.unreadable += 1 }
             }
         }
@@ -75,15 +78,12 @@ enum PrivateSearch {
             .compactMap { PageArea(index: index, pageRect: $0.insetBy(dx: -1, dy: -1), box: box, rotation: page.rotation).onPage }
     }
 
-    private static func recognise(_ page: PDFPage, _ index: Int) -> PageText? {
+    private static func recognise(_ page: PDFPage, _ index: Int, _ isStopped: () -> Bool) -> PageText? {
         guard let picture = picture(of: page) else { return nil }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false  // It would turn numbers and rare names into words.
-        request.automaticallyDetectsLanguage = true
-        guard (try? VNImageRequestHandler(cgImage: picture).perform([request])) != nil else { return nil }
+        // Correcting would turn numbers and rare names into words.
+        guard let found = try? TextReader.read(picture, corrects: false, isStopped: isStopped) else { return nil }
         var text = "", lines: [(range: NSRange, line: VNRecognizedText)] = []
-        for line in (request.results ?? []).compactMap({ $0.topCandidates(1).first }) {
+        for line in found.compactMap({ $0.topCandidates(1).first }) {
             lines.append((NSRange(location: (text as NSString).length, length: (line.string as NSString).length), line))
             text += line.string + "\n"
         }
