@@ -123,6 +123,8 @@ public enum TextReader {
             for _ in 1...2 {
                 guard let helper = TextReader.helper(program) else { return try Recognizer.read(image, wish, isStopped: { self.isAbandoned }) }
                 defer { TextReader.helperRests() }
+                // Stopped while it was starting.
+                if isAbandoned { TextReader.dismissHelper(); throw ConversionError.cancelled }
                 do {
                     guard let lines = try helper.read(image, wish) else { throw ConversionError.textUnread }
                     return lines

@@ -91,7 +91,7 @@ enum PrivateSearch {
             lines.compactMap { range, line in
                 let part = NSIntersectionRange(range, wanted)
                 guard part.length > 0, let inLine = Range(NSRange(location: part.location - range.location, length: part.length), in: line.text),
-                      let box = line.corners(of: inLine)?.box else { return nil }
+                      let box = line.box(of: inLine) else { return nil }
                 // Its boxes aren't exact, so these get more room.
                 let more = box.height * 0.15
                 return PageArea(index: index, rect: CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height).insetBy(dx: -more, dy: -more)).onPage

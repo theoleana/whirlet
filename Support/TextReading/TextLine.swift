@@ -34,7 +34,13 @@ public struct TextLine: Codable, Equatable, Sendable {
         }
     }
 
-    /// Where a part of `text` is. Nil if it has only spaces, or macOS doesn't say.
+    /// The upright box around every character of a part of `text`. For covering: in Arabic and Hebrew, and numbers among them, the first
+    /// and the last character needn't stand at the ends. Nil if it has only spaces, or macOS doesn't say.
+    public func box(of range: Range<String.Index>) -> CGRect? {
+        zip(text.indices, characters).filter { range.contains($0.0) }.compactMap { $0.1?.box }.reduce(nil) { $0?.union($1) ?? $1 }
+    }
+
+    /// Where a part of `text` is, from its first character to its last. Nil if it has only spaces, or macOS doesn't say.
     public func corners(of range: Range<String.Index>) -> Corners? {
         let places = zip(text.indices, characters).filter { range.contains($0.0) }.compactMap(\.1)
         guard var all = places.first, let last = places.last else { return nil }

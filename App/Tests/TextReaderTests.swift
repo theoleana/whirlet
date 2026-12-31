@@ -21,9 +21,11 @@ final class TextReaderTests: XCTestCase {
         let picture = try XCTUnwrap(TextReader.picture("Hello")), start = Date()
         XCTAssertThrowsError(try TextReader.read(picture, isStopped: { true })) { XCTAssertEqual($0 as? ConversionError, .cancelled) }
         // Stopped while others are being read.
-        TextReader.prepare { _ in }
+        let ended = expectation(description: "prepared")
+        TextReader.prepare { _ in ended.fulfill() }
         XCTAssertThrowsError(try TextReader.read(picture, isStopped: { Date().timeIntervalSince(start) > 0.001 })) { XCTAssertEqual($0 as? ConversionError, .cancelled) }
         XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        wait(for: [ended], timeout: 120)  // The next test would have to wait for it.
     }
 
     func testPreparesOnceAndOnlyForThoseWhoUseIt() throws {
@@ -87,6 +89,27 @@ final class TextReaderTests: XCTestCase {
             } }
             XCTAssertNil(line.corners(of: best.string.startIndex..<best.string.startIndex))
         }
+    }
+
+    /// Black out covers this box. Numbers in Arabic and Hebrew can be read in another order than they stand in.
+    func testBoxesCoverWhatMacOSFinds() throws {
+        var checked = 0
+        for words in ["الهاتف 050 123 4567 شكرا", "الاسم محمد 4111 1111 1111 1111 الرياض", "Call 020 7946 0958 now"] {
+            let picture = try XCTUnwrap(TextReader.picture(words)), request = VNRecognizeTextRequest()
+            (request.usesLanguageCorrection, request.automaticallyDetectsLanguage) = (false, true)
+            _ = try Recognizer.read(picture, .init(corrects: false))
+            try VNImageRequestHandler(cgImage: picture).perform([request])
+            for observation in request.results ?? [] {
+                let line = try XCTUnwrap(TextLine(observation)), best = try XCTUnwrap(observation.topCandidates(1).first), places = Array(best.string.indices)
+                for first in places.indices { for last in first..<places.count where !best.string[places[first]].isWhitespace && !best.string[places[last]].isWhitespace {
+                    let range = places[first]..<best.string.index(after: places[last])
+                    let theirs = try XCTUnwrap(best.boundingBox(for: range)).boundingBox, ours = try XCTUnwrap(line.box(of: range))
+                    XCTAssertTrue(ours.insetBy(dx: -0.007, dy: -0.007).contains(theirs), String(best.string[range]))
+                    checked += 1
+                } }
+            }
+        }
+        XCTAssertGreaterThan(checked, 100)
     }
 
     /// Through the helper, which quits by itself. If it is ended from outside, another one takes over.
