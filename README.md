@@ -33,7 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh |
 
 | | |
 |---|---|
-| **Go to a folder** | Press **Control + Option + W** in any app, and click one of your favourite folders. It opens in Finder. |
+| **Go to a folder** | Press **Control + Option + W** in any app, and click one of your favourite folders. Or keep the keys down, point at a folder and let go. It opens in Finder. |
 | **Move a file there** | Drag the file, hold **Shift**, and drop it on the folder. |
 | **Convert or edit a file** | Drag it, hold **Shift**, and drop it on what you want. You get a new copy, and the original stays as it was. |
 
@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/theoleana/whirlet/main/install.sh |
 Pick up to eight favourite folders in Settings. The shortcut on the left works without a file. On the right, a PDF is being dragged, and the folders
 are a group beside the tools.
 
-Rest on a folder in the shortcut's wheel for a moment, and its five newest files appear around it. Click one to open it, or drag it out to wherever you
+Rest on a folder in the shortcut's wheel for a moment, and its five newest files appear around it. Click one to open it (or, holding the shortcut, let go over it), or drag it out to wherever you
 need it, such as an email or another folder. In Settings, you can have a list beside the wheel instead, or turn this off.
 
 A drop on a folder moves the file, and no copy stays behind. Whirlet tells you so the first time, and **Undo** in its menu puts the file back. Nothing
@@ -153,6 +153,7 @@ The downloads come from [pandoc](https://github.com/jgm/pandoc) and [TinyTeX](ht
   new versions, and to download a free extra program if you agree. It asks first.
 - **Safe for originals.** Converting never changes them, and nothing is overwritten: if `photo.pdf` exists, you get `photo 2.pdf`. Only a drop on
   the bin or on one of your [folders](#your-folders) moves a file. The menu bar icon has **Undo** for the last drop.
+- **Your own shortcuts:** change the keys for your folders and for the files selected in Finder under Settings, or use the same keys for both.
 - **To cancel**, press Escape or drop on the middle of the wheel.
 - **Without dragging:** to convert, select files in Finder and press **Control + Command + W**, or right-click them and choose **Convert with Whirlet…**. The wheel
   opens for them.

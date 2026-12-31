@@ -28,8 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Switched off or reset in Settings: then at once.
         WheelRanking(starred: settings.starred, uses: settings.uses.isEmpty ? [:] : usesAtStart)
     }
-    /// Opens the favourite folders from any app.
-    private let hotKey = HotKey()
+    private lazy var shortcuts = Shortcuts(settings)
     private let moves = DispatchQueue(label: "moving", qos: .userInitiated)
     private var folders: [WheelOption] { FavouriteFolders.options(settings.favouriteFolders, copying: settings.foldersThatCopy) }
     private let login = LoginItem(defaults: .standard)
@@ -80,8 +79,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.appStarted()
         updates?.start()
         watchFolder()
-        hotKey.onPress = { [weak self] in self?.chooseFolder() }
-        useHotKey()
+        shortcuts.onFolders = { [weak self] in self?.chooseFolder() }
+        shortcuts.onFiles = { [weak self] in self?.chooseForSelected($0) }
+        shortcuts.onRefused = { [weak self] in
+            self?.message.show(Feedback(title: "\(Build.name) can't see what is selected", details: ["Allow it to control Finder in System Settings, under Privacy & Security, Automation. Or right-click the files and choose Convert with \(Build.name)…."], isFailure: true),
+                               symbol: "hand.raised.fill", near: NSEvent.mouseLocation, for: 8)
+        }
+        shortcuts.isWheelOpen = { [weak self] in self?.wheelPanel.isChoosing ?? false }
+        shortcuts.apply()
         textReader.check(after: 30)
         if !Self.wasOpenedAtLogin { showWelcome() }
     }
@@ -188,13 +193,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Favourite folders
 
-    /// Only while there are favourite folders, so that the keys stay free for other apps otherwise.
-    private func useHotKey() { hotKey.use(settings.favouriteFolders.isEmpty ? nil : settings.folderCombination) }
-
     /// The shortcut was pressed: the wheel shows the favourite folders, and the chosen one opens in Finder. Pressed again, it closes.
     private func chooseFolder() {
         guard !wheelPanel.isDraggingOut else { return }  // A recent file is still on its way out of the wheel.
-        guard NSEvent.pressedMouseButtons == 0 else { return }  // Not in the middle of a drag.
         if wheelPanel.isChoosing { return wheelPanel.cancelChoice() }
         let place = NSEvent.mouseLocation
         openCount += 1
@@ -202,10 +203,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FolderWindow.prepare()
         wheelPanel.offer(withBin(folders), files: settings.recentFilesStyle)
         wheelPanel.choose(near: place, opensFolders: true) { [weak self] option in
+            self?.shortcuts.wheelClosed()
             if let folder = option.flatMap(FavouriteFolders.folder) { self?.open(folder, near: place) }
             if option?.isBin == true { self?.openBin(near: place) }
         }
         if settings.binPlace == .below { wheelPanel.offerBin() }  // For a recent file that is dragged out.
+        shortcuts.wheelOpened { [weak self] in self?.wheelPanel.letGo(at: $0) }
         wheelPanel.fadeIn()
     }
 
@@ -483,7 +486,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.contents = { [weak self] in
             guard let self else { return StatusMenu.Contents() }
             let result = self.lastResult.filter { FileManager.default.fileExists(atPath: $0.path) }
-            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, undoWords: self.lastDrop?.explanation, isWorking: !self.running.isEmpty, share: result.isEmpty ? nil : ShareOffer.name(result), shortcut: FinderShortcut.current, folderShortcut: self.hotKey.combination?.words)
+            return StatusMenu.Contents(undo: self.isUndoing ? nil : self.lastDrop?.name, undoWords: self.lastDrop?.explanation, isWorking: !self.running.isEmpty, share: result.isEmpty ? nil : ShareOffer.name(result), shortcut: self.settings.fileCombination?.words ?? FinderShortcut.current, folderShortcut: self.shortcuts.folderKey.combination?.words)
         }
         menu.onUndo = { [weak self] in self?.undo() }
         menu.onShare = { [weak self] in
@@ -503,14 +506,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openSettings() {
         let window = settingsWindow ?? makeSettingsWindow()
         settingsWindow = window
+        shortcuts.apply()  // Keys that another app had may be free now.
         window.open()
     }
 
     private func makeSettingsWindow() -> SettingsWindow {
         let model = SettingsModel(catalog: catalog, settings: settings, login: login, signatures: .own, updates: updates)
         model.isWorking = { [weak self] in self?.running.isEmpty == false }
-        model.onFavouritesChange = { [weak self] in self?.useHotKey() }
-        model.tryKeys = { [weak self] in self?.hotKey.use($0) ?? false }
+        model.onFavouritesChange = { [weak self] in self?.shortcuts.apply() }
+        model.tryKeys = { [weak self] in self?.shortcuts.try($0) ?? false }
+        model.isFolderKeyTaken = { [weak self] in self?.shortcuts.isFolderKeyTaken ?? false }
         model.onWatchChange = { [weak self] in self?.watchFolder() }
         return SettingsWindow(model: model)
     }

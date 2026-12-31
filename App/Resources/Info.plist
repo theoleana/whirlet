@@ -27,7 +27,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>To open your favourite folders where the pointer is. If you say no, they open where Finder puts them.</string>
+	<string>To open your favourite folders where the pointer is, and to see which files are selected when you press your own shortcut. If you say no, folders open where Finder puts them.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>To read the files you drop, save the results, and show the newest files of your favourite folders.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

@@ -95,6 +95,31 @@ final class RecentFilesWheelTests: XCTestCase {
         XCTAssertEqual([x(700, true), x(700, false), x(150, true), x(1350, false)], [306, 844, 294, 956])
     }
 
+    func testLettingGoOverAFile() {
+        for style in [RecentFilesStyle.ring, .list] {
+            var opened: [String] = []
+            panel.onOpenFile = { opened.append($0.lastPathComponent) }
+            open(style)
+            chosen = []
+            let wheel = panel.wheel
+            wheel.hover(at(90, 80))
+            wait { !wheel.files.isEmpty }
+            let rows = panel.files
+            if style == .list { rows.setFrameOrigin(NSPoint(x: -8000, y: -9000)) }
+            let row = rows.list.frame(of: 1), spot = at(90, 180)
+            let place = style == .list ? NSPoint(x: rows.frame.minX + row.midX, y: rows.frame.minY + row.midY) : NSPoint(x: panel.frame.midX + spot.x, y: panel.frame.midY + spot.y)
+            wheel.drag.pretend(0)
+            panel.letGo(at: place)
+            XCTAssertEqual(opened, [], "not while a file is dragged out")
+            wheel.drag.finish(false, NSPoint(x: panel.frame.midX, y: panel.frame.midY))
+            wait(0.05)
+            if style == .list { rows.setFrameOrigin(NSPoint(x: -8000, y: -9000)) }
+            panel.letGo(at: place)
+            XCTAssertEqual(opened, ["1.txt"])
+            XCTAssertEqual(chosen, ["cancel"])
+        }
+    }
+
     func testKeyboard() throws {
         open(.list)
         func press(_ code: UInt16) throws { panel.wheel.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code))) }

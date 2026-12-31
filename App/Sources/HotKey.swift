@@ -61,23 +61,42 @@ extension AppSettings {
         get { folderKeys.map { KeyCombination(stored: $0) ?? ($0.isEmpty ? nil : .usual) } ?? .usual }
         set { folderKeys = newValue?.stored ?? [] }
     }
+
+    /// The owner's own keys for the files selected in Finder. Nil means the ones that macOS has for the Service.
+    var fileCombination: KeyCombination? {
+        get { fileKeys.flatMap(KeyCombination.init(stored:)) }
+        set { fileKeys = newValue?.stored }
+    }
 }
 
 final class HotKey {
     var onPress = {}
+    /// The keys came up again. With several, macOS decides which one counts.
+    var onRelease = {}
     private(set) var combination: KeyCombination?
+    /// True if the last ones asked for couldn't be had.
+    private(set) var isRefused = false
+    private static var count: UInt32 = 0
+    /// Tells apart the keys of this app. Internal for tests.
+    let id: EventHotKeyID
+    private var lastPress: TimeInterval?
     private var registered: EventHotKeyRef?
     private var handler: EventHandlerRef?
+
+    init() {
+        Self.count += 1
+        id = EventHotKeyID(signature: 0x5768_726C, id: Self.count)
+    }
 
     /// Nil switches it off. Returns false if another app has these keys.
     @discardableResult func use(_ new: KeyCombination?) -> Bool {
         if new == combination { return true }
         if let registered { UnregisterEventHotKey(registered) }
-        (registered, combination) = (nil, nil)
+        (registered, combination, isRefused, lastPress) = (nil, nil, false, nil)
         guard let new else { return true }
         listen()
-        guard RegisterEventHotKey(UInt32(new.code), UInt32(new.carbon), EventHotKeyID(signature: 0x5768_726C, id: 1), GetEventDispatcherTarget(), OptionBits(kEventHotKeyExclusive), &registered) == noErr else {
-            registered = nil
+        guard RegisterEventHotKey(UInt32(new.code), UInt32(new.carbon), id, GetEventDispatcherTarget(), OptionBits(kEventHotKeyExclusive), &registered) == noErr else {
+            (registered, isRefused) = (nil, true)
             return false
         }
         combination = new
@@ -86,14 +105,26 @@ final class HotKey {
 
     private func listen() {
         guard handler == nil else { return }
-        var pressed = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetEventDispatcherTarget(), { _, _, context in
-            guard let context else { return OSStatus(eventNotHandledErr) }
+        let kinds = [kEventHotKeyPressed, kEventHotKeyReleased].map { EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0)) }
+        InstallEventHandler(GetEventDispatcherTarget(), { _, event, context in
+            guard let event, let context else { return OSStatus(eventNotHandledErr) }
             let key = Unmanaged<HotKey>.fromOpaque(context).takeUnretainedValue()
-            guard key.combination != nil else { return OSStatus(eventNotHandledErr) }  // Meant for another one.
-            key.onPress()
+            var id = EventHotKeyID()
+            guard key.combination != nil, GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
+                  id.signature == key.id.signature, id.id == key.id.id else { return OSStatus(eventNotHandledErr) }  // Meant for another one.
+            if GetEventKind(event) == UInt32(kEventHotKeyReleased) {
+                key.lastPress = nil
+                key.onRelease()
+            } else { key.press(at: GetEventTime(event)) }
             return noErr
-        }, 1, &pressed, Unmanaged.passUnretained(self).toOpaque(), &handler)
+        }, kinds.count, kinds, Unmanaged.passUnretained(self).toOpaque(), &handler)
+    }
+
+    /// Holding the keys counts once, also if macOS should repeat them. If it never said that they came up, a later press counts again.
+    private func press(at time: TimeInterval) {
+        defer { lastPress = time }
+        if let lastPress, time - lastPress < 0.6 { return }
+        onPress()
     }
 
     deinit {
