@@ -30,6 +30,12 @@ public enum ImagePDF {
             .map { type in supportedTypes.contains { type.conforms(to: $0) } } ?? false
     }
 
+    /// False if the picture was cut off, which ImageIO often doesn't notice.
+    public static func isComplete(_ data: Data, source: CGImageSource) -> Bool {
+        guard CGImageSourceGetStatus(source) == .statusComplete, let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }) else { return false }
+        return Completeness.isComplete(data, type: type)
+    }
+
     public static func pdfData(for source: URL) throws -> Data {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let image = CGImageSourceCreateWithURL(source as CFURL, options),

@@ -44,7 +44,7 @@ case "--run", "--run-and-undo":
             if request.filling != nil { throw ConversionError("it needs the app's window for filling in") }
             // Read from standard input, never from the arguments, which other programs can see.
             func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
-            say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : request.choice.map { "one of \($0.choices.map(\.id).joined(separator: ", "))" } ?? (request.areas != nil ? "areas as page x y width height, in percent from the top left and separated by commas, such as 1 10 20 50 5" : request.picture != nil ? "width x height, such as 1080x1350, 1080x or 1080x1350 border" : request.pages != nil ? "the pages to keep in their new order, such as 3, 1r, 2 (r, l, u: turned right, left, upside down)" : request.time != nil ? "a start and an end with a dash between, such as 0:10-0:30" : "the password")), then Return")
+            say("\(request.title): type \(request.size != nil ? "a number of MB" : request.text != nil ? "the text" : request.choice.map { "one of \($0.choices.map(\.id).joined(separator: ", "))" } ?? (request.crop != nil ? "x y width height in percent from the top left, then if you like a turn (0, 90, 180, 270) and degrees to straighten, such as 10 10 80 80 90 -2" : request.areas != nil ? "areas as page x y width height, in percent from the top left and separated by commas, such as 1 10 20 50 5" : request.picture != nil ? "width x height, such as 1080x1350, 1080x or 1080x1350 border" : request.pages != nil ? "the pages to keep in their new order, such as 3, 1r, 2 (r, l, u: turned right, left, upside down)" : request.time != nil ? "a start and an end with a dash between, such as 0:10-0:30" : "the password")), then Return")
             while let line = readLine() {
                 var trouble: String?
                 if let size = request.size {
@@ -66,6 +66,10 @@ case "--run", "--run-and-undo":
                     case .success(let size): trouble = picture.check(size); job = Job(pictureSize: size)
                     case .failure(let error): trouble = error.message.isEmpty ? "Nothing typed" : error.message
                     }
+                } else if let question = request.crop {
+                    let n = line.split(separator: " ").compactMap { Double($0) }
+                    let crop = n.count < 4 ? nil : PictureCrop(turn: n.count > 4 ? Int(n[4]) : 0, angle: n.count > 5 ? n[5] : 0, rect: CGRect(x: n[0] / 100, y: n[1] / 100, width: n[2] / 100, height: n[3] / 100))
+                    if let crop, crop.problem(in: question.size) == nil { job = Job(crop: crop) } else { trouble = crop?.problem(in: question.size) ?? "Type four numbers" }
                 } else if request.areas != nil {
                     let areas = line.split(separator: ",").compactMap { part -> PageArea? in
                         let n = part.split(separator: " ").compactMap { Double($0) }
