@@ -7,12 +7,16 @@ public struct DragTracker {
     private enum State { case idle, watching, wheelOpen, finished }
     private var state = State.idle
     private var baseline: Int
+    /// Shift was already down for something else, such as the shortcut that opened the wheel. It has to come up first.
+    private var ignoresShift = false
     public var isWheelOpen: Bool { state == .wheelOpen }
 
     public init(changeCount: Int) { baseline = changeCount }
 
-    public mutating func mouseDown(changeCount: Int) {
+    /// `shift` if it is down already and doesn't count until it was let go.
+    public mutating func mouseDown(changeCount: Int, shift: Bool = false) {
         baseline = changeCount
+        ignoresShift = shift
         state = .watching
     }
 
@@ -25,12 +29,13 @@ public struct DragTracker {
             baseline = changeCount
             return wasOpen ? .close : .none
         }
-        if state == .idle { state = .watching }  // The mouse-down event was missed.
+        if state == .idle { (state, ignoresShift) = (.watching, false) }  // The mouse-down event was missed.
+        if !shift { ignoresShift = false }
 
         switch state {
         case .watching where changeCount != baseline && hasFiles():
             if escape { state = .finished; return .none }
-            if shift { state = .wheelOpen; return .open }
+            if shift, !ignoresShift { state = .wheelOpen; return .open }
             return .none
         case .wheelOpen where escape:
             state = .finished

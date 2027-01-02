@@ -72,7 +72,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wheelPanel.wheel.onDrop = { [weak self] option, files in
             guard let self else { return }
             let place = NSPoint(x: self.wheelPanel.frame.midX, y: self.wheelPanel.frame.midY)
+            let keepsOriginal = self.wheelPanel.wheel.keepsOriginal
             self.closeWheel()
+            if keepsOriginal, let folder = FavouriteFolders.folder(option) { return self.move(files, to: folder, keepsOriginals: true, near: place) }
             self.convert(files, with: option, near: place)
         }
         wheelPanel.wheel.onDragFinished = { [weak self] in
@@ -96,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         watcher.onFollow = { [weak self] in self?.wheelPanel.follow(NSEvent.mouseLocation) }
         watcher.start()
+        wheelPanel.wheel.drag.onBegin = { [weak self] in self?.watcher.ownDragBegins() }
         finder.onFiles = { [weak self] in self?.chooseForSelected($0) }
         NSApp.servicesProvider = finder
         ServiceRefresh.afterUpdate(to: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String, settings: .standard)
@@ -163,6 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openWheel() {
         openCount += 1
+        wheelPanel.handOverDrag()
         message.orderOut(nil)
         let files = WheelView.files(on: NSPasteboard(name: .drag))
         let hidden = settings.hidden

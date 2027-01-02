@@ -20,6 +20,9 @@ final class ReadingHelper {
 
     private let process = Process()
     private let input = Pipe(), output = Pipe()
+    /// How long one picture may take before the helper counts as frozen. macOS may prepare three models first, up to 40 seconds each,
+    /// after waiting for another program. Time in which the Mac sleeps doesn't count. Replaced in tests.
+    static var patience: TimeInterval = 240
 
     init(_ program: URL) throws {
         process.executableURL = program
@@ -32,8 +35,12 @@ final class ReadingHelper {
         try process.run()
     }
 
-    /// Nil if macOS couldn't read it. Throws if the helper is gone.
+    /// Nil if macOS couldn't read it. Throws if the helper is gone, or was frozen and has been ended for it.
     func read(_ image: CGImage, _ wish: Recognizer.Wish) throws -> [TextLine]? {
+        // Ending it closes the pipes, so nothing below waits any longer. A frozen program may not listen to `terminate`.
+        let limit = DispatchWorkItem { [process] in if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.patience, execute: limit)
+        defer { limit.cancel() }
         try autoreleasepool {
             guard let canvas = Self.canvas(image.width, image.height), let pixels = canvas.data else { throw Broken() }
             canvas.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))

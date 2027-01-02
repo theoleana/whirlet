@@ -89,6 +89,13 @@ final class WheelPanel: FloatingPanel {
     var onOpenFile: ((URL) -> Void)?
     /// A recent file is on its way out of the ring or the list.
     var isDraggingOut: Bool { wheel.drag.isRunning }
+
+    /// Shift was pressed on that way: the folders make room for the wheel that converts.
+    func handOverDrag() {
+        guard isDraggingOut else { return }
+        wheel.drag.handOver()
+        finish(nil)
+    }
     /// The list beside the wheel, if the owner chose that instead of the ring.
     let files = FileListPanel()
 

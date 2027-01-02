@@ -29,6 +29,14 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(t.update(buttonDown: false, changeCount: 1, hasFiles: true, shift: false, escape: false), .none)
     }
 
+    func testShiftFromTheShortcutDoesNotCount() {
+        var t = DragTracker(changeCount: 0)
+        t.mouseDown(changeCount: 0, shift: true)
+        XCTAssertEqual(t.update(buttonDown: true, changeCount: 1, hasFiles: true, shift: true, escape: false), .none)
+        XCTAssertEqual(t.update(buttonDown: true, changeCount: 1, hasFiles: true, shift: false, escape: false), .none)
+        XCTAssertEqual(t.update(buttonDown: true, changeCount: 1, hasFiles: true, shift: true, escape: false), .open)
+    }
+
     func testWheelHitTesting() {
         let one = WheelGeometry(segmentCount: 1, hubRadius: 30, outerRadius: 100)
         XCTAssertEqual(one.hit(.zero), .hub)

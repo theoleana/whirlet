@@ -21,11 +21,22 @@ final class WheelViewTests: XCTestCase {
 
     private let onSegment = NSPoint(x: 150, y: 230), onHub = NSPoint(x: 150, y: 150), inCorner = NSPoint(x: 3, y: 3)
 
-    func testNamesStayInsideTheRoundEdge() {
-        for below in stride(from: CGFloat(0), through: 90, by: 10) {
-            let width: CGFloat = 40, corner = WheelFace.reach(edge: 104, below: below, width: width) + width / 2
-            if corner > width / 2 { XCTAssertLessThan(hypot(corner, below), 104) }
+    func testNamesKeepClearOfTheEdges() {
+        func measure(_ text: String) -> (CGFloat) -> CGSize { { (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: $0, weight: .medium)]) } }
+        for count in 5...8 {
+            for index in 0..<count {
+                let turn = 2 * CGFloat.pi / CGFloat(count), slice = WheelFace.Slice(middle: .pi / 2 - turn * CGFloat(index), sweep: turn, inner: 124, outer: 196)
+                let point = CGPoint(x: cos(slice.middle) * 160, y: sin(slice.middle) * 160)
+                let (size, box) = WheelFace.place(at: point, icon: CGSize(width: 24, height: 20), size: 13, in: slice, measure: measure("PowerPoint"))
+                XCTAssertGreaterThanOrEqual(WheelFace.gap(box, in: slice), WheelFace.margin, "slice \(index) of \(count)")
+                XCTAssertGreaterThanOrEqual(size, 10)
+                XCTAssertEqual(WheelFace.place(at: point, icon: CGSize(width: 24, height: 20), size: 13, in: slice, measure: measure("PDF")).size, 13, "short names stay large")
+            }
         }
+        // Straight up, right at the edges: 2 from the round one, and a corner outside.
+        let slice = WheelFace.Slice(middle: .pi / 2, sweep: .pi / 2, inner: 40, outer: 100)
+        XCTAssertEqual(WheelFace.gap(CGRect(x: 0, y: 60, width: 0, height: 38), in: slice), 2, accuracy: 0.001)
+        XCTAssertLessThan(WheelFace.gap(CGRect(x: -60, y: 50, width: 120, height: 10), in: slice), 0)
     }
 
     func testDropOnSegmentHandsOverEveryFile() throws {

@@ -443,6 +443,9 @@ final class WheelView: NSView {
         return item
     }
 
+    /// A recent file that Shift opened the wheel for, and recent files are to be copied.
+    var keepsOriginal: Bool { drag.isForWheel && drag.copies }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
 
     /// Also called regularly while the pointer rests, which the wait before switching groups relies on.
@@ -455,7 +458,7 @@ final class WheelView: NSView {
         guard tracker.option != nil else { return [] }
         // Only ever offer operations with which the other app leaves the original where it is (never .move or .delete).
         // Into a favourite folder or the bin, Whirlet moves it itself, so that nothing can be overwritten. Then no plus sign, which would promise a copy.
-        let allowed = sender.draggingSourceOperationMask, isMove = tracker.option.map { $0.isBin || FavouriteFolders.folder($0) != nil && !FavouriteFolders.copies($0) } ?? false
+        let allowed = sender.draggingSourceOperationMask, isMove = tracker.option.map { $0.isBin || FavouriteFolders.folder($0) != nil && !FavouriteFolders.copies($0) && !keepsOriginal } ?? false
         return (isMove ? [.generic, .copy, .link] : [.copy, .generic, .link]).first { allowed.contains($0) } ?? []
     }
 
@@ -549,7 +552,7 @@ final class WheelFace: NSView {
         if sheet != .groups, let fan = tracker.fan { drawFan(fan) }
         if slices.isEmpty {
             drawLabel("Can't convert this", symbol: "nosign", at: CGPoint(x: center.x, y: center.y + (ring.hubRadius + ring.outerRadius) / 2 + 3),
-                      symbolSize: 20, textSize: 13, width: 200, color: .labelColor)
+                      symbolSize: 20, textSize: 13, color: .labelColor)
         }
         Self.drawEdge(of: bounds, isDark: isDark)
     }
@@ -584,10 +587,10 @@ final class WheelFace: NSView {
             case .group(let name, let picture, _): (title, symbol) = (name, picture)
             }
             let isChosen = tracker.option != nil && tracker.hit == .segment(index)
-            drawLabel(title, symbol: symbol, at: point(ring.midAngle(of: index), middle), symbolSize: 19, textSize: 13, width: room(ring.sweep, middle),
-                      edge: ring.outerRadius, color: isChosen ? Look.theme.letters : labels)
+            drawLabel(title, symbol: symbol, at: point(ring.midAngle(of: index), middle), symbolSize: 19, textSize: 13,
+                      in: Slice(middle: ring.midAngle(of: index), sweep: ring.sweep, inner: ring.hubRadius + 5, outer: ring.outerRadius - 6), color: isChosen ? Look.theme.letters : labels)
         }
-        drawLabel("Cancel", symbol: "xmark", at: center, symbolSize: 12, textSize: 11, width: 66, color: isCancelling ? .white : .labelColor)
+        drawLabel("Cancel", symbol: "xmark", at: center, symbolSize: 12, textSize: 11, color: isCancelling ? .white : .labelColor)
     }
 
     private func drawFan(_ fan: WheelFan) {
@@ -610,7 +613,7 @@ final class WheelFace: NSView {
         }
         for (index, option) in tracker.menu.options(inGroup: tracker.openGroup).enumerated() {
             drawLabel(option.title, symbol: option.symbol, at: point(fan.midAngle(of: index), middle), symbolSize: 20, textSize: 13,
-                      width: room(fan.sweep, middle), edge: fan.outerRadius, color: tracker.hit == .outer(index) ? Look.theme.letters : labels)
+                      in: Slice(middle: fan.midAngle(of: index), sweep: fan.sweep, inner: fan.innerRadius + 6, outer: fan.outerRadius - 6), color: tracker.hit == .outer(index) ? Look.theme.letters : labels)
         }
     }
 
@@ -670,33 +673,55 @@ final class WheelFace: NSView {
         NSBezierPath(ovalIn: NSRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
     }
 
-    /// How far a label's middle may be from the wheel's middle, sideways, so that its lower corners stay inside the round edge.
-    static func reach(edge: CGFloat, below: CGFloat, width: CGFloat) -> CGFloat { max(0, (max(0, edge * edge - below * below)).squareRoot() - 4 - width / 2) }
+    /// The coloured shape of a chosen slice, seen from the wheel's middle.
+    struct Slice { var middle, sweep, inner, outer: CGFloat }
+    /// Between the words and the edge of their slice.
+    static let margin: CGFloat = 4
 
-    /// A long title gets smaller letters rather than running into its neighbour.
-    private func drawLabel(_ text: String, symbol: String, at point: CGPoint,
-                           symbolSize: CGFloat, textSize: CGFloat, width: CGFloat, edge: CGFloat = .infinity, color: NSColor) {
+    /// The distance between a box and the nearest edge of its slice, negative if it stands out. The box is seen from the wheel's middle.
+    static func gap(_ text: CGRect, in slice: Slice) -> CGFloat {
+        let corners = [text.minX, text.maxX].flatMap { x in [text.minY, text.maxY].map { CGPoint(x: x, y: $0) } }
+        let nearest = hypot(max(text.minX, 0, -text.maxX), max(text.minY, 0, -text.maxY))
+        var gaps = [nearest - slice.inner] + corners.map { slice.outer - hypot($0.x, $0.y) }
+        if slice.sweep < .pi {
+            gaps += corners.map { corner in
+                let turn = atan2(corner.y, corner.x) - slice.middle, aside = abs(atan2(sin(turn), cos(turn)))
+                return hypot(corner.x, corner.y) * sin(max(-.pi / 2, slice.sweep / 2 - aside))
+            }
+        }
+        return gaps.min() ?? 0
+    }
+
+    /// Where the words go, and how large they are. They stand below their icon, the two together around `point`, which is seen from the
+    /// wheel's middle. Where they would touch the edge of their slice, both move a little, and only if that isn't enough the letters get smaller.
+    static func place(at point: CGPoint, icon: CGSize, size wanted: CGFloat, in slice: Slice?, measure: (CGFloat) -> CGSize) -> (size: CGFloat, text: CGRect) {
+        var size = wanted
+        while true {
+            let box = measure(size), text = CGRect(x: point.x - box.width / 2, y: point.y - (icon.height + 2 + box.height) / 2, width: box.width, height: box.height)
+            guard let slice, gap(text, in: slice) < margin else { return (size, text) }
+            let picture = CGRect(x: point.x - icon.width / 2, y: text.maxY + 2, width: icon.width, height: icon.height), room = min(gap(picture, in: slice), 0)
+            var best = (place: text, gap: gap(text, in: slice), way: CGFloat(0))
+            for x in stride(from: CGFloat(-10), through: 10, by: 1) {
+                for y in stride(from: CGFloat(-10), through: 10, by: 1) where gap(picture.offsetBy(dx: x, dy: y), in: slice) >= room {
+                    let place = text.offsetBy(dx: x, dy: y), gap = min(gap(place, in: slice), margin), way = hypot(x, y)
+                    if gap > best.gap || gap == best.gap && way < best.way { best = (place, gap, way) }
+                }
+            }
+            if best.gap >= margin || size <= 10 { return (size, best.place) }
+            size = max(10, size - 0.5)
+        }
+    }
+
+    private func drawLabel(_ text: String, symbol: String, at point: CGPoint, symbolSize: CGFloat, textSize: CGFloat, in slice: Slice? = nil, color: NSColor) {
         func styled(_ size: CGFloat) -> NSAttributedString {
             NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .medium), .foregroundColor: color])
         }
-        var label = styled(textSize)
-        if label.size().width > width { label = styled(max(10, textSize * width / label.size().width)) }
         let configuration = NSImage.SymbolConfiguration(pointSize: symbolSize, weight: .regular)
             .applying(.init(paletteColors: [color]))
         let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: text)?.withSymbolConfiguration(configuration)
-        let iconSize = icon?.size ?? .zero, aside = point.x - center.x
-        func place() -> (box: CGSize, bottom: CGFloat, reach: CGFloat) {
-            let box = label.size(), bottom = point.y - (iconSize.height + 2 + box.height) / 2
-            return (box, bottom, edge.isFinite ? Self.reach(edge: edge, below: max(abs(bottom - center.y), abs(bottom + box.height - center.y)), width: box.width) : .infinity)
-        }
-        var (textBox, bottom, reach) = place()
-        if abs(aside) > reach {  // Smaller first, so that moving it inwards doesn't take it out of its slice.
-            label = styled(min(11, textSize))
-            (textBox, bottom, reach) = place()
-        }
-        let x = center.x + min(max(aside, -reach), reach)
-        label.draw(at: CGPoint(x: x - textBox.width / 2, y: bottom))
-        icon?.draw(in: NSRect(x: x - iconSize.width / 2, y: bottom + textBox.height + 2,
-                              width: iconSize.width, height: iconSize.height))
+        let iconSize = icon?.size ?? .zero
+        let (size, box) = Self.place(at: CGPoint(x: point.x - center.x, y: point.y - center.y), icon: iconSize, size: textSize, in: slice) { styled($0).size() }
+        styled(size).draw(at: CGPoint(x: center.x + box.minX, y: center.y + box.minY))
+        icon?.draw(in: NSRect(x: center.x + box.midX - iconSize.width / 2, y: center.y + box.maxY + 2, width: iconSize.width, height: iconSize.height))
     }
 }

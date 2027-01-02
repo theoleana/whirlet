@@ -162,9 +162,36 @@ final class RecentFilesWheelTests: XCTestCase {
         let session = panel.wheel.drag
         XCTAssertFalse(session.mask(.outsideApplication).contains(.delete))
         XCTAssertTrue(session.mask(.outsideApplication).isSuperset(of: [.move, .generic, .copy]))
-        XCTAssertEqual(session.mask(.withinApplication), .generic)
+        XCTAssertFalse(session.mask(.withinApplication).contains(.move))
         session.copies = true
         XCTAssertEqual(session.mask(.outsideApplication), .copy, "nothing can move the original")
-        XCTAssertEqual(session.mask(.withinApplication), .generic, "the bin takes it all the same")
+        XCTAssertTrue(session.mask(.withinApplication).contains(.generic), "the bin takes it all the same")
+    }
+
+    /// Shift on the way out: the folders go, and the wheel that converts treats the file like one from Finder.
+    func testShiftWhileDraggingOut() {
+        for style in [RecentFilesStyle.ring, .list] {
+            chosen = []
+            open(style)
+            let wheel = panel.wheel, drag = wheel.drag
+            wheel.hover(at(0, 80))
+            wait { !wheel.files.isEmpty }
+            drag.copies = true
+            drag.pretend(1)
+            XCTAssertFalse(wheel.keepsOriginal)
+            panel.handOverDrag()
+            XCTAssertEqual(chosen, ["cancel"])
+            XCTAssertFalse(panel.isChoosing || panel.isDraggingOut || panel.files.isVisible)
+            panel.offer([WheelOption(id: "jpg", title: "JPG", symbol: "photo", order: 1)])
+            panel.show(near: .zero)
+            panel.setFrameOrigin(NSPoint(x: -9000, y: -9000))
+            XCTAssertTrue(wheel.keepsOriginal, "recent files are to be copied, also into a favourite folder")
+            drag.onMove?(.zero)
+            drag.finish(true, .zero)
+            XCTAssertTrue(panel.isVisible, "the drop decides when it closes")
+            wait(0.05)
+            XCTAssertFalse(wheel.keepsOriginal, "not for the next file")
+            panel.orderOut(nil)
+        }
     }
 }

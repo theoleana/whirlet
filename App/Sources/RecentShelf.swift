@@ -95,9 +95,14 @@ final class RecentShelf {
     }
 }
 
-/// Drags a file out of the ring or the list. It goes wherever a file from Finder can go; Whirlet itself does nothing to it.
+/// Drags a file out of the ring or the list. It goes wherever a file from Finder can go. Whirlet itself does nothing to it, unless Shift
+/// opens the wheel for it on the way: then it is like any file from Finder.
 final class FileDrag: NSObject, NSDraggingSource {
     private(set) var isRunning = false
+    /// Shift opened the wheel for this file.
+    private(set) var isForWheel = false
+    /// Just before it starts.
+    var onBegin: (() -> Void)?
     /// The file that is on its way out.
     private(set) var place: Int?
     /// The original stays, wherever the file is dropped. If not, it goes as from Finder: moved on the same disk, copied to another one or into an app.
@@ -112,27 +117,33 @@ final class FileDrag: NSObject, NSDraggingSource {
         let dragged = NSDraggingItem(pasteboardWriter: item.file.url as NSURL)
         dragged.setDraggingFrame(frame, contents: item.picture)
         pretend(place)
+        onBegin?()
         view.beginDraggingSession(with: [dragged], event: event, source: self)
     }
 
     /// Everything but the system's part, which needs a real mouse.
-    func pretend(_ place: Int) { (isRunning, self.place) = (true, place) }
+    func pretend(_ place: Int) { (isRunning, isForWheel, self.place) = (true, false, place) }
+
+    /// From here on the wheel treats the file as if it came from Finder.
+    func handOver() { (isRunning, isForWheel, place) = (false, true, nil) }
 
     /// As from Finder, but without `.delete`, which would ask Whirlet to remove the file.
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { mask(context) }
     func mask(_ context: NSDraggingContext) -> NSDragOperation {
-        // Within Whirlet only the bin takes it, which always moves.
-        context == .withinApplication ? .generic : copies ? .copy : [.copy, .link, .generic, .move]
+        // Within Whirlet only the bin and the wheel take it, and they do the work themselves. They choose what the pointer shows.
+        context == .withinApplication ? [.generic, .copy, .link] : copies ? .copy : [.copy, .link, .generic, .move]
     }
 
     /// With only a copy offered, holding Command would leave nothing to do.
     func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { copies }
 
-    func draggingSession(_ session: NSDraggingSession, movedTo point: NSPoint) { onMove?(point) }
+    func draggingSession(_ session: NSDraggingSession, movedTo point: NSPoint) { if !isForWheel { onMove?(point) } }
 
     func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) { finish(operation != [], point) }
 
     func finish(_ wasTaken: Bool, _ point: NSPoint) {
+        // The wheel hears about the end itself, but perhaps after this.
+        guard !isForWheel else { return DispatchQueue.main.async { self.isForWheel = false } }
         place = nil
         onEnd?(wasTaken, point)
         // The views that the file passed over are told about the end as well, perhaps after this.

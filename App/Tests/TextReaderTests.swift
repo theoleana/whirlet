@@ -112,17 +112,18 @@ final class TextReaderTests: XCTestCase {
         XCTAssertGreaterThan(checked, 100)
     }
 
+    private func helpers() throws -> [Int32] {
+        let list = Process(), output = Pipe()
+        (list.executableURL, list.arguments, list.standardOutput) = (URL(fileURLWithPath: "/usr/bin/pgrep"), ["-P", "\(getpid())", "-f", "read-text"], output)
+        try list.run()
+        return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").compactMap { Int32($0) }
+    }
+
     /// Through the helper, which quits by itself. If it is ended from outside, another one takes over.
     func testHelperComesAndGoes() throws {
         TextReader.program = program
         defer { TextReader.program = nil }
         let picture = try page(["Come and go"])
-        func helpers() throws -> [Int32] {
-            let list = Process(), output = Pipe()
-            (list.executableURL, list.arguments, list.standardOutput) = (URL(fileURLWithPath: "/usr/bin/pgrep"), ["-P", "\(getpid())", "-f", "read-text"], output)
-            try list.run()
-            return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").compactMap { Int32($0) }
-        }
         XCTAssertEqual(try TextReader.read(picture).map(\.text), ["Come and go"])
         let first = try helpers()
         XCTAssertEqual(first.count, 1)
@@ -136,6 +137,23 @@ final class TextReaderTests: XCTestCase {
         XCTAssertEqual(try helpers(), [])
         TextReader.program = URL(fileURLWithPath: "/does/not/exist")
         XCTAssertEqual(try TextReader.read(picture).map(\.text), ["Come and go"], "without a helper, here")
+    }
+
+    /// It stands still without ending. Then it is replaced, and the one who waits still gets the words.
+    func testFrozenHelperIsReplaced() throws {
+        TextReader.program = program
+        let usual = ReadingHelper.patience
+        defer { (TextReader.program, ReadingHelper.patience) = (nil, usual) }
+        let picture = try page(["Wake up"])
+        XCTAssertEqual(try TextReader.read(picture).map(\.text), ["Wake up"])
+        let frozen = try helpers()
+        XCTAssertEqual(frozen.count, 1)
+        frozen.forEach { kill($0, SIGSTOP) }
+        ReadingHelper.patience = 10  // Enough for the next one to start and read.
+        let start = Date()
+        XCTAssertEqual(try TextReader.read(picture).map(\.text), ["Wake up"])
+        XCTAssertGreaterThan(Date().timeIntervalSince(start), 8, "it really was frozen")
+        XCTAssertNotEqual(try helpers(), frozen)
     }
 
     /// The real thing: the helper ends in the middle of it, and reading works again afterwards.

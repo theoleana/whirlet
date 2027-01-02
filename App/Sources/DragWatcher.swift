@@ -23,6 +23,12 @@ final class DragWatcher {
         }
     }
 
+    /// A file is about to be dragged out of the wheel. macOS tells an app nothing about the mouse in its own windows.
+    func ownDragBegins() {
+        tracker.mouseDown(changeCount: pasteboard.changeCount, shift: NSEvent.modifierFlags.contains(Build.modifier))
+        startPolling()
+    }
+
     /// Polls only while the button is held, so Shift works even when the mouse is still.
     private func startPolling() {
         guard timer == nil else { return }
