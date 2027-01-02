@@ -35,7 +35,7 @@ plutil -replace CFBundleName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "$name" "$new/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$id" "$new/Contents/Info.plist"
 plutil -insert FCDevelopmentBuild -bool "$development" "$new/Contents/Info.plist"
-# Only a release that is given the address of its list of versions can update itself. See docs/RELEASING.md.
+# Only a release that is given the address of its list of versions can update itself.
 if [[ "$development" == false && -n "${FC_UPDATE_FEED:-}" ]]; then
   [[ "$FC_UPDATE_FEED" == https://* ]] || fail "FC_UPDATE_FEED must start with https://."
   plutil -insert SUFeedURL -string "$FC_UPDATE_FEED" "$new/Contents/Info.plist"

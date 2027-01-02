@@ -1,5 +1,5 @@
 #!/bin/bash
-# A whole release, in two steps. Only from the main checkout, on main, with the new version merged. See docs/RELEASING.md.
+# A whole release, in two steps. Only from the main checkout, on main, with the new version merged.
 #   scripts/publish.sh prepare <what's new.txt>   makes the DMG and the sources, and checks them. Signs and publishes nothing.
 #   scripts/publish.sh go                         for the owner, in Terminal: asks for a typed yes, then signs, publishes, and
 #                                                 updates Homebrew's list. If it stops halfway, run it again: it goes on from there.

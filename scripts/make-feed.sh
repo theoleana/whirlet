@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes build/release/appcast.xml, which tells installed copies about the version that scripts/make-dmg.sh has just made.
-# Usage: scripts/make-feed.sh <text file with what's new> --use-keychain. Publishes nothing. See docs/RELEASING.md.
+# Usage: scripts/make-feed.sh <text file with what's new> --use-keychain. Publishes nothing.
 # The private key stays in the login Keychain (account "whirlet"). Ask its owner first: macOS asks them to allow it.
 source "$(dirname "$0")/lib.sh"
 notes="${1:-}"
