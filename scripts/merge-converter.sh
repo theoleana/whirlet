@@ -3,7 +3,7 @@
 #   scripts/merge-converter.sh <Name>              merge converter/<Name> into main
 #   scripts/merge-converter.sh <Name> --into X     into another branch that is checked out somewhere
 #   ... --allow-shared                             the branch may change shared files (agree on it first)
-# It rebases the branch, runs all tests on the result and only then moves the target forward.
+# It rebases the branch, checks it for private things, runs all tests on the result and only then moves the target forward.
 # If anything fails up to there, the target is unchanged. After a merge into main it pushes main to
 # GitHub (origin), if there is one. A failed push never undoes the merge; the exit code is then 3.
 # It never forces, resets or throws away work.
@@ -55,6 +55,7 @@ if ! git -C "$work" rebase -q "$target"; then
   git -C "$work" rebase --abort
   fail "$branch conflicts with $target. It is back as it was; rebase it by hand in $work."
 fi
+if [[ "$target" == main ]]; then "$work/scripts/check-private.sh" --commits "$target..$branch" || fail "$branch would make something private public. $target is unchanged; fix it in $work."; fi
 "$work/scripts/test.sh" || fail "Tests failed after rebasing. $target is unchanged; fix it in $work."
 [[ "$(git rev-parse "$target")" == "$before" ]] || fail "$target moved during the tests. Run this again."
 [[ -z "$(git -C "$work" status --porcelain)" ]] || fail "The tests left changes in $work. $target is unchanged."
@@ -63,7 +64,7 @@ echo "Merged $branch into $target at $(git rev-parse --short "$target")."
 [[ "$target" == main ]] || exit 0
 echo "To update the real app: scripts/release.sh"
 if git remote get-url origin >/dev/null 2>&1; then
-  if GIT_TERMINAL_PROMPT=0 git push origin main; then
+  if GIT_TERMINAL_PROMPT=0 git push -q origin main; then
     echo "Pushed main to GitHub."
   else
     echo "WARNING: The merge into main is done, but pushing it to GitHub failed (see above)." >&2

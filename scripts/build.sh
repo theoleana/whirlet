@@ -12,7 +12,7 @@ else
 fi
 prepare
 check_converters
-swiftpm build -c release --product FileConverter
+quiet compile-app swiftpm build -c release --product FileConverter
 
 # Put it together out of sight, then swap it in, so a failed build never leaves half an app.
 new="$ROOT/.build/new.app"
@@ -45,7 +45,7 @@ if [[ "$development" == true ]]; then plutil -remove NSServices "$new/Contents/I
 plutil -insert FCCommit -string "$(git rev-parse --short HEAD)$([[ -z "$(git status --porcelain)" ]] || echo "+")" "$new/Contents/Info.plist"
 xattr -cr "$new"
 if grep -rqaF "$HOME/" "$new"; then fail "The app contains the path of your home folder."; fi
-codesign --force --sign - "$new"
+quiet codesign codesign --force --sign - "$new"
 codesign --verify --strict "$new"
 # The app must have every tool inside, whatever is in the build folder.
 if [[ -d "$new/Contents/Resources/Tools" ]]; then

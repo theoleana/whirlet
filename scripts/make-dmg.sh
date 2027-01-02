@@ -26,7 +26,7 @@ Whirlet's own source code, with libmobi, is at https://github.com/theoleana/whir
 EOF
 (cd "$sources" && { echo README.txt; grep -v '^#' "$ROOT/scripts/ffmpeg-sources.tsv" | cut -f1; } | tar -c --uid 0 --gid 0 --uname root --gname wheel -f "$out/Whirlet-$version-sources.tar" -T -)
 
-FC_RELEASE=1 scripts/build.sh --release
+FC_RELEASE=1 scripts/build.sh --release > /dev/null
 work="$(mktemp -d "$ROOT/.build/dmg.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 echo "Updates itself from: $(plutil -extract SUFeedURL raw build/Whirlet.app/Contents/Info.plist 2>/dev/null || echo "nowhere (FC_UPDATE_FEED was not set)")"

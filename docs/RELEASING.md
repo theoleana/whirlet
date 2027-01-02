@@ -5,21 +5,20 @@ both that list and the DMG are signed with Whirlet's private key. The key is in 
 under the account `whirlet`. The public half is `SUPublicEDKey` in `App/Resources/Info.plist`.
 
 1. In `App/Resources/Info.plist`, raise `CFBundleShortVersionString` (such as 1.2, what people see) and `CFBundleVersion` (such as 3, a whole number that must
-   go up every time: copies compare this one). Merge that.
-2. Make the DMG and the source code that must go with it, giving the app the address of its list of versions:
-   `FC_UPDATE_FEED=https://github.com/theoleana/whirlet/releases/latest/download/appcast.xml scripts/make-dmg.sh`
-   Without `FC_UPDATE_FEED`, as in every other build, the updater is off: it never starts or asks, and nothing about it shows.
-3. Write what's new, in plain text, in a file outside the repository.
-4. Ask the owner of the key. Then `scripts/make-feed.sh <that file> --use-keychain` signs the DMG and makes `appcast.xml`. macOS asks whether
-   `sign_update` may use the key.
-5. Publish one release with the tag `v<version>` and all three files from `build/release/`: the DMG, the sources and `appcast.xml`. Make it a
-   full release marked as the latest, not a draft or pre-release. The file names must stay as they are.
-6. Open the previous version and choose Check for Updates….
-7. Update Homebrew's copy of the details, in `Casks/whirlet.rb` in [theoleana/homebrew-tap](https://github.com/theoleana/homebrew-tap): `version`, and
-   `sha256` from `shasum -a 256 build/release/Whirlet-<version>.dmg`. Do this after publishing, because Homebrew downloads the DMG from the release.
-   `install.sh`, the one-line install on the project page, reads the version and checksum from there too, so it installs the old version until then.
-   Then `brew livecheck --cask theoleana/tap/whirlet` must show the same version twice. To test an install without replacing the app on this Mac,
-   add `--appdir=<an empty folder>`. Quit Whirlet before `brew uninstall`: that quits every copy, not only the test one.
+   go up every time: copies compare this one). Merge that, and anything else that belongs to the release, such as the project page.
+2. Write what's new, in plain text, in a file outside the repository. It becomes the release's text and what the updater shows.
+3. In the main checkout: `scripts/publish.sh prepare <that file>`. It makes the DMG and the source code that must go with it, and searches both, the text and
+   the new commits for anything private. It signs and publishes nothing.
+4. The owner runs `scripts/publish.sh go` in Terminal and types yes. It signs with the key (macOS may ask), pushes `main`, uploads a draft, checks that every
+   file arrived whole, makes it the latest release, and updates [Homebrew's list](https://github.com/theoleana/homebrew-tap), which `install.sh` reads too.
+   If it stops halfway, running it again goes on from there.
+5. Open the previous version and choose Check for Updates….
+
+`brew livecheck --cask theoleana/tap/whirlet` should show the same version twice. To test an install without replacing the app on this Mac, add
+`--appdir=<an empty folder>`. Quit Whirlet before `brew uninstall`: that quits every copy, not only the test one.
+
+What to search for is private itself, so it is in `.git/info/` of the Mac that makes the releases. Without it, releases and merges into `main` stop.
+Only a build that is given `FC_UPDATE_FEED`, as `publish.sh` does, can update itself. In every other build the updater is off and nothing about it shows.
 
 Leaving `appcast.xml` out of a release means that nobody can check for updates until it is added. Don't edit it by hand: that breaks its signature.
 
